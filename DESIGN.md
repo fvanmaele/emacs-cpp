@@ -322,6 +322,20 @@ Observed on the owner's Mac, 2026-10-09 (D-050):
 - DECIDED D-139 (owner 2026-10-21, O-56: "O-59 close", confirmed the same day as
   meaning O-56): no theme follows macOS's dark / light setting; the theme is the one
   chosen or saved with Customize (D-040). RESEARCH_dark_theme stays as findings.
+- DECIDED D-220 (owner 2026-11-30: "D-nn for config warn"; tier 2, T-165): a
+  `default` face saved with Customize that sets its own colours is warned about at
+  startup. Cause found 2026-11-30 (owner report "dark themes give a mixed dark/light
+  visual"): `M-x customize-face default`, used to set the font under a light theme,
+  saved every attribute, `:background "#ffffff" :foreground "#000000"` included; a
+  face saved with Customize wins over every theme (D-040's order), so a dark theme
+  kept a white text area with its own colours everywhere else. Fixed by hand in the
+  owner's `custom.el` (font kept, colours dropped). The check: after `custom.el`
+  loads, when the `user` theme's spec for `default` sets `:background`,
+  `:foreground` or `:inverse-video`, `display-warning` at level `:warning` names
+  `custom-file`, the attributes, and the fix (drop them, keep the font). A warning,
+  not an error: Emacs still starts and shows text (DESIGN 5's stop is for missing
+  modules and packages); not silent, per "fail loudly". Not checked: other faces
+  (a theme-proof colour on one face is a choice, on `default` it hides the theme).
 - DECIDED D-041 (owner 2026-10-08): built-in `recentf-mode` is on, 200 files, Emacs's
   state files under `~/.emacs.d/.cache/` left out. `C-x b` (consult) lists recent
   files below the buffers, `C-x C-r` is `consult-recent-file` (instead of
@@ -5201,6 +5215,7 @@ existing `~/.emacs` shadows `~/.emacs.d/init.el`); `custom-file` lives outside t
 | D-217 | 2026-11-23 | navigation from the index: header shards keep their command, checked against the includer's; a reindexed TU rewrites its shard, no answer while queued (O-95 (a) + (d)) | 7 | O-95, owner, S23, T-161, T-162 |
 | D-218 | 2026-11-23 | T-162's first-`M-.` limit binds on Arch only; patch 0021 in the PKGBUILD (pkgrel 4); reindex every includer of a stale file only after spike S24 (O-96 (a), (e)) | 7 | O-96, owner, T-162, T-164 |
 | D-219 | 2026-11-23 | at startup every TU reached backwards from a stale file is queued and marked, no cap (O-97 (a)) | 7 | O-97, owner, S24, T-164 |
+| D-220 | 2026-11-30 | a Customize-saved `default` face with its own colours is a startup warning | 5 | owner report, T-165 |
 | D-206 | 2026-11-11 | macOS: clang's tools from the newest MacPorts `llvm-N` that holds clang-tidy, found at startup, not a pinned `llvm-23` | 7 | review 2026-11-11, owner ("Fix in suggested order") |
 | D-207 | 2026-11-18 | patched clangd self-contained on Arch too; one LLVM pin (23.1.5) in the PKGBUILD for both machines | 7 | owner |
 | D-205 | 2026-11-09 | Markdown PDF text in DejaVu Serif, its four styles named; `emacs-cpp-markdown-pdf-mainfont` | 12 | T-147, owner |
