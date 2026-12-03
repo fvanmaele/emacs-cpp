@@ -115,6 +115,26 @@ diff).
 2026-12-03); "eglot typing lag clangd large C++ file slow input jsonrpc process filter
 inlay hints flymake" (web, 2026-12-03); typometer's README read on GitHub (2026-12-03,
 S25 RUN.md). Tools named: typometer, kinX measure-emacs (R).
+"Emacs flymake backend Claude Code review diagnostics" (web, 2026-12-03); "emacs flymake
+LLM code review backend gptel OR "claude" package github" (web, 2026-12-03);
+"claude-code-ide.el flymake diagnostics MCP getDiagnostics emacs" (web, 2026-12-03);
+"Claude Code headless "--output-format json" "--json-schema" review findings file line
+structured output" (web, 2026-12-03); "flymake backend LLM AI review diagnostics emacs
+package flymake-make-diagnostic llm OR gpt OR claude OR copilot" (web, 2026-12-03); "emacs
+SARIF flymake OR flycheck viewer package" (web, 2026-12-03); "emacs agent-shell OR eca OR
+claude-code-ide custom MCP tool emacs diagnostics review annotations overlays findings
+jump" (web, 2026-12-03); "Claude Code /code-review OR /review command output findings file
+line JSON headless claude -p structured review 2026" (web, 2026-12-03); MELPA's
+`archive.json` (6363 packages), GNU ELPA's and NonGNU ELPA's `archive-contents`, names and
+descriptions filtered for an AI word with diagnostics, lint or review (2026-12-03: MELPA
+`hutch` only; the ELPAs' Flymake backends are linters). agent-review read from its
+repository (df684c4, 2026-12-03, DESIGN 12.2). Tools named: agent-review, hutch
+(magit-hutch) (R), claude-code-ide.el (R), claude-code.el (R), monet (R),
+ai-code-interface.el (R), agent-shell (R), acp.el (R), emcp (R), mcp-emacs (R), eca-emacs
+(R), gptel (R), flymake-quickdef (R), flymake-flycheck (R), flymake-codespell (R), flyover
+(R), Flycheck's SARIF parser (R). Cluster, not rows: MELPA's pull-request and Gerrit /
+Reviewboard review clients (code-review, github-review, pr-review, magit-gerrit,
+magit-reviewboard, rbt; filter: "review" in the name or description, no agent).
 
 ## 2. Place in the ecosystem, non-goals
 For: one owner, an Arch Linux workstation and a macOS machine (D-050), C++ projects
@@ -2746,6 +2766,77 @@ Shape:
   submodule's `ignore = untracked`). The command run without `node_modules`: an error
   naming `make math-preview`.
 
+### 12.2 Agent review as Flymake diagnostics (D-224, 2026-12-03)
+Owner request 2026-12-03: "agent with flymake integration, e.g. claude code run review,
+flymake can jump to identified problem locations"; ruled tier 2, with its own origin
+(D-224). PROPOSED shape below; done when in T-172, to be agreed.
+- DECIDED D-224 (owner 2026-12-03: "Tier 2, D-nnn, separate origin"): an agent's code
+  review is shown as Flymake diagnostics, built as tier 2. The findings carry their own
+  origin, `claude-review`, so they never read as clangd's or clang-tidy's. New
+  dependency: the `claude` command-line program on PATH (Claude Code, installed by the
+  owner), called only by the review command, never at startup; each call is a network
+  call to Anthropic on the owner's account.
+Found (searches in section 1): no package turns an agent's review into Flymake
+diagnostics. The Emacs packages for Claude Code (claude-code-ide.el, claude-code.el,
+monet, ai-code-interface.el) send Flymake's diagnostics to the agent, not back. The
+closest tool, agent-review (read from its repository, df684c4, 2025-11-17, AGPL-3.0 in
+its LICENSE, GPL-3.0-or-later in its README), sends `git diff` and `git diff --cached`
+to an agent over ACP (acp.el, agent-shell), parses free-text lines
+`FILE:LINE|SEVERITY|DESCRIPTION` with a regexp (a line that does not match is dropped
+without a word) and lists them in a tabulated buffer whose RET jumps; no Flymake, no
+anchor against stale line numbers. Why not it plus an extension: two new packages for the
+transport, a silent parse, and the Flymake layer would be own Lisp anyway.
+Verified on the Mac (2026-12-03, claude 2.1.334, Emacs 31.1, Flymake 1.4.6):
+- `claude -p ... --output-format json --json-schema SCHEMA` returns an object whose
+  `structured_output` holds the findings as the schema says, with `is_error`, `subtype`
+  (`success`), `permission_denials` and `total_cost_usd` (a one-finding probe: 4 s,
+  0.06 USD). A prompt argument plus a diff on stdin are read together.
+- `--tools "Read,Grep,Glob" --permission-mode dontAsk`: reads inside the working
+  directory work; a read outside it (`/etc/hosts`) is refused and listed in
+  `permission_denials`; a tool not listed (Bash) is refused. `--strict-mcp-config`
+  without `--mcp-config` is accepted (no MCP server: nothing that could publish).
+  `--bare` is out: it reads only `ANTHROPIC_API_KEY`, never the login.
+- Emacs's eglot replaces the buffer's `flymake-diagnostic-functions` with its own
+  backend when it manages a buffer (eglot.el line 2450), so a second backend is added
+  again from `eglot-managed-mode-hook`. `flymake-make-diagnostic` takes a buffer or a
+  file name (then `(LINE . COL)`), and INFO as `(ORIGIN CODE MESSAGE)`;
+  `flymake-list-only-diagnostics` lists findings of files not visited, which
+  `flymake-show-project-diagnostics` (`C-c l e`) shows.
+PROPOSED shape:
+- `lisp/emacs-cpp-review.el` (NEW), required from `init-lsp.el`, where Flymake is.
+- `emacs-cpp-review` (NEW) on `C-c l R` (free): in the current project's root (an error
+  outside a git work tree), `git diff HEAD` (staged and unstaged; untracked files are not
+  in it); with `C-u`, `git diff REV` for a revision read from the minibuffer; an empty
+  diff is a `user-error`. Runs `emacs-cpp-review-program` (NEW, default `"claude"`)
+  asynchronously in the root: `-p INSTRUCTIONS --output-format json --json-schema SCHEMA
+  --tools Read,Grep,Glob --permission-mode dontAsk --strict-mcp-config
+  --no-session-persistence`, plus `--model` when `emacs-cpp-review-model` (NEW, default
+  nil: the CLI's own) is set; the diff on stdin. One review at a time: a second call
+  while one runs offers to cancel it. The echo area says when it starts and, at the end,
+  the findings, stale and outside counts, and the cost.
+- Schema: `findings`, each `file` (relative to the root), `line` (1-based, in the working
+  tree), `text` (that line's exact text, the anchor), `severity` (`error`, `warning`,
+  `note`), `message` (one sentence). Instructions: review the diff for defects, read
+  files for context, report only lines that exist in the working tree.
+- A Flymake backend `emacs-cpp-review-flymake` (NEW), added buffer-locally after the
+  others from `flymake-mode-hook` and `eglot-managed-mode-hook`, reports the buffer's
+  findings with origin `claude-review` (D-224) and the type from the severity
+  (`:error`, `:warning`, `:note`). A finding is placed at its line when that line's text
+  (whitespace trimmed) equals its anchor, else at the nearest line that does; no such
+  line makes it stale: not shown, counted. Findings for files not visited go to
+  `flymake-list-only-diagnostics`. A new review replaces the last one's findings; the
+  backend never runs the agent, it reports what the last review stored. `C-c l e`, `M-g
+  f` (`consult-flymake`) and `next-error` jump to them.
+- `emacs-cpp-review-clear` (NEW, `M-x`) drops the findings and their list entries.
+- Fails loudly: no program on PATH, an exit status other than 0, output that is not
+  JSON, `is_error`, or no `structured_output` stop the review with an error and show
+  `*emacs-cpp-review*` (the command, stdout, stderr); refused tool calls
+  (`permission_denials`) are a warning that names them; a finding whose file is outside
+  the root or missing is counted and listed there, never placed.
+- Cost: every review is a paid model call on the owner's account; nothing runs it
+  without the key.
+- Tests: ERT with a fake program (a script printing canned output), no network.
+
 ## Scope ladder
 - v0.1 navigation: config loads from the repo via symlink with all packages vendored;
   completion stack; eglot + clangd navigate, rename and show clang-tidy diagnostics in
@@ -5297,6 +5388,7 @@ existing `~/.emacs` shadows `~/.emacs.d/init.el`); `custom-file` lives outside t
 | D-116 | 2026-10-19 | `make packages` resets patched files; pins checked | 12 | owner |
 | D-222 | 2026-12-03 | `make leftovers-check`; `make test` with its own TMPDIR; leftovers to the owner (rule 35) | Conventions | standard 2.21.0, H-44, T-170, T-171 |
 | D-223 | 2026-12-03 | `docs-check` red on check 21's "Xeon W-2145" alone until the standard fixes it; the name stays | Conventions | owner, standard 2.21.0, T-169 |
+| D-224 | 2026-12-03 | an agent's review (`claude -p`, read-only tools) as Flymake diagnostics with their own origin; tier 2 | 12.2 | owner, T-172 |
 
 ## Parity verdicts (from RESEARCH_*.md)
 Per row in section 1 (D-126). From research: refactorings, `RESEARCH_refactoring.md`
