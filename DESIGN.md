@@ -136,6 +136,9 @@ ai-code-interface.el (R), agent-shell (R), acp.el (R), emcp (R), mcp-emacs (R), 
 (R), Flycheck's SARIF parser (R). Cluster, not rows: MELPA's pull-request and Gerrit /
 Reviewboard review clients (code-review, github-review, pr-review, magit-gerrit,
 magit-reviewboard, rbt; filter: "review" in the name or description, no agent).
+"emacs test runner package googletest ctest tree flymake 2026" (web, 2026-12-03, O-90's
+review); attest.el read from its repository (199d424, 2026-12-03,
+RESEARCH_test_runner 8). Tools named: attest.el, neotest-cmake (R).
 
 ## 2. Place in the ecosystem, non-goals
 For: one owner, an Arch Linux workstation and a macOS machine (D-050), C++ projects
@@ -2963,7 +2966,8 @@ list is offered when the owner asks where things stand.
 - `RESEARCH_test_runner.md` (owner request 2026-11-12): neotest and its adapters for
   pytest, GoogleTest and CTest, read from their repositories; Emacs's test runners
   (python-pytest, test-cockpit.el, testrun.el, projection, cmake-integration,
-  helm-ctest). No hands-on. Findings in; O-90 open.
+  helm-ctest). No hands-on. Findings in; O-90 open. Section 8 (2026-12-03, O-90's
+  review): the premises checked in the owner's trees on the Mac, attest.el read.
 - `RESEARCH_icon_toolbar.md` (owner request 2026-11-20): where Emacs shows icon buttons
   (frame tool bar, window tool bar, tab bar), the macOS and GTK limits, icon sets and
   licenses, lucide-toolbar and visual-emacs read; one trial in a graphical Emacs on
@@ -3135,30 +3139,49 @@ list is offered when the owner asks where things stand.
   RESEARCH_test_runner): what this config does for tests beyond `C-c p c t` (whole
   CTest suite in a compilation buffer, D-035). No Emacs package gives neotest's tree,
   status at the definition or failures as diagnostics (RESEARCH_test_runner 5).
-  Premise UNVERIFIED: which framework RMO's 6 `add_test` tests use and whether any
-  owner project registers GoogleTest tests one by one (`gtest_discover_tests`);
-  with plain `add_test`, CTest knows executables only and test-at-point must run the
-  executable with `--gtest_filter`. Options:
-  (a) none; D-035 stands. Against: no test at point, no debug of one test, failures
-  reach `next-error` only if compile's regexps take them (UNVERIFIED).
-  (b) python-pytest as a submodule for Python (test or class at point by tree-sitter,
-  last failed, transient) plus own C++ commands: run and debug the GoogleTest test at
-  point (a tree-sitter query for `TEST` / `TEST_F` / `TEST_P` in `c++-ts-mode`, the
-  executable from the file API codemodel (D-056), `--gtest_filter` in a compilation
-  buffer; the same under dape). Against: a new dependency (D-006) and own Lisp;
-  GoogleTest only (no Catch2, doctest); no tree, no status marks; finding the
-  executable from the codemodel's sources is untried.
-  (c) an own neotest-like module: a tree buffer, failures through flymake, status
-  marks at definitions, results from Google Test JSON, CTest JUnit and pytest's
-  `--junitxml`. Against: the most code (neotest's core is about 8800 lines of Lua,
-  each adapter 1000 - 2800); a new subsystem, so tier 3 with a spike first; per-test
-  updates during a pytest run need a pytest plugin, as neotest-python ships.
-  (d) (b) now; (c)'s results layer (failures from the JSON / JUnit reports into
-  flymake, status marks) asked as its own question once (b) is in use. Against: two
-  rounds of design; the later layer may reshape (b)'s commands.
-  Recommendation: (d), after the owner names the frameworks (the premise above): (b)
-  covers the daily loop (run, rerun, debug one test) with the least code, and the
-  tree is deferred until its use is shown.
+  Reviewed 2026-12-03 (owner: "Review O-90"; RESEARCH_test_runner 8). Premises checked
+  on the Mac: RMO-drafts registers 10 tests with plain `add_test`, each its own
+  executable with its own `check.h` (`PASS` / `FAIL  name  (detail)`, no file or line,
+  exit 0 / 1); no test framework, no `*_discover_tests` in any owner tree found; pytest
+  in no owner project found (upstream clones only). `compile` already takes
+  GoogleTest's `file:line: Failure` as a location; RMO's failures carry none. The whole
+  RMO suite runs 51 - 61 s, one test 4 - 19 s. `ctest --show-only=json-v1` gives each
+  test's command, arguments and working directory; the file API lists each test
+  executable's sources (the join from a file to its test untried). New tool:
+  attest.el (Flymake, fringe status, rerun failed; no C++, no dape, needs tree-sitter
+  test positions). Options:
+  (a) none; D-035 stands. Against: every change reruns all of RMO's tests (51 - 61 s
+  where one takes about 5 s, unless `ctest -R` is typed by hand); a test is debugged
+  by copying its arguments from `CTestTestfile.cmake` into dape by hand; no rerun of
+  the failed ones on a key.
+  (b) python-pytest as a submodule plus own GoogleTest commands (run and debug the
+  `TEST` at point with `--gtest_filter`). Against: no owner project found uses either
+  framework, so it serves no test today; a new dependency (D-006) and own Lisp.
+  (c) an own neotest-like module (tree, failures through Flymake, status marks, results
+  from GoogleTest JSON, CTest JUnit, pytest's `--junitxml`). Against: the most code
+  (neotest's core about 8800 lines of Lua); tier 3, spike first; RMO's checks report no
+  location, so its failures would give no Flymake marks.
+  (d) (b) now, (c)'s results layer later. Against: (b)'s, no user today; two design
+  rounds.
+  (e) NEW: CTest-level commands, no test framework assumed, own Lisp in the presets
+  module's area (D-035, D-056): run one CTest test picked by name from `ctest
+  --show-only=json-v1` (`ctest -R '^NAME$' --output-on-failure` in a compilation
+  buffer); run the tests of the current file (its target from the file API, the tests
+  whose command runs that target's executable); rerun the failed ones (`ctest
+  --rerun-failed`); debug one test under dape with its own command, arguments and
+  working directory. Against: own Lisp, about an M; the file-to-test join untried;
+  results stay CTest's text (no per-check status inside an executable, no Flymake
+  marks, as RMO's checks carry no location); a framework's test at point (GoogleTest
+  `TEST`, pytest) is not covered and would be its own question.
+  (f) NEW: attest.el as a submodule plus an own CTest or GoogleTest backend. Against:
+  its discovery needs tree-sitter positions of named tests, which RMO's executables do
+  not have; the backend is own Lisp anyway; GPL-3.0-or-later, one author, written in
+  six days and quiet since 2026-09-10; no dape.
+  No option combines the others usefully: (e) is the part of (b) and (d) that RMO can
+  use; their framework parts wait for a framework in use.
+  Recommendation: (e): it is the only option that serves the tests that exist (RMO's),
+  saving about 45 - 55 s a run when one test is enough and the hand copy of arguments
+  when one is debugged; tier 2, with its done when proposed after the ruling.
 - O-89 (RESOLVED 2026-11-07 with D-184: (b); owner request 2026-11-07: "latex
   export/preview support for markdown documents"): how Markdown gets LaTeX export and
   preview, given D-145 removed LaTeX. Options as offered: (a) pandoc to PDF with a

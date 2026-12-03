@@ -132,3 +132,53 @@ as diagnostics, for any of pytest, GoogleTest or CTest.
   lldb-dap; `debugpy` with `-m pytest <node id>` (as test-cockpit.el does).
 - **Watch:** neotest's `watch` reruns on change; the config's fswatch watches (D-110)
   could signal it (not designed).
+
+## 8. O-90's review (2026-12-03): premises checked on the Mac
+Owner request 2026-12-03: "Review O-90". Checked on the Mac, read-only, in the owner's
+trees under `~/source/repos`.
+- **RMO's tests.** RMO-drafts (last commit 3cdd05e, 2026-12-03) registers 10 tests
+  with plain `add_test`, each its own executable (`test_arpack` .. `test_inner_limit`,
+  sources in `staging/test/`); `arpack` skips with exit 77 (`SKIP_RETURN_CODE`). No
+  GoogleTest, Catch2, doctest or Boost.Test include, no `*_discover_tests`. Each
+  executable runs named checks through its own `staging/test/check.h`, which prints
+  `PASS  name  (detail)` or `FAIL  name  (detail)` (no file, no line) and exits 0 or 1.
+  RMO-continuous-cuts (Python, 2026-08-03) has no tests. Other trees that register
+  CMake tests (deal.II's `deal_ii_pickup_tests`, Trilinos, Qt Creator) are upstream
+  clones, assumed not the owner's own tests (UNVERIFIED).
+- **pytest.** Named only in `bash-completion/pyproject.toml` and
+  `pyalpm/pyproject.toml`, both upstream projects; `mmm-hd.github.io/tests/test_build.py`
+  exists, its runner not checked.
+- **Failure lines in `compile`.** Emacs 31.1's `compilation-mode` takes GoogleTest's
+  `/path/foo_test.cc:42: Failure` as a location (the `gnu` regexp); RMO's
+  `FAIL  energy  (...)` and `[  FAILED  ] Foo.Bar` are not locations (probe in a batch
+  Emacs, 2026-12-03).
+- **libxml.** `(libxml-available-p)` is t on the Mac; Arch not checked.
+- **One test's command.** `ctest --show-only=json-v1` (ctest 3.31.12) in
+  `build/mac-debug` lists each test's command, arguments, `WORKING_DIRECTORY` and
+  `SKIP_RETURN_CODE`: enough to run it alone or to start it under a debugger with the
+  same arguments. That build directory is older than the current `CMakeLists.txt` (it
+  lists `rejected_correction` and others that `main_coarse` runs).
+- **A file's test.** The file API reply in `build/mac-release` lists
+  `staging/test/energy.cc` among target `test_energy`'s sources and `test_energy` as
+  its artifact; CTest's `energy` runs that artifact. File to target to test is thus a
+  join of two listings; the join itself was not tried. `build/mac-debug` has no reply
+  (configured without the query file).
+- **Times.** RMO's CTest logs (`build/*.ctest*.log`): the whole suite 51 - 61 s run
+  one test after another, one test 4.3 - 18.6 s (`gradient` the longest, most about
+  5 s). Whether the tests can run side by side (`ctest -j`) without disturbing each
+  other's timing or threads: not checked.
+- **attest.el** (github.com/nathanscully/attest.el, read 2026-12-03 at 199d424,
+  2026-09-10; GPL-3.0-or-later; 30 commits from 2026-09-04 to 2026-09-10, quiet since;
+  its README installs from a source checkout and names no package archive): an Emacs
+  30+ test runner, 3664 lines of Lisp, no third-party dependencies. A backend is a
+  plist (`:predicate`, `:query` (tree-sitter discovery), `:command`, `:parse-line` over
+  a JSON-lines stream, optional `:plan`); four backends ship: `node --test`, vitest,
+  `cargo test`, pytest (its own pytest plugin). Consumers: failures as Flymake
+  diagnostics (buffers, and `flymake-list-only-diagnostics` for files not visited),
+  fringe status at each test, a `tabulated-list-mode` results table; run at point,
+  file, project, rerun last, rerun failed. Its DESIGN rules out a tree view, watch
+  mode, debugging (dape) and parameterised tests. Discovery needs tree-sitter positions
+  of named tests in test files; an RMO test is an executable with no such position.
+- **neotest-cmake** (R, Neovim; seen in the search results only): builds, discovers,
+  runs and debugs GoogleTest tests through the CMake file API for target ownership and
+  CTest for registered tests.
