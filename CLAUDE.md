@@ -116,7 +116,9 @@ focused graphical run on H-43.
 
 2026-12-03: llm_vibecoding_standard 2.17.1 -> 2.21.0 (0152): `make progress`, walkthroughs
 (none yet), leftovers measured and checked (D-222, H-44); `docs-check` red on check 21's
-"Xeon W-2145" alone until the standard fixes it (D-223, T-169).
+"Xeon W-2145" alone until the standard fixes it (D-223, T-169). `C-c l R`: an agent's
+review of the uncommitted changes (`claude -p`, read-only tools) as Flymake diagnostics,
+origin `claude-review` (D-224, T-172, 0153).
 
 2026-10-20: review of 5a23316 folded in (0084): MIT license (D-122), the Arch clangd
 followed pacman's LLVM through `make clangd` (D-123, T-111; superseded by D-207), match
@@ -370,7 +372,7 @@ Answer from the docs, not from memory; a miss means re-read, not edit.
 - New logic ships with tests. `make test` before committing code, on the machine at
   hand, Arch or the Mac (D-058). Docs-only commits skip it. Test in the profile you
   ship. `make test` runs in a temporary HOME; `REAL_HOME=1` uses the real one (D-104).
-- The suite runs in 94 - 103 s on the Mac (209 tests, 2026-12-03) and leaves nothing: its
+- The suite runs in 94 - 103 s on the Mac (218 tests, 2026-12-03) and leaves nothing: its
   HOME and its own TMPDIR are removed at exit (D-222). `make leftovers-check` fails when
   `packaging/` holds sources of a version no PKGBUILD builds.
 

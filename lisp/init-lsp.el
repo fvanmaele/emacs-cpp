@@ -98,6 +98,10 @@ makepkg -si; macOS: sh packaging/fswatch-no-loss/build-macos.sh), D-109, D-127" 
 (use-package flymake
   :commands flymake-show-project-diagnostics)
 
+;; An agent's review of the work tree's changes as Flymake diagnostics, origin
+;; `claude-review' (D-224, DESIGN 12.2); `C-c l R' below.
+(require 'emacs-cpp-review)
+
 ;;;; What the first hover reply would load
 
 (defvar emacs-cpp-lsp--preload-pending nil
@@ -295,6 +299,8 @@ Language modules add their own (D-091)."
   "t" #'eglot-show-type-hierarchy
   "s" #'consult-eglot-symbols
   "e" #'flymake-show-project-diagnostics
+  ;; A paid model call per review (D-224); `C-u' asks for the revision.
+  "R" #'emacs-cpp-review
   ;; Eglot turns inlay hints on in every managed buffer; this hides / shows them.
   "I" #'eglot-inlay-hints-mode)
 (keymap-global-set "C-c l" emacs-cpp-code-map)

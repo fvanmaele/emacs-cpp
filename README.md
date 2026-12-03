@@ -140,6 +140,12 @@ or MacPorts' `clang-23`) into `~/opt/clang-change-namespace`, in under a minute
 packaging/clang-change-namespace/build.sh   # --help lists the options
 ```
 
+`C-c l R` has an agent review the uncommitted changes and shows its findings as
+Flymake diagnostics (D-224, MANUAL 8). It needs Claude Code's `claude` program on
+PATH, logged in to an account; the config never calls it on its own, and each review
+is a paid model call. Without it, everything else works and `C-c l R` says what is
+missing.
+
 ### 5. What a C++ project needs
 - **A git root and a `CMakePresets.json`.** eglot starts only for C++ files of such a
   project (D-005, D-019). The first non-hidden configure preset is active until
@@ -319,6 +325,7 @@ Load order is the contract: a module may only use modules loaded before it (DESI
 | `lisp/init-completion.el` | vertico, orderless, consult, embark, corfu, ...; yasnippet |
 | `lisp/init-project.el` | projectile, treemacs (`C-c t`) |
 | `lisp/init-lsp.el` | eglot for every language, the `C-c l` map (D-091) |
+| `lisp/emacs-cpp-review.el` | `C-c l R`: an agent's review as Flymake diagnostics (D-224) |
 | `lisp/init-go-to-anything.el` | `M-o`: buffers, files, symbols in one prompt (D-099) |
 | `lisp/init-cpp.el` | `c++-ts-mode`, clangd, breadcrumb, its `C-c l` keys |
 | `lisp/emacs-cpp-presets.el` | presets: active preset, clangd command, build commands |

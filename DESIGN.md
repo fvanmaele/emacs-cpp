@@ -40,7 +40,8 @@ gaps named; "PROPOSED" had stood unchanged since 2026-10-07.
 - Static analysis, quick fixes -> flymake + clangd diagnostics + clang-tidy
   (`--clang-tidy`, project `.clang-tidy`); fixes via `eglot-code-actions`. Gap: no CLion
   data-flow analysis; clang-tidy `clang-analyzer-*` covers part (R). DECIDED D-094;
-  gap kept, no RESEARCH note yet on how much `clang-analyzer-*` covers.
+  gap kept, no RESEARCH note yet on how much `clang-analyzer-*` covers. An agent's
+  review of the uncommitted changes as Flymake diagnostics, `C-c l R` (D-224).
 - Code completion -> corfu + eglot completion-at-point, on request with TAB or `C-M-i`
   (D-020). Gap: none. DECIDED.
 - Inlay / parameter hints -> `eglot-inlay-hints-mode`. Gap: none. DECIDED D-004.
@@ -2769,7 +2770,8 @@ Shape:
 ### 12.2 Agent review as Flymake diagnostics (D-224, 2026-12-03)
 Owner request 2026-12-03: "agent with flymake integration, e.g. claude code run review,
 flymake can jump to identified problem locations"; ruled tier 2, with its own origin
-(D-224). PROPOSED shape below; done when in T-172, to be agreed.
+(D-224). Shape and T-172's done when agreed (owner 2026-12-03: "Agree as proposed");
+built 2026-12-03 (journal 0153).
 - DECIDED D-224 (owner 2026-12-03: "Tier 2, D-nnn, separate origin"): an agent's code
   review is shown as Flymake diagnostics, built as tier 2. The findings carry their own
   origin, `claude-review`, so they never read as clangd's or clang-tidy's. New
@@ -2802,12 +2804,14 @@ Verified on the Mac (2026-12-03, claude 2.1.334, Emacs 31.1, Flymake 1.4.6):
   file name (then `(LINE . COL)`), and INFO as `(ORIGIN CODE MESSAGE)`;
   `flymake-list-only-diagnostics` lists findings of files not visited, which
   `flymake-show-project-diagnostics` (`C-c l e`) shows.
-PROPOSED shape:
-- `lisp/emacs-cpp-review.el` (NEW), required from `init-lsp.el`, where Flymake is.
-- `emacs-cpp-review` (NEW) on `C-c l R` (free): in the current project's root (an error
-  outside a git work tree), `git diff HEAD` (staged and unstaged; untracked files are not
-  in it); with `C-u`, `git diff REV` for a revision read from the minibuffer; an empty
-  diff is a `user-error`. Runs `emacs-cpp-review-program` (NEW, default `"claude"`)
+Shape (built, 0153):
+- `lisp/emacs-cpp-review.el`, required from `init-lsp.el`, where Flymake is.
+- `emacs-cpp-review` on `C-c l R`: in the current git work tree's root (a `user-error`
+  outside one), `git diff --ignore-submodules=dirty HEAD` (staged and unstaged;
+  untracked files are not in it, `git add -N` brings one in; a submodule's own edits,
+  such as the patches `make packages` applies, are left out, a moved pin is not); with
+  `C-u`, `git diff REV` for a revision read from the minibuffer; an empty diff is a
+  `user-error`. Runs `emacs-cpp-review-program` (NEW, default `"claude"`)
   asynchronously in the root: `-p INSTRUCTIONS --output-format json --json-schema SCHEMA
   --tools Read,Grep,Glob --permission-mode dontAsk --strict-mcp-config
   --no-session-persistence`, plus `--model` when `emacs-cpp-review-model` (NEW, default
@@ -2823,18 +2827,34 @@ PROPOSED shape:
   findings with origin `claude-review` (D-224) and the type from the severity
   (`:error`, `:warning`, `:note`). A finding is placed at its line when that line's text
   (whitespace trimmed) equals its anchor, else at the nearest line that does; no such
-  line makes it stale: not shown, counted. Findings for files not visited go to
-  `flymake-list-only-diagnostics`. A new review replaces the last one's findings; the
-  backend never runs the agent, it reports what the last review stored. `C-c l e`, `M-g
-  f` (`consult-flymake`) and `next-error` jump to them.
+  line makes it stale: not shown, counted. A new review replaces the last one's
+  findings; the backend never runs the agent, it reports what the last review stored.
+  `C-c l e`, `M-g f` (`consult-flymake`) and `next-error` jump to them.
+- Files without a Flymake buffer: their findings go to `flymake-list-only-diagnostics`
+  under the key `FILE#claude-review`, each at `(LINE . COL)`, COL the line's first
+  non-blank character. Not the file name: eglot writes clangd's diagnostics of a file
+  without a buffer into the first entry whose key equals the file name and takes that
+  entry as clangd's when the file is visited (eglot.el lines 3546, 3617), and Flymake's
+  project list reads each diagnostic's own file, not the key (flymake.el lines
+  2229 - 2233). That list shows such an entry even while a Flymake buffer reports the
+  same findings, so a file's entry is removed when Flymake turns on in a buffer of it
+  and written again when Flymake turns off there or the buffer is killed (from the
+  file's text then: unsaved edits are gone).
+- Flymake is not loaded by the module: the review command loads it; the hooks take
+  their functions before it is loaded.
 - `emacs-cpp-review-clear` (NEW, `M-x`) drops the findings and their list entries.
-- Fails loudly: no program on PATH, an exit status other than 0, output that is not
-  JSON, `is_error`, or no `structured_output` stop the review with an error and show
-  `*emacs-cpp-review*` (the command, stdout, stderr); refused tool calls
-  (`permission_denials`) are a warning that names them; a finding whose file is outside
-  the root or missing is counted and listed there, never placed.
+- Fails loudly: no program on PATH is a `user-error` before anything runs; an exit
+  status other than 0, output that is not JSON, `is_error`, no `structured_output` or a
+  finding outside the schema stop the review with an error in `*Warnings*` and show
+  `*emacs-cpp-review*` (the command, stdout, stderr). The error is caught in the
+  process sentinel and shown as a warning because an error signalled there is only a
+  line in the echo area, and ends a batch Emacs (probe 2026-12-03, exit 255); refused
+  tool calls (`permission_denials`) are a warning that names them; a finding whose file
+  is outside the root or missing is counted and listed there, never placed.
 - Cost: every review is a paid model call on the owner's account; nothing runs it
-  without the key.
+  without the key. The first real review (this module's own diff, 2 files, 0153) took
+  368 s and cost 1.53 USD.
+- Git's standard error goes to a file of its own, never into the diff the agent reads.
 - Tests: ERT with a fake program (a script printing canned output), no network.
 
 ## Scope ladder

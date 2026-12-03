@@ -258,6 +258,8 @@ which-key lists all of them."
                     ("t" . eglot-show-type-hierarchy) ("o" . projectile-find-other-file)
                     ("s" . consult-eglot-symbols) ("e" . flymake-show-project-diagnostics)
                     ("I" . eglot-inlay-hints-mode) ("P" . emacs-cpp-presets-select)
+                    ;; An agent's review as Flymake diagnostics (D-224).
+                    ("R" . emacs-cpp-review)
                     ;; clang's command-line refactorings (D-094, D-097).
                     ("T" . emacs-cpp-refactor-tidy-fix) ("M" . emacs-cpp-refactor-move)
                     ("N" . emacs-cpp-refactor-change-namespace))))

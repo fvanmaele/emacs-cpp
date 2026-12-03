@@ -213,7 +213,24 @@ names and deduced types.
 | `TAB` | indent; on an indented line: complete (`M-n` / `M-p` choose, `RET` take) |
 | `M-g f` | errors and warnings of this file |
 | `C-c l e` | errors and warnings of the project |
+| `C-c l R` | an agent reviews your uncommitted changes; its findings join the list |
 | `C-c l I` | hide / show inlay hints |
+
+### A review by an agent
+`C-c l R` (D-224) hands the changes of the git work tree (`git diff HEAD`: staged and
+unstaged, not untracked files; `C-u C-c l R` asks for a revision to diff against) to
+Claude Code's `claude` program, which may read the project's files but not change
+them, run commands, or reach anything outside the project. It works in the
+background; when it ends, the echo area says how many findings it made and what the
+review cost. Each review is a paid model call on your Claude account: a review of two
+changed files took six minutes and cost 1.53 USD (2026-12-03).
+
+The findings are Flymake diagnostics marked `claude-review`, so they never read as
+the compiler's: `M-g f`, `C-c l e` and `next-error` reach them like any other. Each
+remembers the text of its line and follows it when you edit; a finding whose line is
+gone is dropped and counted as stale. A new review replaces the last one's findings;
+`M-x emacs-cpp-review-clear` removes them. If anything fails, the error is in
+`*Warnings*` and the program's output in `*emacs-cpp-review*`.
 
 ### Renaming a namespace
 `C-c l r` renames functions, classes, variables and the like, but not a namespace:
