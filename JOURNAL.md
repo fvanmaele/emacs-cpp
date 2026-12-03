@@ -21,6 +21,7 @@ A teaching + decision log that runs alongside `git log`. Two jobs:
 ## Index (newest first)
 | #    | date       | title | commits | decisions |
 |------|------------|-------|---------|-----------|
+| 0150 | 2026-12-03 | S25 FAIL on the Mac: typing lag is the first hover reply and garbage collection, not eglot | T-166 | O-98 |
 | 0149 | 2026-11-23 | T-164: reindex every TU that includes a changed file (patch 0022) | T-164 | D-219 |
 | 0148 | 2026-11-23 | S24: reindex every includer of a stale file | S24 | D-218, O-97 |
 | 0147 | 2026-11-23 | T-162: reindexed TU rewrites its shard, no answer while queued (pending) | T-162 | D-217, O-96 |

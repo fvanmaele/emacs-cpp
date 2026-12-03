@@ -1,0 +1,267 @@
+## tty-off
+load 2.23 4.28 5.03; window 160x48, 1 window(s), showing main_positive.cc; focus unknown unknown; clangd CPU s [None, None]
+server: none
+garbage collections during the run: 34, 1222 ms
+phase       keys  latency ms: p50   p90   p99   max | >16 >50 >100 | p50 / p99 / max ms of: wait, command, hooks, redisplay
+insert       686             11.2  15.4  52.7  65.6 |  60   9    0 | 0.3/7.8/49.8  0.7/22.9/51.9  2.5/25.4/59.7  6.3/30.0/51.5
+delete        60              6.5   9.7  44.0  44.0 |   1   0    0 | 0.2/0.8/0.8  0.4/1.1/1.1  1.5/38.9/38.9  4.0/6.6/6.6
+line-down    150              3.1   5.0  25.0  43.2 |   2   0    0 | 0.1/8.7/23.0  0.4/1.5/7.0  0.0/0.0/0.1  2.6/10.4/42.2
+line-up      150              6.8   8.6  24.2  53.5 |   3   1    0 | 0.3/22.0/50.6  1.0/2.1/3.1  0.0/0.0/0.0  5.3/8.2/9.2
+page          16             15.8  19.6  56.5  56.5 |   6   1    0 | 0.4/0.5/0.5  8.0/13.6/13.6  0.0/0.3/0.3  5.8/51.9/51.9
+all         1062              8.5  14.4  51.0  65.6 |  72  11    0 | 0.3/8.1/50.6  0.7/18.9/51.9  1.4/9.4/59.7  5.1/13.8/51.9
+keys over 16 ms: 72, of them with a garbage collection of 5 ms or more since the key before: 24
+slowest keys (latency = wait + command + hooks + redisplay, or more when a redisplay was skipped):
+  #221 [ (insert): 65.6 = 0.4 + 0.9 + 59.7 + 4.6; gc 32, behind the key before 0
+  #352 ( (insert): 56.9 = 0.4 + 51.9 + 0.2 + 4.4; gc 40, behind the key before 0
+  #1049 C-v (page): 56.5 = 0.4 + 4.2 + 0.0 + 51.9; gc 43, behind the key before 0
+  #267 2 (insert): 55.9 = 0.4 + 1.0 + 2.9 + 51.5; gc 43, behind the key before 0
+  #377 e (insert): 55.2 = 0.4 + 0.9 + 48.4 + 5.4; gc 46, behind the key before 0
+  #239 p (insert): 54.0 = 49.8 + 0.4 + 1.0 + 2.9; gc 49, behind the key before 0
+  #296 SPC (insert): 53.6 = 0.4 + 0.8 + 3.6 + 48.9; gc 42, behind the key before 0
+  #947 C-p (line-up): 53.5 = 50.6 + 0.5 + 0.0 + 2.5; gc 50, behind the key before 0
+files loaded during the run: none
+gc: 
+longest timers / filters in the run:
+  timer 57 ms closure: (breadcrumb--last-update-tick imenu-auto-rescan non-essential breadcrumb--ipath-plain-cache buffer-live-p buffer-chars-modified-tick t imenu-
+  timer 46 ms closure: (breadcrumb--last-update-tick imenu-auto-rescan non-essential breadcrumb--ipath-plain-cache buffer-live-p buffer-chars-modified-tick t imenu-
+  timer 27 ms closure: (breadcrumb--last-update-tick imenu-auto-rescan non-essential breadcrumb--ipath-plain-cache buffer-live-p buffer-chars-modified-tick t imenu-
+  timer 22 ms closure: (breadcrumb--last-update-tick imenu-auto-rescan non-essential breadcrumb--ipath-plain-cache buffer-live-p buffer-chars-modified-tick t imenu-
+  timer 21 ms closure: (breadcrumb--last-update-tick imenu-auto-rescan non-essential breadcrumb--ipath-plain-cache buffer-live-p buffer-chars-modified-tick t imenu-
+  timer 20 ms closure: (breadcrumb--last-update-tick imenu-auto-rescan non-essential breadcrumb--ipath-plain-cache buffer-live-p buffer-chars-modified-tick t imenu-
+  timer 20 ms closure: (breadcrumb--last-update-tick imenu-auto-rescan non-essential breadcrumb--ipath-plain-cache buffer-live-p buffer-chars-modified-tick t imenu-
+  timer 20 ms closure: (breadcrumb--last-update-tick imenu-auto-rescan non-essential breadcrumb--ipath-plain-cache buffer-live-p buffer-chars-modified-tick t imenu-
+
+## tty-idle
+load 3.33 4.13 3.70; window 160x48, 1 window(s), showing main_positive.cc; focus unknown unknown; clangd CPU s [12.69, 39.3]
+server: /Users/USER/opt/clangd-index-nav/bin/clangd --compile-commands-dir=/private/var/folders/97/_w6hwfk17v7dlzb35nklbm9h0000gn/T/s25-work/project/build/port-debug --rename-file-limit=0 --navigation-from-index --header-flags-from-index
+garbage collections during the run: 106, 2625 ms
+phase       keys  latency ms: p50   p90   p99   max | >16 >50 >100 | p50 / p99 / max ms of: wait, command, hooks, redisplay
+insert       686              8.3  16.7  50.6 121.2 |  76   7    1 | 0.3/16.4/118.9  0.6/22.0/50.5  1.0/7.1/26.8  4.9/45.1/50.8
+delete        60             11.0  17.7  57.1  57.1 |   6   2    0 | 0.5/2.0/2.0  0.8/50.0/50.0  1.6/13.8/13.8  7.7/50.7/50.7
+line-down    150              6.0   8.5  13.8  15.9 |   0   0    0 | 0.4/7.6/9.2  0.7/1.3/6.2  0.0/0.1/0.3  4.8/11.6/12.6
+line-up      150              6.4   7.9  42.6  43.0 |   5   0    0 | 0.4/12.4/16.2  1.0/2.1/3.0  0.0/0.1/0.6  4.6/40.6/40.9
+page          16             16.1  23.8  50.0  50.0 |   8   0    0 | 0.5/0.8/0.8  6.9/16.2/16.2  0.0/0.2/0.2  6.8/45.1/45.1
+all         1062              7.3  15.4  49.7 121.2 |  95   9    1 | 0.4/12.4/118.9  0.7/16.6/50.5  0.6/5.3/26.8  4.9/43.6/50.8
+keys over 16 ms: 95, of them with a garbage collection of 5 ms or more since the key before: 46
+slowest keys (latency = wait + command + hooks + redisplay, or more when a redisplay was skipped):
+  #20 = (insert): 121.2 = 118.9 + 0.1 + 0.8 + 1.4; gc 42, behind the key before 0; load 0 ms cc-defs.elc; load 0 ms cc-vars.elc; load 0 ms cc-engine.elc
+  #21 SPC (insert): 59.0 = 57.0 + 0.1 + 0.6 + 1.3; gc 0, behind the key before 57; load 0 ms cc-align.elc; load 0 ms cc-styles.elc; load 0 ms cc-cmds.elc
+  #710 DEL (delete): 57.1 = 0.7 + 50.0 + 1.1 + 5.4; gc 49, behind the key before 0
+  #328 _ (insert): 56.9 = 0.9 + 1.4 + 3.9 + 50.8; gc 45, behind the key before 0
+  #54 : (insert): 54.6 = 0.2 + 50.5 + 0.6 + 3.2; gc 49, behind the key before 0
+  #522 > (insert): 54.4 = 0.8 + 1.1 + 3.3 + 49.2; gc 41, behind the key before 0
+  #552 i (insert): 54.2 = 0.7 + 1.1 + 3.7 + 48.7; gc 37, behind the key before 0
+  #724 DEL (delete): 53.7 = 0.6 + 0.9 + 1.5 + 50.7; gc 44, behind the key before 0
+files loaded during the run: markdown-mode.elc yank-media.elc cc-defs.elc cc-vars.elc cc-engine.elc cc-align.elc cc-styles.elc cc-cmds.elc cc-menus.elc cc-guess.elc cc-fonts.elc cc-mode.elc
+gc: gc-cons-threshold 800000, gc-cons-percentage 0.1, after a full collection: ((conses 16 405397 151563) (symbols 48 27781 106) (strings 32 75857 1891) (string-bytes 1 2840188) (vectors 16 34841) (vector-slots 8 423938 40176) (floats 8 4831 411) (intervals 56 5148 148) (buffers 1064 14))
+longest timers / filters in the run:
+  timer 150 ms closure: (generate-new-buffer t make-closure jsonrpc-connection-receive)
+  receive 150 ms reply to :textDocument/hover
+  timer 73 ms closure: (breadcrumb--last-update-tick imenu-auto-rescan non-essential breadcrumb--ipath-plain-cache buffer-live-p buffer-chars-modified-tick t imenu-
+  timer 48 ms closure: (generate-new-buffer t make-closure jsonrpc-connection-receive)
+  receive 48 ms reply to :textDocument/hover
+  timer 45 ms closure: (breadcrumb--last-update-tick imenu-auto-rescan non-essential breadcrumb--ipath-plain-cache buffer-live-p buffer-chars-modified-tick t imenu-
+  timer 45 ms show-paren-function
+  timer 36 ms closure: (eglot--managed-mode eglot--change-idle-timer buffer-live-p eglot--signal-textDocument/didChange)
+
+## tty-busy
+load 2.36 2.18 2.89; window 160x48, 1 window(s), showing main_positive.cc; focus unknown unknown; clangd CPU s [1.36, 253.03]
+server: /Users/USER/opt/clangd-index-nav/bin/clangd --compile-commands-dir=/private/var/folders/97/_w6hwfk17v7dlzb35nklbm9h0000gn/T/s25-work/project/build/port-debug --rename-file-limit=0 --navigation-from-index --header-flags-from-index
+garbage collections during the run: 233, 5519 ms
+phase       keys  latency ms: p50   p90   p99   max | >16 >50 >100 | p50 / p99 / max ms of: wait, command, hooks, redisplay
+insert       686              5.5  18.8  57.2 305.9 | 109  10    4 | 0.1/30.7/298.7  0.4/19.9/50.4  0.7/5.5/28.1  2.9/41.1/54.2
+delete        60             13.7  19.9  65.6  65.6 |  20   2    0 | 0.3/4.3/4.3  0.9/1.5/1.5  2.7/57.4/57.4  9.8/50.9/50.9
+line-down    150              7.0  10.9  48.8  53.0 |  10   1    0 | 0.2/18.3/23.2  0.8/1.7/9.6  0.0/0.1/0.6  5.8/47.5/51.1
+line-up      150              7.7  10.5  48.0  49.7 |  11   0    0 | 0.2/17.9/19.1  1.2/2.8/44.1  0.0/0.1/0.8  5.9/45.3/48.1
+page          16             20.0  27.2  52.5  52.5 |  15   1    0 | 0.4/0.6/0.6  11.4/19.9/19.9  0.1/0.2/0.2  7.1/43.4/43.4
+all         1062              7.3  18.6  55.6 305.9 | 165  14    4 | 0.2/26.5/298.7  0.7/18.1/50.4  0.5/5.4/57.4  4.6/45.3/54.2
+keys over 16 ms: 165, of them with a garbage collection of 5 ms or more since the key before: 68
+slowest keys (latency = wait + command + hooks + redisplay, or more when a redisplay was skipped):
+  #187 e (insert): 305.9 = 298.7 + 4.8 + 0.5 + 1.9; gc 87, behind the key before 0; timer 325 ms closure: (generate-new-buffer t make-closure jsonrpc-connection-receive)
+  #188 r (insert): 265.0 = 257.9 + 4.7 + 0.5 + 1.8; gc 0, behind the key before 258; timer 325 ms closure: (generate-new-buffer t make-closure jsonrpc-connection-receive)
+  #189 s (insert): 218.2 = 211.3 + 4.5 + 0.5 + 1.9; gc 0, behind the key before 211; timer 325 ms closure: (generate-new-buffer t make-closure jsonrpc-connection-receive)
+  #190 . (insert): 132.8 = 125.7 + 4.4 + 0.8 + 1.8; gc 0, behind the key before 126; timer 325 ms closure: (generate-new-buffer t make-closure jsonrpc-connection-receive)
+  #191 p (insert): 76.1 = 68.2 + 4.5 + 0.5 + 2.9; gc 0, behind the key before 68; timer 325 ms closure: (generate-new-buffer t make-closure jsonrpc-connection-receive)
+  #689 DEL (delete): 65.6 = 0.3 + 0.7 + 57.4 + 7.2; gc 38, behind the key before 0
+  #640 3 (insert): 58.6 = 0.3 + 1.0 + 3.1 + 54.2; gc 43, behind the key before 0
+  #580 ( (insert): 57.2 = 0.3 + 11.1 + 0.5 + 45.3; gc 35, behind the key before 0
+files loaded during the run: none
+gc: 
+longest timers / filters in the run:
+  timer 1497 ms closure: (breadcrumb--last-update-tick imenu-auto-rescan non-essential breadcrumb--ipath-plain-cache buffer-live-p buffer-chars-modified-tick t imenu-
+  timer 544 ms closure: (breadcrumb--last-update-tick imenu-auto-rescan non-essential breadcrumb--ipath-plain-cache buffer-live-p buffer-chars-modified-tick t imenu-
+  timer 495 ms closure: (breadcrumb--last-update-tick imenu-auto-rescan non-essential breadcrumb--ipath-plain-cache buffer-live-p buffer-chars-modified-tick t imenu-
+  timer 325 ms closure: (generate-new-buffer t make-closure jsonrpc-connection-receive)
+  timer 267 ms closure: (breadcrumb--last-update-tick imenu-auto-rescan non-essential breadcrumb--ipath-plain-cache buffer-live-p buffer-chars-modified-tick t imenu-
+  timer 72 ms closure: (generate-new-buffer t make-closure jsonrpc-connection-receive)
+  timer 69 ms closure: (breadcrumb--last-update-tick imenu-auto-rescan non-essential breadcrumb--ipath-plain-cache buffer-live-p buffer-chars-modified-tick t imenu-
+  timer 44 ms closure: (generate-new-buffer t make-closure jsonrpc-connection-receive)
+
+## gui-off
+load 4.36 4.09 3.75; window 164x49, 1 window(s), showing main_positive.cc; focus nil nil; clangd CPU s None
+server: none
+garbage collections during the run: 96, 2521 ms
+phase       keys  latency ms: p50   p90   p99   max | >16 >50 >100 | p50 / p99 / max ms of: wait, command, hooks, redisplay
+insert       686             21.8  31.4  54.1  72.7 | 617  15    0 | 13.1/42.0/54.9  0.2/13.4/39.1  1.0/3.7/33.9  7.0/34.5/37.7
+delete        60             22.2  34.2  52.1  52.1 |  48   2    0 | 13.7/42.8/42.8  0.2/0.3/0.3  1.1/10.4/10.4  6.8/34.2/34.2
+line-down    150             12.8  18.3  40.6  42.3 |  26   0    0 | 8.8/25.7/29.3  0.2/20.5/26.4  0.0/0.0/0.1  3.7/28.0/29.8
+line-up      150             13.3  16.1  39.1  41.7 |  15   0    0 | 9.0/34.1/35.1  0.2/0.7/24.8  0.0/0.0/0.0  4.0/8.1/9.8
+page          16             38.2  60.1  69.0  69.0 |  16   2    0 | 19.6/30.0/30.0  4.2/8.4/8.4  0.0/0.1/0.1  13.9/52.3/52.3
+all         1062             20.1  30.8  53.4  72.7 | 722  19    0 | 11.9/37.7/54.9  0.2/13.4/39.1  0.8/3.1/33.9  6.3/33.8/52.3
+keys over 16 ms: 722, of them with a garbage collection of 5 ms or more since the key before: 78
+slowest keys (latency = wait + command + hooks + redisplay, or more when a redisplay was skipped):
+  #539 ; (insert): 72.7 = 25.0 + 39.1 + 0.2 + 8.4; gc 37, behind the key before 0
+  #84 ) (insert): 72.1 = 54.9 + 6.5 + 0.2 + 10.6; gc 39, behind the key before 0
+  #1049 C-v (page): 69.0 = 14.3 + 2.3 + 0.0 + 52.3; gc 39, behind the key before 0
+  #479 : (insert): 68.0 = 54.7 + 1.8 + 0.4 + 11.1; gc 0, behind the key before 0
+  #274 ) (insert): 65.0 = 18.5 + 10.8 + 0.3 + 35.4; gc 26, behind the key before 0
+  #1054 M-v (page): 60.1 = 8.0 + 4.2 + 0.1 + 47.8; gc 38, behind the key before 0
+  #95 : (insert): 55.4 = 16.4 + 2.1 + 0.3 + 36.7; gc 28, behind the key before 0
+  #680 [ (insert): 54.9 = 13.1 + 0.1 + 33.9 + 7.8; gc 22, behind the key before 0
+files loaded during the run: none
+gc: gc-cons-threshold 800000, gc-cons-percentage 0.1, after a full collection: ((conses 16 317232 224659) (symbols 48 22495 2) (strings 32 60512 3224) (string-bytes 1 2256429) (vectors 16 31022) (vector-slots 8 389652 90014) (floats 8 6798 334) (intervals 56 2409 446) (buffers 1064 8))
+longest timers / filters in the run:
+  timer 52 ms closure: (breadcrumb--last-update-tick imenu-auto-rescan non-essential breadcrumb--ipath-plain-cache buffer-live-p buffer-chars-modified-tick t imenu-
+  timer 47 ms closure: (breadcrumb--last-update-tick imenu-auto-rescan non-essential breadcrumb--ipath-plain-cache buffer-live-p buffer-chars-modified-tick t imenu-
+  timer 44 ms closure: (breadcrumb--last-update-tick imenu-auto-rescan non-essential breadcrumb--ipath-plain-cache buffer-live-p buffer-chars-modified-tick t imenu-
+  timer 36 ms closure: (breadcrumb--last-update-tick imenu-auto-rescan non-essential breadcrumb--ipath-plain-cache buffer-live-p buffer-chars-modified-tick t imenu-
+  timer 28 ms #[nil ((setq s25--arrivals (cons (vector due (float-time)) s25--arrivals)) (setq unread-command-events (append unread-command-events (listify-key-sequ
+  timer 25 ms closure: (breadcrumb--last-update-tick imenu-auto-rescan non-essential breadcrumb--ipath-plain-cache buffer-live-p buffer-chars-modified-tick t imenu-
+  timer 24 ms #[nil ((setq s25--arrivals (cons (vector due (float-time)) s25--arrivals)) (setq unread-command-events (append unread-command-events (listify-key-sequ
+  timer 23 ms closure: (breadcrumb--last-update-tick imenu-auto-rescan non-essential breadcrumb--ipath-plain-cache buffer-live-p buffer-chars-modified-tick t imenu-
+
+## gui-idle
+load 2.78 3.28 3.33; window 164x51, 1 window(s), showing main_positive.cc; focus nil nil; clangd CPU s None
+server: /Users/USER/opt/clangd-index-nav/bin/clangd --compile-commands-dir=/private/var/folders/97/_w6hwfk17v7dlzb35nklbm9h0000gn/T/s25-work/project/build/port-debug --rename-file-limit=0 --navigation-from-index --header-flags-from-index
+garbage collections during the run: 136, 9759 ms
+phase       keys  latency ms: p50   p90   p99   max | >16 >50 >100 | p50 / p99 / max ms of: wait, command, hooks, redisplay
+insert       686            131.5 255.3 404.8 832.8 | 686 605  403 | 85.1/369.9/823.8  1.1/68.3/138.8  1.7/19.3/108.2  23.0/129.3/165.2
+delete        60            145.1 272.0 290.3 290.3 |  60  60   41 | 99.8/228.9/228.9  0.5/1.1/1.1  2.0/19.1/19.1  26.7/172.1/172.1
+line-down    150            383.2 672.0 724.7 732.0 | 150 143  130 | 350.3/691.8/699.1  0.7/6.1/6.8  0.0/0.1/0.1  25.3/102.1/111.2
+line-up      150             69.5 125.5 166.0 171.5 | 150  97   33 | 40.0/138.8/148.4  3.5/7.9/65.6  0.0/0.1/0.2  16.7/91.3/101.3
+page          16            221.7 274.7 307.0 307.0 |  16  16   13 | 149.9/225.3/225.3  16.1/71.9/71.9  0.1/0.6/0.6  31.1/146.8/146.8
+all         1062            128.3 317.0 696.6 832.8 | 1062 921  620 | 86.3/663.7/823.8  0.9/32.9/138.8  1.5/17.7/108.2  23.4/119.8/172.1
+keys over 16 ms: 1062, of them with a garbage collection of 5 ms or more since the key before: 131
+slowest keys (latency = wait + command + hooks + redisplay, or more when a redisplay was skipped):
+  #25 : (insert): 832.8 = 823.8 + 2.3 + 0.3 + 6.5; gc 210, behind the key before 0; load 0 ms markdown-mode.elc; load 0 ms yank-media.elc; load 0 ms cc-defs.elc
+  #26 : (insert): 787.9 = 778.9 + 1.7 + 0.3 + 7.0; gc 0, behind the key before 779; load 0 ms markdown-mode.elc; load 0 ms yank-media.elc; load 0 ms cc-defs.elc
+  #781 C-n (line-down): 732.0 = 690.4 + 0.8 + 0.0 + 40.8; gc 0, behind the key before 690
+  #782 C-n (line-down): 724.7 = 699.1 + 0.7 + 0.0 + 24.9; gc 0, behind the key before 699
+  #780 C-n (line-down): 723.3 = 684.1 + 0.8 + 0.0 + 38.4; gc 0, behind the key before 684
+  #27 m (insert): 721.5 = 714.7 + 0.2 + 0.9 + 5.8; gc 0, behind the key before 715; load 0 ms cc-defs.elc; load 0 ms cc-vars.elc; load 0 ms cc-engine.elc
+  #779 C-n (line-down): 717.0 = 677.7 + 0.8 + 0.0 + 38.5; gc 0, behind the key before 678
+  #778 C-n (line-down): 710.5 = 670.5 + 1.3 + 0.0 + 38.7; gc 0, behind the key before 670
+files loaded during the run: markdown-mode.elc yank-media.elc cc-defs.elc cc-vars.elc cc-engine.elc cc-align.elc cc-styles.elc cc-cmds.elc cc-menus.elc cc-guess.elc cc-fonts.elc cc-mode.elc
+gc: gc-cons-threshold 800000, gc-cons-percentage 0.1, after a full collection: ((conses 16 396400 151384) (symbols 48 27338 98) (strings 32 74884 1872) (string-bytes 1 2805074) (vectors 16 40033) (vector-slots 8 755234 96965) (floats 8 7072 236) (intervals 56 5121 316) (buffers 1064 14))
+longest timers / filters in the run:
+  timer 705 ms closure: (generate-new-buffer t make-closure jsonrpc-connection-receive)
+  receive 705 ms reply to :textDocument/hover
+  timer 185 ms closure: (generate-new-buffer t make-closure jsonrpc-connection-receive)
+  receive 184 ms reply to :textDocument/hover
+  timer 182 ms closure: (generate-new-buffer t make-closure jsonrpc-connection-receive)
+  receive 182 ms reply to :textDocument/hover
+  timer 179 ms closure: (generate-new-buffer t make-closure jsonrpc-connection-receive)
+  receive 179 ms reply to :textDocument/hover
+
+# run 3, default settings
+## tty-idle
+load 5.76 9.13 6.43; window 160x48, 1 window(s), showing main_positive.cc; focus unknown unknown; clangd CPU s [9.27, 34.14]
+server: /Users/USER/opt/clangd-index-nav/bin/clangd --compile-commands-dir=/private/var/folders/97/_w6hwfk17v7dlzb35nklbm9h0000gn/T/s25-work/project/build/port-debug --rename-file-limit=0 --navigation-from-index --header-flags-from-index
+garbage collections during the run: 107, 2597 ms
+phase       keys  latency ms: p50   p90   p99   max | >16 >50 >100 | p50 / p99 / max ms of: wait, command, hooks, redisplay
+insert       686              7.9  16.4  48.5 144.3 |  70   5    1 | 0.1/17.2/142.0  0.6/14.5/44.8  1.0/9.2/38.6  5.1/36.7/52.8
+delete        60             10.6  18.2  52.2  52.2 |   6   1    0 | 0.2/0.4/0.4  0.7/21.4/21.4  1.6/34.2/34.2  7.4/49.3/49.3
+line-down    150              6.3   8.7  34.0  37.4 |   5   0    0 | 0.2/9.6/13.8  0.8/1.6/6.5  0.0/0.1/0.4  5.1/33.2/36.2
+line-up      150              6.9   8.7  44.9  52.7 |   5   1    0 | 0.3/18.0/20.6  1.3/2.4/2.8  0.0/0.1/0.7  5.1/42.9/50.0
+page          16             17.9  23.7  27.2  27.2 |   9   0    0 | 0.3/0.4/0.4  9.0/21.2/21.2  0.0/0.3/0.3  5.7/17.0/17.0
+all         1062              7.5  15.3  44.9 144.3 |  95   7    1 | 0.2/15.9/142.0  0.8/14.4/44.8  0.6/6.6/38.6  5.2/36.2/52.8
+keys over 16 ms: 95, of them with a garbage collection of 5 ms or more since the key before: 46
+slowest keys (latency = wait + command + hooks + redisplay, or more when a redisplay was skipped):
+  #21 SPC (insert): 144.3 = 142.0 + 0.1 + 0.8 + 1.4; gc 46, behind the key before 0; load 0 ms cc-defs.elc; load 0 ms cc-vars.elc; load 0 ms cc-engine.elc
+  #22 s (insert): 77.4 = 75.6 + 0.1 + 0.4 + 1.3; gc 0, behind the key before 76; load 0 ms cc-engine.elc; load 0 ms cc-align.elc; load 0 ms cc-styles.elc
+  #221 [ (insert): 69.8 = 0.3 + 1.1 + 26.9 + 41.5; gc 34, behind the key before 0
+  #660 t (insert): 56.9 = 0.3 + 1.1 + 2.7 + 52.8; gc 44, behind the key before 0
+  #176 r (insert): 56.3 = 0.4 + 1.3 + 2.5 + 52.0; gc 45, behind the key before 0
+  #908 C-p (line-up): 52.7 = 0.3 + 2.4 + 0.0 + 50.0; gc 43, behind the key before 0
+  #737 DEL (delete): 52.2 = 0.3 + 1.1 + 1.5 + 49.3; gc 42, behind the key before 0
+  #400 . (insert): 49.5 = 0.5 + 1.0 + 2.9 + 45.2; gc 37, behind the key before 0
+files loaded during the run: markdown-mode.elc yank-media.elc cc-defs.elc cc-vars.elc cc-engine.elc cc-align.elc cc-styles.elc cc-cmds.elc cc-menus.elc cc-guess.elc cc-fonts.elc cc-mode.elc
+gc: gc-cons-threshold 800000, gc-cons-percentage 0.1, after a full collection: ((conses 16 406257 151448) (symbols 48 27793 99) (strings 32 75901 1909) (string-bytes 1 2840676) (vectors 16 34835) (vector-slots 8 423886 39717) (floats 8 4820 363) (intervals 56 5179 381) (buffers 1064 14))
+longest timers / filters in the run:
+  timer 170 ms closure: (generate-new-buffer t make-closure jsonrpc-connection-receive)
+  receive 170 ms reply to :textDocument/hover
+  timer 113 ms closure: (breadcrumb--last-update-tick imenu-auto-rescan non-essential breadcrumb--ipath-plain-cache buffer-live-p buffer-chars-modified-tick t imenu-
+  timer 37 ms eldoc--update
+  timer 36 ms closure: (generate-new-buffer t make-closure jsonrpc-connection-receive)
+  receive 36 ms reply to :textDocument/hover
+  timer 36 ms closure: (generate-new-buffer t make-closure jsonrpc-connection-receive)
+  receive 35 ms reply to :textDocument/hover
+
+# gc-cons-threshold 32 MB
+## tty-idle
+load 27.73 12.02 6.73; window 160x48, 1 window(s), showing main_positive.cc; focus unknown unknown; clangd CPU s [9.1, 34.73]
+server: /Users/USER/opt/clangd-index-nav/bin/clangd --compile-commands-dir=/private/var/folders/97/_w6hwfk17v7dlzb35nklbm9h0000gn/T/s25-work/project/build/port-debug --rename-file-limit=0 --navigation-from-index --header-flags-from-index
+garbage collections during the run: 5, 115 ms
+phase       keys  latency ms: p50   p90   p99   max | >16 >50 >100 | p50 / p99 / max ms of: wait, command, hooks, redisplay
+insert       686              8.4  13.1  25.3 114.9 |  41   1    1 | 0.1/12.8/112.5  0.8/15.4/23.8  1.1/7.2/19.0  5.2/9.9/23.8
+delete        60             10.8  13.3  22.6  22.6 |   2   0    0 | 0.3/0.4/0.4  1.3/2.2/2.2  1.7/14.7/14.7  7.1/10.2/10.2
+line-down    150              5.2   5.9  12.8  15.0 |   0   0    0 | 0.1/0.3/4.2  0.5/1.1/8.5  0.0/0.0/0.3  4.5/10.5/11.6
+line-up      150              5.3   5.9   7.9   9.6 |   0   0    0 | 0.1/0.3/0.4  0.9/1.6/2.4  0.0/0.1/0.4  4.3/6.6/6.8
+page          16             16.1  19.7  20.3  20.3 |   8   0    0 | 0.4/0.5/0.5  8.4/14.1/14.1  0.0/0.3/0.3  5.2/15.1/15.1
+all         1062              6.3  12.5  23.4 114.9 |  51   1    1 | 0.1/4.2/112.5  0.8/13.8/23.8  0.6/4.8/19.0  4.7/10.2/23.8
+keys over 16 ms: 51, of them with a garbage collection of 5 ms or more since the key before: 4
+slowest keys (latency = wait + command + hooks + redisplay, or more when a redisplay was skipped):
+  #24 d (insert): 114.9 = 112.5 + 0.3 + 0.5 + 1.6; gc 0, behind the key before 0; load 0 ms cc-defs.elc; load 0 ms cc-vars.elc; load 0 ms cc-engine.elc
+  #25 : (insert): 41.8 = 39.5 + 0.7 + 0.1 + 1.5; gc 0, behind the key before 39; load 0 ms cc-menus.elc; load 0 ms cc-guess.elc; load 0 ms cc-fonts.elc
+  #290 o (insert): 28.9 = 4.2 + 0.4 + 0.5 + 23.8; gc 21, behind the key before 0; receive 17 ms reply to :textDocument/hover; timer 17 ms closure: (generate-new-buffer t make-closure jsonrpc-connection-receive)
+  #448 [ (insert): 28.1 = 0.3 + 1.2 + 19.0 + 7.7; gc 0, behind the key before 0
+  #434 o (insert): 27.3 = 0.1 + 23.8 + 0.6 + 2.9; gc 23, behind the key before 0
+  #132 ) (insert): 25.5 = 0.2 + 20.4 + 0.3 + 4.6; gc 0, behind the key before 0
+  #589 l (insert): 25.3 = 22.1 + 0.2 + 0.5 + 2.5; gc 19, behind the key before 0
+  #404 s (insert): 24.7 = 16.9 + 0.7 + 1.3 + 5.8; gc 0, behind the key before 0
+files loaded during the run: markdown-mode.elc yank-media.elc cc-defs.elc cc-vars.elc cc-engine.elc cc-align.elc cc-styles.elc cc-cmds.elc cc-menus.elc cc-guess.elc cc-fonts.elc cc-mode.elc
+gc: gc-cons-threshold 33554432, gc-cons-percentage 0.1, after a full collection: ((conses 16 405763 1491949) (symbols 48 27793 181) (strings 32 75857 24521) (string-bytes 1 2840398) (vectors 16 34834) (vector-slots 8 423885 324345) (floats 8 4717 7599) (intervals 56 5136 3827) (buffers 1064 14))
+longest timers / filters in the run:
+  timer 359 ms closure: (breadcrumb--last-update-tick imenu-auto-rescan non-essential breadcrumb--ipath-plain-cache buffer-live-p buffer-chars-modified-tick t imenu-
+  timer 144 ms closure: (generate-new-buffer t make-closure jsonrpc-connection-receive)
+  receive 144 ms reply to :textDocument/hover
+  timer 28 ms closure: (generate-new-buffer t make-closure jsonrpc-connection-receive)
+  receive 28 ms reply to :textDocument/hover
+  timer 23 ms closure: (generate-new-buffer t make-closure jsonrpc-connection-receive)
+  receive 23 ms reply to :textDocument/inlayHint
+  timer 20 ms closure: (generate-new-buffer t make-closure jsonrpc-connection-receive)
+
+# gc-cons-threshold 32 MB, markdown-mode and cc-mode loaded before the keys
+## tty-idle
+load 3.90 6.73 5.92; window 160x48, 1 window(s), showing main_positive.cc; focus unknown unknown; clangd CPU s [11.0, 35.33]
+server: /Users/USER/opt/clangd-index-nav/bin/clangd --compile-commands-dir=/private/var/folders/97/_w6hwfk17v7dlzb35nklbm9h0000gn/T/s25-work/project/build/port-debug --rename-file-limit=0 --navigation-from-index --header-flags-from-index
+garbage collections during the run: 5, 147 ms
+phase       keys  latency ms: p50   p90   p99   max | >16 >50 >100 | p50 / p99 / max ms of: wait, command, hooks, redisplay
+insert       686              8.8  16.4  27.3  43.1 |  76   0    0 | 0.2/9.7/15.3  1.0/15.6/26.7  1.2/6.7/24.9  5.4/13.0/39.9
+delete        60             15.4  22.1  62.7  62.7 |  25   1    0 | 0.3/0.4/0.4  1.4/56.6/56.6  2.7/24.0/24.0  10.3/19.9/19.9
+line-down    150              6.7   8.6  15.9  22.6 |   1   0    0 | 0.2/0.4/6.5  0.8/1.7/13.8  0.0/0.1/0.4  5.6/13.8/14.2
+line-up      150              6.7   8.3  10.5  13.3 |   0   0    0 | 0.2/0.5/0.5  1.3/2.1/2.8  0.0/0.1/0.8  5.2/9.0/10.0
+page          16             18.6  22.1  24.7  24.7 |  12   0    0 | 0.4/0.5/0.5  10.3/16.9/16.9  0.0/0.2/0.2  6.2/17.3/17.3
+all         1062              7.9  16.4  24.3  62.7 | 114   1    0 | 0.2/4.4/15.3  1.0/15.6/56.6  0.6/5.6/24.9  5.6/14.1/39.9
+keys over 16 ms: 114, of them with a garbage collection of 5 ms or more since the key before: 4
+slowest keys (latency = wait + command + hooks + redisplay, or more when a redisplay was skipped):
+  #741 DEL (delete): 62.7 = 0.3 + 56.6 + 1.2 + 4.7; gc 55, behind the key before 0
+  #431 : (insert): 43.1 = 0.3 + 2.5 + 0.4 + 39.9; gc 33, behind the key before 0
+  #680 [ (insert): 39.5 = 0.3 + 1.7 + 24.9 + 12.5; gc 0, behind the key before 0
+  #689 DEL (delete): 37.7 = 0.3 + 1.5 + 24.0 + 11.9; gc 0, behind the key before 0
+  #221 [ (insert): 35.6 = 0.3 + 1.4 + 23.3 + 10.6; gc 0, behind the key before 0
+  #682 ] (insert): 29.0 = 0.1 + 19.4 + 0.3 + 9.2; gc 0, behind the key before 0
+  #141 ] (insert): 28.8 = 0.1 + 26.7 + 0.1 + 1.9; gc 22, behind the key before 0
+  #448 [ (insert): 27.9 = 0.4 + 1.3 + 18.6 + 7.7; gc 0, behind the key before 0
+files loaded during the run: yank-media.elc
+gc: gc-cons-threshold 33554432, gc-cons-percentage 0.1, after a full collection: ((conses 16 405586 1495995) (symbols 48 27793 162) (strings 32 75844 23790) (string-bytes 1 2840297) (vectors 16 34818) (vector-slots 8 423784 310138) (floats 8 4698 7582) (intervals 56 5133 3910) (buffers 1064 14))
+longest timers / filters in the run:
+  timer 36 ms closure: (generate-new-buffer t make-closure jsonrpc-connection-receive)
+  receive 36 ms reply to :textDocument/hover
+  timer 34 ms closure: (generate-new-buffer t make-closure jsonrpc-connection-receive)
+  receive 34 ms reply to :textDocument/hover
+  timer 28 ms closure: (generate-new-buffer t make-closure jsonrpc-connection-receive)
+  receive 28 ms reply to :textDocument/hover
+  timer 18 ms closure: (generate-new-buffer t make-closure jsonrpc-connection-receive)
+  receive 18 ms reply to :textDocument/hover
+

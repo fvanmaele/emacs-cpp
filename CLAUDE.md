@@ -104,6 +104,11 @@ Arch only (O-96 (a), D-218; pkgrel 4 in `~/opt` on the Mac); one TU per stale fi
 S24 PASS (0148); every includer reindexed (O-97 (a), D-219): patch 0022 (T-164, 0149,
 pkgrel 5 in `~/opt`); Arch install and first-`M-.` check on H-42.
 
+2026-12-03: S25 input lag (T-166, 0150): FAIL on the Mac; eglot adds nothing at the
+median (p50 7 - 12 ms, terminal, real keys); the first hover reply loads `markdown-mode`
+and `cc-mode` (up to 434 ms, once a session) and collections of 23 - 45 ms set the p99;
+remedies measured, to the owner as O-98; Arch and a focused graphical run on H-43.
+
 2026-10-20: review of 5a23316 folded in (0084): MIT license (D-122), the Arch clangd
 followed pacman's LLVM through `make clangd` (D-123, T-111; superseded by D-207), match
 tiers as a function (D-124, S16) only with compiled `lisp/` (D-125, DESIGN 11.1, S17:

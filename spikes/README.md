@@ -84,6 +84,11 @@ code is written for it. Each spike is a self-contained directory with its own bu
   against the system poppler on Arch and on the Mac (MacPorts), and does its viewer
   scroll a long PDF continuously (`pdf-view-roll-minor-mode`), fit the window's
   width, and follow a re-export? Gates replacing DocView for the Markdown PDF (D-190).
+- **S25 input lag** - how long does a key take from arrival to the redisplay that
+  shows it, in a C++ buffer with and without eglot, clangd idle and indexing (owner
+  2026-12-03)? Real key bytes through a pty; a graphical mode with self-injected keys.
+  FAIL on the Mac: eglot's own share none; the first hover reply and garbage collection
+  (O-98, T-166, `s25-input-lag/RESULTS.md`).
 - **S4 cold-header flags** - DROPPED 2026-10-08: replaced by D-028 (patched clangd
   takes an includer from its index; owner ruled tier 2, toy reproduction as evidence).
   Was: which mechanism gives a header opened first (no including
@@ -117,6 +122,7 @@ from RESULTS.md).
 | S21 | PASS 2026-11-05 with `m2` (D-177, T-133): plain check FAIL on editing (lock files), names re-read PASS; built and reverted (D-179: the first call, unbounded by S21, 4 times today's on large trees) | s21-projectile-cache/RESULTS.md |
 | S19 | FAIL (2026-11-04, hp-elitedesk): criterion 6, 16 of 26 `M-o` keys on RMO-drafts over twice pkgrel 1 with the field (D-174); criteria 1 - 5 PASS (D-172, D-173); not built (D-175) | s19-gap-trigrams/RESULTS.md |
 | S20 | `fswatch-shown` (D-153): PASS on the Mac (0103), FAIL on Arch criterion 3 (D-166, 0115; `shipped` too), `fswatch-chunked` (D-167) PASS on Arch (0116) and the Mac (0117); `shipped` (T-128) after the rewrite (D-168) PASS on the Mac (0118) and on Arch (0119), with refresh first (D-169) on Arch (0122) and the Mac (0123); eglot's share PASS on the Mac, O-79 closed (D-161); was FAIL: Mac criterion 3, VC steps (runs 4 - 6); PASS on Arch (runs 1 - 3) | s20-fswatch-reverter/RESULTS.md |
+| S25 | FAIL 2026-12-03 (session, the Mac; binding on Arch, H-43): criterion 1, first hover reply up to 434 ms once a session, collections 23 - 45 ms; eglot at the median none; O-98 (0150) | s25-input-lag/RESULTS.md |
 | S24 | PASS 2026-11-23 (session, the Mac): criteria 1 - 3; criterion 4 recorded: a header all 1000 TUs include reindexes them all (359.5 s); O-97 (0148) | s24-reindex-includers/RESULTS.md |
 | S23 | FAIL 2026-11-22 (index answers stale where stock clangd is right: cases 1a, 3), closure hash 3.4 - 15.1 s per request on the Mac; O-95 (0145) | s23-index-freshness/RESULTS.md |
 | S22 | PASS on both machines, criteria 1 - 5, 2026-11-08 (0134; criterion 4 amended by D-192; Arch's run 1 FAIL as first written) | s22-pdf-tools/RESULTS.md |

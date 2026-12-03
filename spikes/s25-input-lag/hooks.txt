@@ -1,0 +1,87 @@
+major: c++-ts-mode
+minor:
+  diff-hl-margin-local-mode
+  diff-hl-mode
+  eglot-semantic-tokens-mode
+  eglot-inlay-hints-mode
+  eglot--managed-mode
+  flymake-mode
+  breadcrumb-local-mode
+  dape-breakpoint-mode
+  dape-many-windows
+  hexl-follow-ascii
+  display-line-numbers-mode
+  yas-minor-mode
+  repeat-mode
+  which-key-mode
+  global-auto-revert-mode
+  projectile-mode
+  corfu-history-mode
+  corfu-popupinfo-mode
+  global-corfu-mode
+  corfu-mode
+  marginalia-mode
+  recentf-mode
+  savehist-mode
+  vertico-mode
+  override-global-mode
+  tooltip-mode
+  global-eldoc-mode
+  eldoc-mode
+  show-paren-mode
+  electric-indent-mode
+  mouse-wheel-mode
+  tool-bar-mode
+  menu-bar-mode
+  file-name-shadow-mode
+  context-menu-mode
+  global-font-lock-mode
+  font-lock-mode
+  blink-cursor-mode
+  minibuffer-nonselected-mode
+  minibuffer-regexp-mode
+  line-number-mode
+  transient-mark-mode
+  auto-composition-mode
+  auto-encryption-mode
+  auto-compression-mode
+pre-command-hook:
+  s25--pre
+  eldoc-pre-command-refresh-echo-area
+  eglot--pre-command-hook
+  display-line-numbers-update-width
+  which-key--hide-popup
+  tooltip-hide
+post-command-hook:
+  s25--command-end
+  eldoc-schedule-timer
+  jit-lock--antiblink-post-command
+  yas--post-command-handler
+  s25--post
+  repeat-post-hook
+before-change-functions:
+  eglot--before-change
+  syntax-ppss-flush-cache
+after-change-functions:
+  flymake-after-change-function
+  eglot--after-change
+  diff-hl-edit
+  jit-lock-after-change
+post-self-insert-hook:
+  eglot--post-self-insert-hook
+  electric-indent-post-self-insert-function
+  blink-paren-post-self-insert-function
+window-scroll-functions:
+idle-timers:
+  idle show-paren-function
+  idle jit-lock-context--update
+  idle which-key--update
+server: /Users/USER/opt/clangd-index-nav/bin/clangd --compile-commands-dir=/private/var/folders/97/_w6hwfk17v7dlzb35nklbm9h0000gn/T/s25-work/project/build/port-debug --rename-file-limit=0 --navigation-from-index --header-flags-from-index
+emacs: GNU Emacs 31.1 (build 2, aarch64-apple-darwin27.0.0, NS appkit-2775.10 Version 27.0.1 (Build 26A434))
+ of 2026-10-15
+gc: gc-cons-threshold 800000, gc-cons-percentage 0.1, after a full collection: ((conses 16 405397 151563) (symbols 48 27781 106) (strings 32 75857 1891) (string-bytes 1 2840188) (vectors 16 34841) (vector-slots 8 423938 40176) (floats 8 4831 411) (intervals 56 5148 148) (buffers 1064 14))
+window: 160x48, 1 window(s), showing main_positive.cc
+graphic: 0
+focus:
+  unknown
+  unknown

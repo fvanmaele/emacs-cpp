@@ -111,6 +111,10 @@ header changes on disk reindex includers" (web, 2026-11-23); llvm-project PR #14
 (draft) and clangd/clangd#1104 read on GitHub (2026-11-23, S24 RUN.md). Tools named:
 clangd's background index (PR #140651's diff (R): its page's summary read, not the
 diff).
+"emacs measure input latency keystroke typing lag benchmark tool eglot" (web,
+2026-12-03); "eglot typing lag clangd large C++ file slow input jsonrpc process filter
+inlay hints flymake" (web, 2026-12-03); typometer's README read on GitHub (2026-12-03,
+S25 RUN.md). Tools named: typometer, kinX measure-emacs (R).
 
 ## 2. Place in the ecosystem, non-goals
 For: one owner, an Arch Linux workstation and a macOS machine (D-050), C++ projects
@@ -1834,6 +1838,9 @@ Mechanisms, each PROPOSED until measured:
   `documentSymbol` of a 5000-function file (5001 symbols, about 190 ms per reply), 10
   replies: median 188 ms at 800 KB, 16 MB and 64 MB; collections 2 / 1 / 1, 0.077 /
   0.035 / 0.039 s in all. (Supersedes "restored to a moderate value after startup".)
+  (2026-12-03, S25, 0150: typing was not measured for D-038; at the restored default a
+  collection of 23 - 45 ms follows every thirtieth key on the Mac, three times as often
+  with eglot; O-98.)
 - REJECTED (T-008): `read-process-output-max` 4 MB. Same workload, 64 KB (Emacs 31
   default) / 1 MB / 4 MB: median 188 / 187 / 190 ms. Default kept.
 - clangd options vs latency (2026-10-08, synthetic two-file deal.II + Boost project,
@@ -2763,6 +2770,7 @@ presets, GoogleTest runner.
 | pdf-tools' epdfinfo fails to build on a machine, or roll mode misbehaves | S22 | LLM / owner | D-190 |
 | reindexing every includer of a stale file delays the first answer or costs too much | S24 (PASS 2026-11-23, walk 8 ms for 1000 TUs) | LLM | O-97 |
 | index navigation answers from stale shards, or a freshness check costs too much | S23 (FAIL 2026-11-22: cases 1a and 3 reproduced) | LLM | D-217 |
+| typing lags in C++ buffers with eglot | S25 (FAIL 2026-12-03 on the Mac: first hover reply, garbage collection; eglot's own share none) | LLM / owner | O-98 |
 | own package build glue mis-orders compilation | none (tests) | - | v0.1 |
 | config fails on macOS (paths, tools, tests) | none (`make test`) | owner | D-050 |
 | clangd too slow / too large on deal.II scale | S1 numbers | owner | v0.1 |
@@ -2833,6 +2841,30 @@ presets, GoogleTest runner.
   the Mac. Nothing on Arch. Findings in; O-92 -> D-210.
 
 ## Open questions ledger (LIVING)
+- O-98 (OPEN 2026-12-03; S25 FAIL on the Mac, 0150): typing in a C++ buffer with eglot
+  is as fast as without at the median (p50 7 - 12 ms, terminal, real keys), but two
+  things make keys late. (1) Once a session the first hover reply (eldoc) loads
+  `markdown-mode` and `cc-mode`: 150 - 705 ms, up to 6 keys late. (2) Garbage
+  collection, 23 - 45 ms each, 34 a run without eglot, 106 with it, 233 while clangd
+  indexes: p99 45 - 58 ms. Measured remedies (one Mac run each, UNVERIFIED on Arch):
+  `gc-cons-threshold` 32 MB after startup: 5 collections a run, p99 23 ms; both
+  packages loaded beforehand: no key over 63 ms.
+  (a) `gc-cons-threshold` 32 MB after startup (supersedes D-038's restore). Against:
+  one run on one machine; up to 32 MB more memory between collections; a collection
+  reached 55 ms once (default: 45); D-038 measured no gain on large replies.
+  (b) load `markdown-mode` and `cc-mode` when eglot first manages a C++ buffer, from an
+  idle timer. Against: the 0.15 - 0.7 s is moved to the first idle moment, not removed;
+  `cc-mode` loaded only to colour hover text; a key typed during that load waits as now.
+  (c) hover text without native code colouring (`markdown-fontify-code-blocks-natively`
+  nil): `cc-mode` never loads. Against: signatures in the echo area lose their colours;
+  `markdown-mode`'s own load stays (its share not measured apart).
+  (d) leave as is. Against: one stall of up to 0.4 s (terminal) a session, and every
+  thirtieth key 25 - 45 ms late; the owner reported no lag before (0023).
+  (e) (a) + (b). Against: both of theirs. Recommended: the two causes are independent,
+  each remedy measured; tier 2 (T-167), done when proposed: S25 `tty-idle` on the Mac
+  and on Arch with no key over 100 ms and insert p99 <= 50 ms in three runs of three;
+  startup within D-057's budget on Arch; `make test` passes.
+  The graphical numbers are not judged (unfocused window, H-43).
 - O-97 (RESOLVED 2026-11-23 with D-219: (a); owner: "O-97 (a)"; S24 PASS, 0148;
   T-164): at startup, mark and reindex every TU
   whose include graph reaches a stale file (walk 8 ms for 1000 TUs, 2807 shards). Its

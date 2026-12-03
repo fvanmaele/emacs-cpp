@@ -14,6 +14,28 @@ cannot read itself. An approval another session asks the owner for itself (a ben
 service's plan) is not an item.
 
 ## Run now
+- **H-43** (2026-12-03, unblocks T-166, S25, O-98) Input lag on Arch (the binding
+  machine, D-057), and one graphical run with the window focused on each machine. Each
+  run types 1062 keys into a copy of RMO-drafts under `/tmp`; your tree is only read.
+  1. On the Mac: `cd ~/source/repos/emacs-cpp && git push`
+  2. On Arch: `cd ~/source/repos/emacs-cpp && git pull --ff-only`
+  3. On Arch: `ls ~/source/repos/RMO-drafts/build/linux-debug/compile_commands.json`
+     (if missing: `cd ~/source/repos/RMO-drafts && cmake --preset linux-debug`)
+  4. On Arch, nothing else running (about 12 minutes, the first run indexes the copy):
+     `cd ~/source/repos/emacs-cpp && S25_PRESET=linux-debug sh
+     spikes/s25-input-lag/run.sh tty-off tty-idle tty-busy > /tmp/s25-arch-tty.txt 2>&1
+     </dev/null`
+  5. On Arch, from a terminal; an Emacs window opens twice, about 3 minutes each: click
+     into it once when it appears, then keep the hands off until it closes:
+     `cd ~/source/repos/emacs-cpp && S25_PRESET=linux-debug sh
+     spikes/s25-input-lag/run.sh gui-off gui-idle > /tmp/s25-arch-gui.txt 2>&1
+     </dev/null`
+  6. On the Mac, the same with the window clicked once: `cd ~/source/repos/emacs-cpp &&
+     sh spikes/s25-input-lag/run.sh gui-off gui-idle > /tmp/s25-mac-gui.txt 2>&1
+     </dev/null`
+  Report back: the three files (steps 4 - 6), or their `## `, `load`, `garbage` and
+  phase lines; on Arch also `git -C ~/source/repos/RMO-drafts log -1 --format=%h`.
+
 - **H-40** (2026-11-22, unblocks T-152, T-153, T-154, D-212 - D-214) The patched clangd
   pkgrel 2 (patches 0014 - 0019) on Arch. The Mac is done (installed 2026-11-22, the
   owner's hand check passed, journal 0142).
@@ -147,3 +169,6 @@ service's plan) is not an item.
   Steps written when the owner moves this item back.
 
 ## Decide
+- **O-98** (2026-12-03, unblocks T-167) Typing lag's two causes (S25, journal 0150):
+  the collection threshold and hover's packages. Options (a) - (e) in DESIGN's open
+  questions ledger; the session recommends (e).

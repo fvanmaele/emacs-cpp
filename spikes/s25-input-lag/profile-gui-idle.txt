@@ -1,0 +1,91 @@
+samples 41276
+total  69.2% redisplay_internal (C function)
+total  48.1% if
+total  47.9% let*
+total  47.4% progn
+total  47.2% redisplay
+total  47.2% s25--post
+total  13.0% Automatic GC
+total   4.4% eval
+total   4.2% font-lock-fontify-region
+total   4.2% font-lock-default-fontify-region
+total   3.9% apply
+total   3.7% funcall
+total   2.9% closure: (eglot-strict-mode plist-member eglot--check-object Hover enforce-required-keys disallow-non-standard-keys check-types get-buffer-window ert-running-test seq-empty-p eglot--hover-info string-
+total   2.8% closure: (eglot-advertise-cancellation buffer-live-p plist-member apply delete)
+total   2.7% font-lock-fontify-keywords-region
+total   2.7% eglot--format-markup
+total   2.7% breadcrumb--header-line
+total   2.7% eglot--hover-info
+total   2.6% breadcrumb-project-crumbs
+total   2.6% breadcrumb--project-crumbs-1
+total   2.6% closure: (font-lock-fontified font-lock-fontify-region)
+total   2.6% font-lock-ensure
+total   2.6% markdown-fontify-code-blocks-generic
+total   2.6% markdown-fontify-code-block-natively
+total   2.6% markdown-fontify-gfm-code-blocks
+total   2.5% file-relative-name
+total   2.5% #<subr jsonrpc-connection-receive>
+total   2.4% jsonrpc--continue
+total   1.9% jit-lock--antiblink-post-command
+total   1.9% syntax-ppss
+total   1.9% markdown-get-lang-mode
+total   1.8% eldoc--message
+total   1.8% eldoc-minibuffer-message
+total   1.8% message
+total   1.8% syntax-propertize
+total   1.7% jit-lock-function
+total   1.7% jit-lock-fontify-now
+total   1.6% jit-lock--run-functions
+total   1.6% closure: (jit-lock-bounds)
+total   1.6% eldoc-pre-command-refresh-echo-area
+total   1.5% closure: (most-positive-fixnum syntax-propertize--done t)
+total   1.5% treesit--pre-redisplay
+total   1.5% treesit--pre-syntax-ppss
+total   1.5% funcall-interactively
+total   1.5% command-execute
+self  63.8% redisplay_internal (C function)
+self  13.0% Automatic GC
+self   3.6% redisplay
+self   2.5% file-relative-name
+self   1.9% markdown-get-lang-mode
+self   1.7% message
+self   1.5% treesit--pre-redisplay
+self   1.0% treesit--font-lock-fontify-region-1
+self   0.5% require
+self   0.4% parse-partial-sexp
+self   0.3% treesit-parser-root-node
+self   0.2% treesit-node-at
+self   0.2% scroll-down
+self   0.2% display-line-numbers-update-width
+self   0.2% process-send-string
+self   0.1% cl-loop
+self   0.1% eglot--lsp-position-to-point
+self   0.1% cl--parse-loop-clause
+self   0.1% pos-visible-in-window-p
+self   0.1% file-remote-p
+self   0.1% json-parse-buffer
+self   0.1% format-mode-line
+self   0.1% c-ts-mode--syntax-propertize
+self   0.1% flymake--mode-line-title
+self   0.1% line-move-visual
+self   0.1% flymake--suitably-fringed-p
+self   0.1% frame-parameter
+self   0.1% c++-mode
+self   0.1% eval
+self   0.1% syntax-propertize
+self   0.1% projectile-default-project-name
+self   0.1% self-insert-command
+self   0.1% line-move
+self   0.1% gfm-view-mode
+self   0.1% c-ts-mode--fontify-declarator
+self   0.0% format
+self   0.0% yank-media-handler
+self   0.0% jit-lock-function
+self   0.0% eglot--semtok-font-lock-2
+self   0.0% cl--unused-var-p
+self   0.0% jit-lock-fontify-now
+self   0.0% concat
+self   0.0% scroll-up
+self   0.0% cl--expr-contains
+self   0.0% mode-line--minor-modes
