@@ -8,12 +8,45 @@ an item once it is done. Results go to the journal or DESIGN, never back into th
 `git log` is the history.
 
 Item shape: id `H-n` | date added | what it unblocks (`T-nnn`, `O-n`, `Sn`) | one line of
-what and why | numbered steps, each with its command inline, only what the owner's hands
-must do, literal values only, never a secret | what to report back, only for what the LLM
-cannot read itself. An approval another session asks the owner for itself (a bench
-service's plan) is not an item.
+what and why | numbered steps, each with its command inline (a line to type or paste alone
+on its own line, nothing after its closing backtick; key names inline), only what the
+owner's hands must do, literal values only, never a secret, an item to listen to or watch
+giving each candidate its own file and its own play command | what to report back, only for
+what the LLM cannot read itself. An approval another session asks the owner for itself (a
+bench service's plan) is not an item.
 
 ## Run now
+- **H-44** (2026-12-03, unblocks D-222, T-170, T-171) Delete the leftovers found at the
+  standard's 2.21.0 upgrade, about 11 GB on the Mac: 44 clangd preamble files (5.3 GB) in
+  the Mac's temporary directory, and the LLVM 23.1.1 and 23.1.3 sources (5.6 GB; the pin
+  is 23.1.5) in `packaging/`. Then check Arch for the same.
+  1. On the Mac, quit every Emacs: a running clangd holds 5 of the preamble files, and
+     deletes its own when its Emacs quits.
+  2. On the Mac, run:
+     `cd /var/folders/97/_w6hwfk17v7dlzb35nklbm9h0000gn/T && rm -f preamble-*.pch*`
+     Then `Enter`.
+  3. On the Mac, in one terminal, run:
+     `cd ~/source/repos/emacs-cpp/packaging/clangd-index-nav`
+     Then `Enter`, then run:
+     `rm -rf src/llvm-project-23.1.1.src src/llvm-project-23.1.3.src`
+     Then `Enter`.
+  4. In the same terminal, run:
+     `rm -f llvm-project-23.1.3.src.tar.xz ../llvm-project-23.1.1.src.tar.xz`
+     Then `Enter`.
+  5. In the same terminal, run:
+     `cd ../.. && make leftovers-check`
+     Then `Enter` (expected: `leftovers-check: none`).
+  6. On the Mac, run:
+     `cd ~/source/repos/emacs-cpp && git push`
+     Then `Enter`.
+  7. On Arch, run:
+     `cd ~/source/repos/emacs-cpp && git pull --ff-only && make leftovers-check`
+     Then `Enter`.
+  8. On Arch, run:
+     `ls /tmp/preamble-* | wc -l`
+     Then `Enter`.
+  Report back: the output of steps 5 and 7, and step 8's number.
+
 - **H-43** (2026-12-03, unblocks T-166, T-167, S25, D-221) Input lag on Arch (the
   binding machine, D-057) with D-221 in (32 MB collection threshold, hover's packages
   loaded ahead), and one graphical run with the window focused on each machine. Each

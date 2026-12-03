@@ -8,7 +8,8 @@ code is written for it. Each spike is a self-contained directory with its own bu
   A spike split in two keeps its number and adds a lowercase letter to it; the checks read
   both.
 - Two docs per spike: `RUN.md` (which risk, prerequisites, what the session runs and what
-  the owner does, or the script and its report; ends by pointing at RESULTS.md) and
+  the owner does, or the script and its report; a spike that leaves files records `Disk:
+  <before, after, the tool that measured it>`, rule 35; ends by pointing at RESULTS.md) and
   `RESULTS.md` (opens with `Verdict: PASS/FAIL`, then environment,
   measurements against the stated budget, Decision, gotchas, follow-ups folded elsewhere).
 - Spike code is NEVER promoted into app code. Lift patterns and numbers into DESIGN and a

@@ -2,7 +2,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # check-standard.sh - docs consistency for a repo that adopted llm_vibecoding_standard.
 # Run from the repo root (`make docs-check` via standard.mk, `just docs-check` via
-# standard.just). Every check skips with a notice
+# standard.just; `--progress`, `make progress`, prints the project's progress instead, rule 36).
+# Every check skips with a notice
 # when its input file is absent (mid-adoption) and fails loudly otherwise. Exit 1 on any
 # failure. STANDARD_WIDTH overrides the 128-column prose limit; 0 turns the width pass
 # off (research repos). STANDARD_TYPOGRAPHY=fail turns the typography note (dashes, smart
@@ -20,9 +21,194 @@ set -u
 WIDTH=${STANDARD_WIDTH:-128}
 TYPO=${STANDARD_TYPOGRAPHY:-note}
 rc=0
+# One reading of a `waits on` id, for check 18 and the --progress mode (2.20.0): `T-nnn`, `H-n`,
+# `Q-n` or `O-n`, a T, Q or O id may carry `<repo>:`, and `upstream <ref>` names a wait outside the
+# owner's tools (a pull request, an issue, a release), which no tool here can see done.
+# `<repo>:handoff YYYY-MM-DD` (2.21.0) is an ask sent to that repo by the handoff of that date, with
+# no row there yet; never ready, and replaced by `<repo>:T-nnn` once the receiver names its row.
+WAIT_ONE='(([A-Za-z0-9_.-]+:)?[TQO]-[0-9]+|[A-Za-z0-9_.-]+:handoff [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'
+WAIT_ONE="$WAIT_ONE"'|H-[0-9]+|upstream [^,;()]+)'
+# The H-n items TODO_human.md holds now: `**H-n**` items and `### H-n` headings (2.18.0).
+h_items() { [ -f TODO_human.md ] && grep -oE '[*][*]H-[0-9]+[*][*]|^#+ +H-[0-9]+' TODO_human.md \
+    | grep -oE 'H-[0-9]+' | tr '\n' ' '; }
 fail() { printf 'check: %s\n' "$*" >&2; rc=1; }
 skip() { printf 'check: skip: %s\n' "$*"; }
 case "$TYPO" in note|fail) ;; *) fail "STANDARD_TYPOGRAPHY takes note or fail, not '$TYPO'"; TYPO=note ;; esac
+
+# --progress (rule 36, 2.20.0): how far the project is, from TASKS.md, DESIGN.md's open questions
+# and scope ladder, TODO_human.md and the git tags; printed before any check runs, writes nothing,
+# exit 0 (1 without TASKS.md). Each T-nnn is read once, its last row winning, as check 18 reads it.
+# Classes: done; open (open, next, and a wait whose every target is done); waiting (waits on,
+# parked, handed off); left out (superseded, dropped); any other word is unread: listed with its
+# rows, counted as not done, never guessed. Size weight S 1, M 4, L 8; any other size counts as M
+# and is listed. A `##` heading saying `(outside the total` keeps its own line and stays out of
+# the total. Waiting is counted by the kind of id named, a row naming two kinds in each. Not in
+# TASKS yet: an open Q-n or O-n that no TASKS line or TODO_human.md item cites (an owner item holds
+# it), a scope-ladder `vX.Y` that no tag reaches (a tag reaches every step at or below it) and TASKS
+# never names. Walkthroughs (rule 38, 2.21.0): DESIGN.md's `| W-n | <status> |` rows, counted passed,
+# ready to walk (`ready`, `walking H-n`, or a wait whose every T-nnn and H-n is done) and waiting;
+# any other word is unread and listed.
+if [ "${1:-}" = --progress ]; then
+    [ -f TASKS.md ] || { echo "progress: no TASKS.md here, nothing to measure" >&2; exit 1; }
+    set -- TASKS.md; design=no
+    [ -f DESIGN.md ] && { set -- DESIGN.md "$@"; design=yes; }
+    [ -f TODO_human.md ] && set -- "$@" TODO_human.md
+    tags=$(git tag -l 'v[0-9]*' 2>/dev/null | tr '\n' ' ')
+    awk -F'|' -v one="$WAIT_ONE" -v h_now=" $(h_items) " -v tags=" $tags " -v design="$design" '
+        function pct(a, b) { return b ? int(100 * a / b) : 0 }
+        function add(list, x) { return list == "" ? x : list ", " x }
+        function part(line, n, what) { return n ? line ", " n " " what : line }
+        BEGIN {
+            ok = "^waits on " one "(, " one ")*( [(].*|; .*)?$"
+            w["S"] = 1; w["M"] = 4; w["L"] = 8; top = -1
+            n = split(tags, tg, " ")
+            for (i = 1; i <= n; i++) {
+                tv = tg[i]; sub(/^v/, "", tv); split(tv, p, "."); v = p[1] * 10000 + p[2]; if (v > top) top = v }
+            nk = split("owner items (H-n)|open questions (Q-n)|design questions (O-n)|rows here (T-nnn)|" \
+                "other repos|upstream|parked|handed off|unreadable", kname, "|")
+        }
+        FILENAME == "TODO_human.md" {
+            line = $0
+            while (match(line, /(^|[^:A-Za-z0-9_-])[QO]-[0-9]+/)) {
+                s = substr(line, RSTART, RLENGTH); sub(/^[^QO]/, "", s); qcited[s] = 1
+                line = substr(line, RSTART + RLENGTH) }
+            next
+        }
+        FILENAME == "DESIGN.md" {
+            if ($0 ~ /^## /) { ladder = ($0 ~ /^## +Scope ladder/); next }
+            if ($2 ~ /^ *W-[0-9]+ *$/) {
+                x = $2; gsub(/ /, "", x); s = $3; gsub(/^ +| +$/, "", s)
+                if (!(x in wstat)) worder[++nwk] = x
+                wstat[x] = s; next }
+            if (ladder) {
+                line = $0
+                while (match(line, /(^|[^0-9A-Za-z.])v[0-9]+[.][0-9]+/)) {
+                    s = substr(line, RSTART, RLENGTH); sub(/^[^v]/, "", s)
+                    if (!(s in step)) { step[s] = 1; sorder[++ns] = s }
+                    line = substr(line, RSTART + RLENGTH) }
+            }
+            if (match($0, /^(- *|[|] *|#+ *)?([*][*])?[QO]-[0-9]+([*][*])?([^0-9]|$)/)) {
+                m = substr($0, RSTART, RLENGTH); match(m, /[QO]-[0-9]+/); q = substr(m, RSTART, RLENGTH)
+                if (!(q in qseen)) { qseen[q] = 1; if ($0 !~ /RESOLVED|CLOSED/) { qopen[q] = 1; qorder[++nq] = q } }
+            }
+            next
+        }
+        {
+            line = $0
+            while (match(line, /(^|[^:A-Za-z0-9_-])[QO]-[0-9]+/)) {
+                s = substr(line, RSTART, RLENGTH); sub(/^[^QO]/, "", s); qcited[s] = 1
+                line = substr(line, RSTART + RLENGTH) }
+            line = $0
+            while (match(line, /v[0-9]+[.][0-9]+/)) {
+                scited[substr(line, RSTART, RLENGTH)] = 1; line = substr(line, RSTART + RLENGTH) }
+        }
+        /^## / { head = substr($0, 4); sub(/ +$/, "", head); next }
+        $2 ~ /^ *T-[0-9]+ *$/ {
+            id = $2; gsub(/ /, "", id); st = $3; gsub(/^ +| +$/, "", st); sz = toupper($4); gsub(/^ +| +$/, "", sz)
+            if (!(id in rstat)) rorder[++nr] = id
+            rhead[id] = head == "" ? "(before any heading)" : head; rstat[id] = st; rsize[id] = sz
+        }
+        END {
+            for (i = 1; i <= nr; i++) {
+                id = rorder[i]; h = rhead[id]; st = rstat[id]; low = tolower(st)
+                word = low; sub(/[^a-z].*$/, "", word)
+                if (!(h in hseen)) { hseen[h] = 1; horder[++nh] = h; if (h ~ /[(]outside the total/) nout++ }
+                out = (h ~ /[(]outside the total/)
+                if (word == "done") cls = "done"
+                else if (word == "open" || word == "next") cls = "open"
+                else if (low ~ /^waits on / || word == "parked" || word == "handed") cls = "wait"
+                else if (word == "superseded" || word == "dropped") continue
+                else cls = "unread"
+                split("", kset); was = 0
+                if (cls == "wait") {
+                    if (word == "parked") kset["parked"] = 1
+                    else if (word == "handed") kset["handed off"] = 1
+                    else if (st !~ ok) kset["unreadable"] = 1
+                    else {
+                        ids = substr(st, 10); cut = index(ids, " ("); c2 = index(ids, "; ")
+                        if (c2 && (!cut || c2 < cut)) cut = c2
+                        if (cut) ids = substr(ids, 1, cut - 1)
+                        k = split(ids, t, ", "); pending = 0
+                        for (j = 1; j <= k; j++) {
+                            x = t[j]
+                            if (x ~ /^upstream /) { kset["upstream"] = 1; pending++ }
+                            else if (x ~ /:/) { kset["other repos"] = 1; pending++ }
+                            else if (x ~ /^H-/) { kset["owner items (H-n)"] = 1; if (index(h_now, " " x " ")) pending++ }
+                            else if (x ~ /^[QO]-/) {
+                                kset[x ~ /^Q/ ? "open questions (Q-n)" : "design questions (O-n)"] = 1
+                                if (!(x in qseen) || (x in qopen)) pending++ }
+                            else { kset["rows here (T-nnn)"] = 1; if (!(x in rstat) || tolower(rstat[x]) !~ /^done/) pending++ }
+                        }
+                        if (!pending) { cls = "open"; was = 1 }
+                    }
+                }
+                wt = (rsize[id] in w) ? w[rsize[id]] : 4
+                hn[h]++; hwt[h] += wt
+                if (cls == "done") { hd[h]++; hwd[h] += wt } else if (cls == "open") ho[h]++
+                else if (cls == "wait") hw[h]++; else hu[h]++
+                if (cls == "unread") { u = word == "" ? "(blank)" : word; if (!(u in ucount)) uorder[++nu] = u
+                    ucount[u]++; ulist[u] = add(ulist[u], id) }
+                if (out) continue
+                T++; WT += wt
+                if (cls == "done") { D++; WD += wt } else if (cls == "open") { O++; R += was }
+                else if (cls == "wait") { W++; for (x in kset) kc[x]++ } else U++
+                if (!(rsize[id] in w)) { z = rsize[id] == "" ? "(blank)" : rsize[id]; if (!(z in odd)) zorder[++nz] = z
+                    odd[z]++; NZ++ }
+            }
+            for (i = 1; i <= nh; i++) {
+                h = horder[i]; if (!hn[h]) continue
+                line = sprintf("progress: ## %s: %d of %d done, %d%% by size", h, hd[h], hn[h], pct(hwd[h], hwt[h]))
+                line = part(line, ho[h], "open"); line = part(line, hw[h], "waiting"); print part(line, hu[h], "unread")
+            }
+            if (W) { line = ""; for (i = 1; i <= nk; i++) if (kc[kname[i]]) line = add(line, kname[i] " " kc[kname[i]])
+                print "progress: waiting on: " line }
+            if (nu) { line = ""
+                for (i = 1; i <= nu; i++) line = add(line, uorder[i] " " ucount[uorder[i]] " (" ulist[uorder[i]] ")")
+                print "progress: unread status, counted as not done: " line }
+            if (NZ) { line = ""; for (i = 1; i <= nz; i++) line = add(line, zorder[i] " " odd[zorder[i]])
+                print "progress: size read as M: " NZ " rows (" line ")" }
+            if (design == "no") print "progress: no DESIGN.md: open questions and the scope ladder are not read"
+            else {
+                ql = ""; sl = ""
+                for (i = 1; i <= nq; i++) if (!(qorder[i] in qcited)) { ql = add(ql, qorder[i]); X++ }
+                for (i = 1; i <= ns; i++) {
+                    s = sorder[i]; split(substr(s, 2), p, "."); if (p[1] * 10000 + p[2] <= top || (s in scited)) continue
+                    sl = add(sl, s); X++ }
+                if (X) {
+                    line = ql == "" ? "" : ql " (open, cited nowhere in TASKS)"
+                    if (sl != "") line = (line == "" ? "" : line "; ") sl " (scope ladder, no tag, not named in TASKS)"
+                    print "progress: not in TASKS yet: " line }
+            }
+            for (i = 1; i <= nwk; i++) {
+                x = worder[i]; s = wstat[x]; low = tolower(s)
+                if (low ~ /^passed/) wp++
+                else if (low ~ /^(ready|walking)/) wr++
+                else if (low ~ /^(waits on|failed)/) {
+                    c = index(low, "waits on "); pend = c ? 0 : 1; ids = c ? substr(s, c + 9) : ""
+                    cut = index(ids, " ("); c2 = index(ids, "; "); if (c2 && (!cut || c2 < cut)) cut = c2
+                    if (cut) ids = substr(ids, 1, cut - 1)
+                    k = split(ids, t, ", ")
+                    for (j = 1; j <= k; j++) {
+                        y = t[j]
+                        if (y ~ /^H-[0-9]+$/) { if (index(h_now, " " y " ")) pend++ }
+                        else if (y !~ /^T-[0-9]+$/ || !(y in rstat) || tolower(rstat[y]) !~ /^done/) pend++
+                    }
+                    if (pend || !k) ww++; else wr++
+                } else { wu++; wul = add(wul, x) }
+            }
+            if (nwk) { line = sprintf("progress: walkthroughs: %d of %d passed, %d ready to walk, %d waiting", wp, nwk, wr, ww)
+                print part(line, wu, "unread") (wu ? " (" wul ")" : "") }
+            if (!T) { print "Progress: no rows to measure in TASKS.md"; exit }
+            line = sprintf("Progress: %d of %d rows done (%d%%), %d%% by size; %d open", D, T, pct(D, T), pct(WD, WT), O)
+            if (R) line = line " (" R " whose wait is over)"
+            line = part(line ", " (W + 0) " waiting", U, "unread")   # always both counts (2.21.0)
+            if (nout) line = line "; " nout " heading" (nout > 1 ? "s" : "") " outside the total"
+            if (design == "yes") line = line "; " (X ? X : "no") " design item" (X == 1 ? "" : "s") " without a row"
+            if (nwk) line = line "; walkthroughs " (wp + 0) " of " nwk " passed"
+            print line
+        }' "$@"
+    exit 0
+fi
 
 # STANDARD_SKIP (space-separated, repo-relative paths): docs and code files this check never
 # reads. Only for files the owner does not own: an upstream readme in a fork, a vendored tree
@@ -487,22 +673,41 @@ if [ -f DESIGN.md ] && grep -q '^## 1\.' DESIGN.md \
 fi
 
 # 18. `waits on` in a TASKS status cell (rule 30; 2.17.0, research_task_kanban_organization's
-# request): `waits on <id>[, <id>...]`, each id `T-nnn`, `<repo>:T-nnn` or `H-n`, names what must
-# be done before the row can start. Fails: a T-nnn that is no row here, a cycle, an H-n that
-# TODO_human.md never held (a deleted H-n is done, rule 21). Notes: every target done (the row is
-# ready), a `<repo>:T-nnn` whose ../<repo>/TASKS.md is missing, a cell no tool can read (old prose
-# such as `waits on Q-7` stays legal).
+# request): `waits on <id>[, <id>...]` names what must be done before the row can start; an id is
+# read by WAIT_ONE above (`upstream <ref>` since 2.20.0: accepted, never ready), and a reason may
+# follow the ids as ` (<reason>)` or `; <reason>` (2.18.0). `<repo>:handoff YYYY-MM-DD` (2.21.0) is
+# never ready; a note once `../<repo>/<this repo>_handoff.md` is gone (applied: the receiver's report
+# back names the row to wait on). Fails: a T-nnn that is no row here, a cycle, an
+# H-n that TODO_human.md never held (a deleted H-n is done, rule 21; `**H-n**` items and `### H-n`
+# headings both count, 2.18.0), a Q-n or O-n that DESIGN.md never held. A Q-n or O-n line marked
+# RESOLVED or CLOSED, or deleted, is done. Notes: every target done (the row is ready), a sibling's
+# TASKS.md or DESIGN.md missing, a cell no tool can read (a wait on an outside event stays prose).
 if [ -f TASKS.md ] && grep -qE '^[|] *T-[0-9]+ *[|] *waits on' TASKS.md; then
-    h_now=$([ -f TODO_human.md ] && grep -o '[*][*]H-[0-9]*[*][*]' TODO_human.md | tr -d '*' | tr '\n' ' ')
+    h_now=$(h_items)
     h_ever=$([ "$in_git" -eq 1 ] && git log -p --format= -- TODO_human.md 2>/dev/null \
-        | grep -o '[*][*]H-[0-9]*[*][*]' | tr -d '*' | sort -u | tr '\n' ' ')
-    res=$(awk -F'|' -v h_now=" $h_now " -v h_ever=" $h_now $h_ever " '
+        | grep -oE '[*][*]H-[0-9]+[*][*]|^[-+ ]#+ +H-[0-9]+' | grep -oE 'H-[0-9]+' | sort -u | tr '\n' ' ')
+    q_ever=
+    if grep -E '^[|] *T-[0-9]+ *[|] *waits on' TASKS.md | grep -qE '[QO]-[0-9]'; then
+        q_ever=$([ "$in_git" -eq 1 ] && git log -p --format= -- DESIGN.md 2>/dev/null \
+            | grep -oE '^[-+ ](- *|[|] *|#+ *)?([*][*])?[QO]-[0-9]+' | grep -oE '[QO]-[0-9]+' | sort -u | tr '\n' ' ')
+    fi
+    res=$(awk -F'|' -v one="$WAIT_ONE" -v h_now=" $h_now " -v h_ever=" $h_now $h_ever " \
+        -v q_ever=" $q_ever " -v me="$(basename "$PWD")" '
         function sib(repo, id,    f, line, a, s, st, r) {
             f = "../" repo "/TASKS.md"; st = "norow"
             r = (getline line < f); if (r < 0) return "missing"
             while (r > 0) {
                 split(line, a, "|"); s = a[2]; gsub(/ /, "", s)
                 if (s == id) { st = a[3]; sub(/^ +/, "", st); break }
+                r = (getline line < f)
+            }
+            close(f); return st
+        }
+        function qstat(f, id,    line, re, st, r) {  # a Q-n / O-n ledger line: open, done, norow, missing
+            re = "^(- *|[|] *|#+ *)?([*][*])?" id "([*][*])?([^0-9]|$)"; st = "norow"
+            r = (getline line < f); if (r < 0) return "missing"
+            while (r > 0) {
+                if (line ~ re) { st = (line ~ /RESOLVED|CLOSED/) ? "done" : "open"; break }
                 r = (getline line < f)
             }
             close(f); return st
@@ -521,17 +726,40 @@ if [ -f TASKS.md ] && grep -qE '^[|] *T-[0-9]+ *[|] *waits on' TASKS.md; then
             row[id] = 1; status[id] = st; if (st ~ /^waits on/) wait[id] = st
         }
         END {
-            ok = "^waits on (([A-Za-z0-9_.-]+:)?T-[0-9]+|H-[0-9]+)(, (([A-Za-z0-9_.-]+:)?T-[0-9]+|H-[0-9]+))*$"
+            ok = "^waits on " one "(, " one ")*( [(].*|; .*)?$"
             for (id in wait) {
                 st = wait[id]
-                if (st !~ ok) { printf "N %s: \"%s\" names no T-nnn or H-n a tool reads\n", id, st; continue }
-                n = split(substr(st, 10), t, ", "); open_ = 0; bad = 0
+                if (st !~ ok) {
+                    printf "N %s: \"%s\" names no T-nnn, H-n, Q-n, O-n, <repo>:handoff <date> or upstream <ref> %s\n", \
+                        id, st, "a tool reads"
+                    continue }
+                ids = substr(st, 10); cut = index(ids, " ("); c2 = index(ids, "; ")
+                if (c2 && (!cut || c2 < cut)) cut = c2
+                if (cut) ids = substr(ids, 1, cut - 1)
+                n = split(ids, t, ", "); open_ = 0; bad = 0
                 for (i = 1; i <= n; i++) {
                     x = t[i]
-                    if (x ~ /^H-/) {
+                    if (x ~ /^upstream /) open_++
+                    else if (x ~ /:handoff /) {
+                        open_++; split(x, rp, ":"); f = "../" rp[1] "/" me "_handoff.md"
+                        if (system("test -d \"../" rp[1] "\"")) printf "N %s waits on %s; ../%s is not here\n", id, x, rp[1]
+                        else if ((getline line < f) < 0)
+                            printf "N %s waits on %s; %s is gone (applied): wait on the row its report back names\n", id, x, f
+                        close(f)
+                    } else if (x ~ /^H-/) {
                         if (index(h_now, " " x " ")) open_++
                         else if (!index(h_ever, " " x " ")) {
                             printf "F %s waits on %s, which TODO_human.md never held\n", id, x; bad = 1 }
+                    } else if (x ~ /^[QO]-/) {
+                        s = qstat("DESIGN.md", x)
+                        if (s == "open") open_++
+                        else if (s != "done" && !index(q_ever, " " x " ")) {
+                            printf "F %s waits on %s, which DESIGN.md never held\n", id, x; bad = 1 }
+                    } else if (x ~ /:[QO]-/) {
+                        split(x, rp, ":"); s = qstat("../" rp[1] "/DESIGN.md", rp[2])
+                        if (s == "missing") printf "N %s waits on %s; ../%s/DESIGN.md is not here\n", id, x, rp[1]
+                        else if (s == "norow") printf "N %s waits on %s, no line of ../%s/DESIGN.md\n", id, x, rp[1]
+                        else if (s == "open") open_++
                     } else if (x ~ /:/) {
                         split(x, rp, ":"); s = sib(rp[1], rp[2])
                         if (s == "missing") printf "N %s waits on %s; ../%s/TASKS.md is not here\n", id, x, rp[1]
@@ -540,7 +768,7 @@ if [ -f TASKS.md ] && grep -qE '^[|] *T-[0-9]+ *[|] *waits on' TASKS.md; then
                     } else if (!(x in row)) { printf "F %s waits on %s, which is no row of TASKS.md\n", id, x; bad = 1 }
                     else { adj[id] = adj[id] " " x; if (status[x] !~ /^done/) open_++ }
                 }
-                if (!bad && open_ == 0) printf "N %s waits on rows that are all done: it is ready\n", id
+                if (!bad && open_ == 0) printf "N %s waits on what is all done: it is ready\n", id
             }
             for (id in wait) { split("", seen); if (reach(id, id, 0))
                 printf "F %s is in a cycle of waits on; one of the rows cannot wait\n", id }
@@ -554,6 +782,73 @@ if [ -f TASKS.md ] && grep -qE '^[|] *T-[0-9]+ *[|] *waits on' TASKS.md; then
 $res
 EOF
 fi
+
+# 19. A line the owner types stands alone (rule 4; 2.21.0, an adopter's request: a comma copied with
+# the line reached the program twice). In TODO_human.md a backticked span right after "type", "run" or
+# "paste" has nothing after its closing backtick on its line; a verb that ends a line governs a span
+# that opens the next one. Key names and on-screen names inline pass: no such verb governs them.
+# Fenced code blocks are skipped.
+if [ -f TODO_human.md ]; then
+    res=$(awk '
+        function tail_of(t) { sub(/^[ \t]+$/, "", t); if (t != "") print FNR "\t" substr(t, 1, 24) }
+        /^[ \t]*```/ { fence = !fence; carry = 0; next }
+        fence { next }
+        {
+            line = $0; low = tolower(line)
+            if (carry && match(low, /^[ \t]*`[^`]+`/)) tail_of(substr(line, RSTART + RLENGTH))
+            carry = 0; rest = low; off = 0
+            while (match(rest, /(^|[^a-z0-9_])(type|run|paste)[ \t]+`[^`]+`/)) {
+                t = substr(line, off + RSTART + RLENGTH); sub(/^[ \t]+$/, "", t)
+                if (t != "") { print FNR "\t" substr(t, 1, 24); break }
+                off += RSTART + RLENGTH - 1; rest = substr(low, off + 1)
+            }
+            if (low ~ /(^|[^a-z0-9_])(type|run|paste)[ \t]*$/) carry = 1
+        }' TODO_human.md | sort -un -k1,1)
+    while IFS='	' read -r ln t; do
+        [ -n "$ln" ] || continue
+        fail "TODO_human.md:$ln: the line to type goes on with \"$t\"; put it alone on its own line and" \
+            "\"Then \`Enter\`\" on the next, so no punctuation is copied with it (rule 4)"
+    done <<EOF
+$res
+EOF
+fi
+
+# 20. Invisible characters in docs (rule 37; 2.21.0, an adopter's request): bidi controls (U+061C, U+200E,
+# U+200F, U+202A..U+202E, U+2066..U+2069), zero-width characters (U+200B..U+200D, U+2060..U+2064), the
+# byte-order mark U+FEFF and the Tags block (U+E0000..U+E007F) fail in every markdown file of the repo,
+# tracked or new (handoffs and ignored files aside), fenced blocks included: they hide text from the
+# owner's eye that a session still reads. Code already fails on any non-ASCII byte.
+if [ "$in_git" -eq 1 ]; then git ls-files --cached --others --exclude-standard -- '*.md'
+else find . -xdev -name '*.md' ! -path './.git/*' | sed 's|^\./||'; fi | sort -u | while IFS= read -r f; do
+    [ -f "$f" ] || continue
+    case "$f" in *_handoff.md) continue ;; esac
+    # A fixture that holds them on purpose goes on STANDARD_SKIP; the entry counts as used.
+    if skipped "$f"; then skip_entry "$f" >> "$matched"; echo >> "$matched"; continue; fi
+    LC_ALL=C awk -v f="$f" '
+        /\330\234/ || /\342\200[\216\217]/ || /\342\200[\252-\256]/ || /\342\201[\246-\251]/ { k = "a bidi control" }
+        /\342\200[\213-\215]/ || /\342\201[\240-\244]/ { k = (k ? k ", " : "") "a zero-width character" }
+        /\357\273\277/ { k = (k ? k ", " : "") "a byte-order mark" }
+        /\363\240[\200\201][\200-\277]/ { k = (k ? k ", " : "") "a tag character" }
+        k { printf "check: %s:%d: %s\n", f, FNR, k; k = ""; bad = 1 }
+        END { exit bad }' "$f" >&2 \
+        || echo "invisible characters in $f (above): they hide text a session reads; delete them (rule 37)"
+done > "$matched.inv"
+while IFS= read -r line; do fail "$line"; done < "$matched.inv"
+rm -f "$matched.inv"
+
+# 21. Every W-n (a walkthrough, rule 38) cited in DESIGN.md, TASKS.md, TODO_human.md, POSTMORTEM.md or
+# the journal has its `| W-n |` row in DESIGN.md's Walkthroughs table; `<repo>:W-n` and a W-n inside a
+# longer id are skipped, as for B-n (2.21.0, an adopter's request).
+wcited=""
+for f in DESIGN.md TASKS.md TODO_human.md POSTMORTEM.md docs/journal/[0-9]*.md; do
+    [ -f "$f" ] && wcited="$wcited $f"
+done
+# shellcheck disable=SC2086
+wids=$([ -n "$wcited" ] && grep -ohE '(^|[^[:alnum:]_:-])W-[0-9]+' $wcited | grep -oE 'W-[0-9]+' | sort -u)
+for id in $wids; do
+    grep -qE "^\| *$id *\|" DESIGN.md 2>/dev/null \
+        || fail "$id cited but DESIGN.md's Walkthroughs table has no row for it (rule 38)"
+done
 
 # STANDARD_SKIP validation: every entry matched at least one doc or code file above.
 for s in $SKIP; do

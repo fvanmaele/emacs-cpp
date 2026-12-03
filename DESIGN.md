@@ -2758,6 +2758,15 @@ Shape:
 Ride-along only when a milestone needs them: cppcheck, valgrind integration, sanitizer
 presets, GoogleTest runner.
 
+## Walkthroughs
+Groups of features the owner walks by hand in about an hour each, on test copies (the
+standard's rule 38, 2.21.0). Status: `waits on T-nnn, ...` / `ready` / `walking H-n` /
+`passed YYYY-MM-DD` / `failed YYYY-MM-DD, waits on T-nnn, ...`. Each group's jobs ("do X -
+you should see Y") and its pass line go below the table. No group yet (2026-12-03); the
+list is offered when the owner asks where things stand.
+| id | status | what it walks | test copies and config |
+|---|---|---|---|
+
 ## Risk register -> spike targets
 | Risk | Spike | Who runs | Blocks |
 |---|---|---|---|
@@ -5286,6 +5295,8 @@ existing `~/.emacs` shadows `~/.emacs.d/init.el`); `custom-file` lives outside t
 | D-118 | 2026-10-19 | `M-o`'s project symbols headed "Project Symbol" | 10 | O-66 |
 | D-117 | 2026-10-19 | eglot patch 0003: finders with Emacs 31's xref | 7 | O-65 |
 | D-116 | 2026-10-19 | `make packages` resets patched files; pins checked | 12 | owner |
+| D-222 | 2026-12-03 | `make leftovers-check`; `make test` with its own TMPDIR; leftovers to the owner (rule 35) | Conventions | standard 2.21.0, H-44, T-170, T-171 |
+| D-223 | 2026-12-03 | `docs-check` red on check 21's "Xeon W-2145" alone until the standard fixes it; the name stays | Conventions | owner, standard 2.21.0, T-169 |
 
 ## Parity verdicts (from RESEARCH_*.md)
 Per row in section 1 (D-126). From research: refactorings, `RESEARCH_refactoring.md`
@@ -5302,3 +5313,20 @@ cite D-nnn; Makefile/justfile default target = help.
   timed runs keep their spike names (`S11 run 4`), no "Benchmarks by id" table. Another
   document's look-alike ids carry its prefix (`review:B-6`) only so `docs-check`'s
   check 5b, which ships with the tooling, passes.
+- DECIDED D-222 (2026-12-03, the standard's rule 35 at the 2.21.0 upgrade, journal 0152):
+  runs that leave files are measured and their leftovers checked. `make leftovers-check`
+  (`scripts/check-leftovers.sh`, read-only) fails on a tree or tarball under `packaging/`
+  whose version no PKGBUILD's `pkgver` names, and on any tarball directly in `packaging/`.
+  `make test` runs with its own TMPDIR beside its temporary HOME, both removed at exit: a
+  clangd killed with its test Emacs left two `preamble-*.pch` files in the system TMPDIR per
+  run. Measured on the Mac at the upgrade: `make test` 103 s; the leftovers found, 5.6 GB in
+  `packaging/clangd-index-nav` (LLVM 23.1.1 and 23.1.3 trees and tarballs, the pin is
+  23.1.5) and 5.3 GB of clangd preambles in TMPDIR (44 files, mostly S25's runs of
+  2026-12-03), go to the owner (H-44); the causes are T-170 (`build-macos.sh` keeps the
+  tree of a version it replaced) and T-171 (spike runs kill clangd with its Emacs).
+- DECIDED D-223 (owner 2026-12-03: "Commit, ask standard"): the standard's check 21 (rule
+  38, 2.21.0) reads the Arch workstation's CPU model, "Xeon W-2145", as a walkthrough id;
+  `docs-check` fails on that id alone until the standard fixes the check (handoff
+  2026-12-03, T-169). The docs keep the CPU's name: rewording it would be a workaround
+  around another tool's gap (the standard's rule 34). Any other `docs-check` failure still
+  blocks a commit.

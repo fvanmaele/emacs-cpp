@@ -24,11 +24,14 @@ STANDARD_COMMIT_EMAIL ?=
 STANDARD_FORK_BASE ?=
 STANDARD_TIER1_FILES ?= 3
 STANDARD_TIER1_LINES ?= 50
-.PHONY: docs-check hook fast-pass
+.PHONY: docs-check hook fast-pass progress
 docs-check: ## docs consistency per llm_vibecoding_standard; docs only, fails loudly
 	@STANDARD_SKIP='$(STANDARD_SKIP)' STANDARD_WIDTH='$(STANDARD_WIDTH)' STANDARD_TYPOGRAPHY='$(STANDARD_TYPOGRAPHY)' \
 		STANDARD_CODE_UNICODE='$(STANDARD_CODE_UNICODE)' STANDARD_FORK_BASE='$(STANDARD_FORK_BASE)' \
 		sh scripts/check-standard.sh
+
+progress: ## how far the project is: TASKS rows by heading and in total, what waits, what no row covers yet
+	@sh scripts/check-standard.sh --progress
 
 hook: ## install pre-commit (docs-check, fast pass) and commit-msg (tier 1 bound) hooks; refuses if one exists
 	@git rev-parse --is-inside-work-tree >/dev/null 2>&1 || { echo "hook: not a git work tree" >&2; exit 1; }

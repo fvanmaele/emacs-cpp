@@ -21,6 +21,7 @@ A teaching + decision log that runs alongside `git log`. Two jobs:
 ## Index (newest first)
 | #    | date       | title | commits | decisions |
 |------|------------|-------|---------|-----------|
+| 0152 | 2026-12-03 | llm_vibecoding_standard 2.17.1 -> 2.21.0; leftovers measured | standard | D-222, D-223 |
 | 0151 | 2026-12-03 | T-167: collections every 32 MB, hover's packages loaded ahead | T-167 | D-221 |
 | 0150 | 2026-12-03 | S25 FAIL on the Mac: typing lag is the first hover reply and garbage collection, not eglot | T-166 | O-98 |
 | 0149 | 2026-11-23 | T-164: reindex every TU that includes a changed file (patch 0022) | T-164 | D-219 |

@@ -11,6 +11,8 @@
 #   journal may sit under a subdirectory (an adopter nested in a larger repo, 2.6.0).
 # - The standard's own helper files (standard.mk, standard.just, scripts/check-standard.sh,
 #   scripts/commit-msg.sh) count for neither bound: vendoring them is not code (an adopter, 2.6.0).
+#   Nor do `reeve.toml` (a dashboard's generated marker) and `*.svg` figures (2.18.0, adopters: a
+#   64-line marker and a 141-line figure each forced a docs commit to tier 2).
 # - Rule 10: a body with `Reasoning:` carries all three labels `What was wrong:`,
 #   `Evidence:`, `Ruled out:` so `git log --grep` works (2.3.0).
 # Tier-less messages pass the tier rules; merges and reverts are untouched.
@@ -20,6 +22,7 @@ rc=0
 stat=$(git diff --cached --numstat \
     | awk '$3 ~ /\.md$/ { next }
            $3 ~ /(^|\/)(standard\.mk|standard\.just|scripts\/(check-standard|commit-msg)\.sh)$/ { next }
+           $3 ~ /(^|\/)reeve\.toml$/ || $3 ~ /\.svg$/ { next }
            { f++; if ($1 != "-") n += $1 + $2 } END { printf "%d %d", f + 0, n + 0 }')
 f=${stat% *}; n=${stat#* }
 if grep -qE '^Tier: *1([^0-9]|$)' "$msg" && [ -n "$(git diff --cached -w --ignore-blank-lines)" ]; then

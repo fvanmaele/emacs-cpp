@@ -11,7 +11,7 @@ help: ## list targets (default; builds nothing)
 
 EMACS ?= emacs
 
-.PHONY: packages epdfinfo test test-gui clangd library-index macos-ports
+.PHONY: packages epdfinfo test test-gui clangd library-index macos-ports leftovers-check
 packages: ## byte-compile lib/ submodules; write lib/load-path.el, lib/autoloads.el
 	$(EMACS) -Q --batch -l scripts/build-packages.el -f build-packages-batch
 
@@ -42,13 +42,17 @@ ERT = $(EMACS) -Q --batch $(HOME_CHECK) -L scripts -L lisp -L test \
 # the default and dies (exit 141) when a write meets a server that closed its input;
 # ignored, the write is an error, as in the shipped profile (T-137).  No debuginfod: a
 # test never waits on the network for system libraries' debug info (T-140, D-197).
+# TMPDIR is a second directory removed at exit: a clangd killed with its test Emacs
+# leaves its `preamble-*.pch' there, not in the system's TMPDIR (rule 35 of the standard).
 test: ## ERT in a temporary HOME; REAL_HOME=1 uses yours (run `make packages` first)
 ifeq ($(REAL_HOME),)
 	@tmp=$${TMPDIR:-/tmp}; \
 	home=$$(mktemp -d "$${tmp%/}/emacs-cpp-test-home.XXXXXX") || exit 1; \
 	trap 'rm -rf "$$home"' EXIT; trap 'exit 130' INT TERM; \
-	echo "make test: HOME=$$home"; trap '' PIPE; unset DEBUGINFOD_URLS; \
-	HOME="$$home" $(ERT)
+	tmpdir=$$(mktemp -d "$${tmp%/}/emacs-cpp-test-tmp.XXXXXX") || exit 1; \
+	trap 'rm -rf "$$home" "$$tmpdir"' EXIT; \
+	echo "make test: HOME=$$home TMPDIR=$$tmpdir"; trap '' PIPE; unset DEBUGINFOD_URLS; \
+	HOME="$$home" TMPDIR="$$tmpdir" $(ERT)
 else
 	trap '' PIPE; unset DEBUGINFOD_URLS; $(ERT)
 endif
@@ -87,3 +91,7 @@ library-index: ## build LIBRARY's (dealii) offline index for clangd into indexes
 # Portfiles, asks, then copies, indexes, edits sources.conf once and installs.
 macos-ports: ## macOS: install or upgrade packaging/macports's ports through sudo (asks first)
 	sh scripts/install-macos-ports.sh
+
+# Sources of a version the PKGBUILDs no longer build (rule 35 of the standard).
+leftovers-check: ## fail when packaging/ holds sources of a version no PKGBUILD builds; read-only
+	sh scripts/check-leftovers.sh
