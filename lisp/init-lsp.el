@@ -98,6 +98,39 @@ makepkg -si; macOS: sh packaging/fswatch-no-loss/build-macos.sh), D-109, D-127" 
 (use-package flymake
   :commands flymake-show-project-diagnostics)
 
+;;;; What the first hover reply would load
+
+(defvar emacs-cpp-lsp--preload-pending nil
+  "Features `emacs-cpp-lsp-preload' was given that the idle timer has yet to load.")
+
+(defvar emacs-cpp-lsp--preload-timer nil
+  "The idle timer that loads `emacs-cpp-lsp--preload-pending', or nil.")
+
+(defun emacs-cpp-lsp--preload-now ()
+  "Load the features `emacs-cpp-lsp-preload' was given."
+  (setq emacs-cpp-lsp--preload-timer nil)
+  (while emacs-cpp-lsp--preload-pending
+    (require (pop emacs-cpp-lsp--preload-pending))))
+
+(defun emacs-cpp-lsp-preload (feature)
+  "Load FEATURE at the next idle moment unless it is loaded (D-221).
+For what a server's first reply would otherwise load while keys wait: eldoc's
+first hover reply loaded `markdown-mode' and, for a C++ code block, `cc-mode',
+150 - 705 ms with up to 6 keys late (S25).  A key typed during the load still
+waits for it."
+  (unless (or (featurep feature) (memq feature emacs-cpp-lsp--preload-pending))
+    (push feature emacs-cpp-lsp--preload-pending)
+    (unless emacs-cpp-lsp--preload-timer
+      (setq emacs-cpp-lsp--preload-timer
+            (run-with-idle-timer 0.1 nil #'emacs-cpp-lsp--preload-now)))))
+
+(defun emacs-cpp-lsp-preload-markup ()
+  "Load what eglot renders hover text with, `markdown-mode'.
+For `eglot-managed-mode-hook', which also runs when a buffer stops being managed."
+  (when (eglot-managed-p)
+    (emacs-cpp-lsp-preload 'markdown-mode)))
+(add-hook 'eglot-managed-mode-hook #'emacs-cpp-lsp-preload-markup)
+
 (defcustom emacs-cpp-symbol-loose-scope t
   "Non-nil: symbol prompts find abbreviated qualifiers (D-113, clangd patch 0011).
 `geom::vert' then finds `GeometryInfo::vertices_per_cell', as in CLion.  Asked

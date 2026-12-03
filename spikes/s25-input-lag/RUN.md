@@ -70,7 +70,8 @@ keep the hands off the keyboard until it closes). Idle machine. Logs: `logs/MODE
 
 Options (environment): `S25_EVAL`, one Lisp form evaluated in the buffer before the keys
 (a variant); `S25_KEYS`, only the first N keys; `S25_PROFILE`, a file for a CPU profile;
-`variants.sh` runs several short variants.
+`variants.sh` runs several short variants; `repeat.sh NAME MODE COUNT` one mode
+several times.
 
 ## Hand back
 `RESULTS.md` with a Verdict line.

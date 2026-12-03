@@ -1841,6 +1841,15 @@ Mechanisms, each PROPOSED until measured:
   (2026-12-03, S25, 0150: typing was not measured for D-038; at the restored default a
   collection of 23 - 45 ms follows every thirtieth key on the Mac, three times as often
   with eglot; O-98.)
+- DECIDED D-221 (owner 2026-12-03: "O-98 (e)"; T-167, 0151), superseding D-038's
+  "then Emacs's default": after startup `gc-cons-threshold` is 32 MB
+  (`emacs-cpp-gc-cons-threshold`, early-init.el), and what the first hover reply would
+  load is loaded at the first idle moment after eglot manages a buffer
+  (`emacs-cpp-lsp-preload`: `markdown-mode` for every server, `cc-mode` in C++ buffers).
+  S25 `tty-idle` on the Mac with it, three runs: 6 collections a run (before: 106 -
+  107), all keys p99 26.3 - 30.4 ms (44.9 - 57.5), insert p99 27.3 - 30.4 ms, slowest
+  key 59.2 - 67.8 ms (121 - 434), no file loaded by a reply. Startup on the Mac
+  0.579 s median (recorded, D-057). Arch: H-43.
 - REJECTED (T-008): `read-process-output-max` 4 MB. Same workload, 64 KB (Emacs 31
   default) / 1 MB / 4 MB: median 188 / 187 / 190 ms. Default kept.
 - clangd options vs latency (2026-10-08, synthetic two-file deal.II + Boost project,
@@ -2770,7 +2779,7 @@ presets, GoogleTest runner.
 | pdf-tools' epdfinfo fails to build on a machine, or roll mode misbehaves | S22 | LLM / owner | D-190 |
 | reindexing every includer of a stale file delays the first answer or costs too much | S24 (PASS 2026-11-23, walk 8 ms for 1000 TUs) | LLM | O-97 |
 | index navigation answers from stale shards, or a freshness check costs too much | S23 (FAIL 2026-11-22: cases 1a and 3 reproduced) | LLM | D-217 |
-| typing lags in C++ buffers with eglot | S25 (FAIL 2026-12-03 on the Mac: first hover reply, garbage collection; eglot's own share none) | LLM / owner | O-98 |
+| typing lags in C++ buffers with eglot | S25 (FAIL 2026-12-03 on the Mac: first hover reply, garbage collection; eglot's own share none; with D-221 the Mac's three runs hold the limits, Arch on H-43) | LLM / owner | T-167 |
 | own package build glue mis-orders compilation | none (tests) | - | v0.1 |
 | config fails on macOS (paths, tools, tests) | none (`make test`) | owner | D-050 |
 | clangd too slow / too large on deal.II scale | S1 numbers | owner | v0.1 |
@@ -2841,7 +2850,8 @@ presets, GoogleTest runner.
   the Mac. Nothing on Arch. Findings in; O-92 -> D-210.
 
 ## Open questions ledger (LIVING)
-- O-98 (OPEN 2026-12-03; S25 FAIL on the Mac, 0150): typing in a C++ buffer with eglot
+- O-98 (RESOLVED 2026-12-03 with D-221: (e); owner: "O-98 (e)"; T-167, 0151; S25 FAIL
+  on the Mac, 0150): typing in a C++ buffer with eglot
   is as fast as without at the median (p50 7 - 12 ms, terminal, real keys), but two
   things make keys late. (1) Once a session the first hover reply (eldoc) loads
   `markdown-mode` and `cc-mode`: 150 - 705 ms, up to 6 keys late. (2) Garbage
@@ -5248,6 +5258,7 @@ existing `~/.emacs` shadows `~/.emacs.d/init.el`); `custom-file` lives outside t
 | D-218 | 2026-11-23 | T-162's first-`M-.` limit binds on Arch only; patch 0021 in the PKGBUILD (pkgrel 4); reindex every includer of a stale file only after spike S24 (O-96 (a), (e)) | 7 | O-96, owner, T-162, T-164 |
 | D-219 | 2026-11-23 | at startup every TU reached backwards from a stale file is queued and marked, no cap (O-97 (a)) | 7 | O-97, owner, S24, T-164 |
 | D-220 | 2026-11-30 | a Customize-saved `default` face with its own colours is a startup warning | 5 | owner report, T-165 |
+| D-221 | 2026-12-03 | `gc-cons-threshold` 32 MB after startup (supersedes D-038's default); hover's packages loaded at the first idle moment (O-98 (e)) | 11 | O-98, owner, S25 |
 | D-206 | 2026-11-11 | macOS: clang's tools from the newest MacPorts `llvm-N` that holds clang-tidy, found at startup, not a pinned `llvm-23` | 7 | review 2026-11-11, owner ("Fix in suggested order") |
 | D-207 | 2026-11-18 | patched clangd self-contained on Arch too; one LLVM pin (23.1.5) in the PKGBUILD for both machines | 7 | owner |
 | D-205 | 2026-11-09 | Markdown PDF text in DejaVu Serif, its four styles named; `emacs-cpp-markdown-pdf-mainfont` | 12 | T-147, owner |

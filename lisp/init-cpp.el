@@ -173,6 +173,13 @@ Mode hooks run before a visited file's local variables are read."
 ;; A library index: probe it and watch clangd's stderr once clangd is up (D-131).
 (add-hook 'eglot-connect-hook #'emacs-cpp-library-index-on-connect)
 
+(defun emacs-cpp-cpp-preload-hover ()
+  "Load `cc-mode' at the next idle moment in a C++ buffer eglot manages (D-221).
+markdown-mode colours clangd's hover text, a C++ code block, with `c++-mode'."
+  (when (and (eglot-managed-p) (derived-mode-p 'c++-ts-mode))
+    (emacs-cpp-lsp-preload 'cc-mode)))
+(add-hook 'eglot-managed-mode-hook #'emacs-cpp-cpp-preload-hover)
+
 ;; Header line: project-relative path, then the class and function at point (D-043).
 (use-package breadcrumb
   :hook (c-ts-base-mode . breadcrumb-local-mode))

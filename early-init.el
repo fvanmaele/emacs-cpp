@@ -8,11 +8,20 @@
 ;;; Code:
 
 ;; Startup allocates far more than the default 800 KB between collections: 22 of them
-;; took 0.22 of 0.36 s (T-008, DESIGN 11).  64 MB leaves one (startup 0.15 s); the
-;; default comes back once startup is over, where a higher value measured no gain.
-(let ((normal gc-cons-threshold))
-  (setq gc-cons-threshold (* 64 1024 1024))
-  (add-hook 'emacs-startup-hook (lambda () (setq gc-cons-threshold normal)) 100))
+;; took 0.22 of 0.36 s (T-008, DESIGN 11).  64 MB leaves one (startup 0.15 s).
+(setq gc-cons-threshold (* 64 1024 1024))
+
+(defconst emacs-cpp-gc-cons-threshold (* 32 1024 1024)
+  "`gc-cons-threshold' once startup is over (D-221, superseding D-038's default).
+A collection takes 23 - 45 ms on the Mac whatever was allocated; at Emacs's
+default one followed every thirtieth key typed, three times as often in a
+buffer eglot manages (S25: 107 a run, the slowest 1 % of keys at 45 - 58 ms).
+At 32 MB: 5 a run, 23 ms.")
+
+(defun emacs-cpp-gc-after-startup ()
+  "Set `gc-cons-threshold' to `emacs-cpp-gc-cons-threshold'."
+  (setq gc-cons-threshold emacs-cpp-gc-cons-threshold))
+(add-hook 'emacs-startup-hook #'emacs-cpp-gc-after-startup 100)
 
 ;; Packages come from the submodules in lib/ (D-006), never from package.el.
 (setq package-enable-at-startup nil)

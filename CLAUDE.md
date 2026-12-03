@@ -107,7 +107,10 @@ pkgrel 5 in `~/opt`); Arch install and first-`M-.` check on H-42.
 2026-12-03: S25 input lag (T-166, 0150): FAIL on the Mac; eglot adds nothing at the
 median (p50 7 - 12 ms, terminal, real keys); the first hover reply loads `markdown-mode`
 and `cc-mode` (up to 434 ms, once a session) and collections of 23 - 45 ms set the p99;
-remedies measured, to the owner as O-98; Arch and a focused graphical run on H-43.
+remedies measured, O-98 ruled (e) (D-221, T-167, 0151): `gc-cons-threshold` 32 MB after
+startup, hover's packages loaded at the first idle moment; the Mac's three runs hold
+the limits (p99 26 - 30 ms, no key over 68 ms; 209 tests, 2 skipped); Arch and a
+focused graphical run on H-43.
 
 2026-10-20: review of 5a23316 folded in (0084): MIT license (D-122), the Arch clangd
 followed pacman's LLVM through `make clangd` (D-123, T-111; superseded by D-207), match

@@ -91,5 +91,19 @@ None here: O-98 (DESIGN open questions).
 - Self-injected keys never count as pending input: work Emacs gives up for a real key
   runs to its end. Only the terminal mode shows what a typist gets.
 
+## With D-221 (2026-12-03, O-98 ruled (e), T-167)
+The configuration as shipped after D-221, `repeat.sh d221 tty-idle 3`
+(`report-d221.txt`), load 2.2 - 3.7:
+
+| run | p50 | p90 | p99 | max | over 50 | over 100 | collections | insert p99 |
+|---|---|---|---|---|---|---|---|---|
+| 1 | 8.4 | 17.8 | 30.4 | 67.8 | 2 | 0 | 6, 235 ms | 30.4 |
+| 2 | 8.7 | 17.4 | 28.0 | 59.2 | 2 | 0 | 6, 250 ms | 29.1 |
+| 3 | 8.5 | 17.3 | 26.3 | 61.4 | 1 | 0 | 6, 239 ms | 27.3 |
+
+No file loaded during a run but `yank-media`. Criterion 1's limits hold in all three on
+the Mac (recorded); the verdict above stands for the configuration it measured, and
+the binding runs are Arch's (H-43).
+
 ## Follow-ups
-O-98; T-167 (the remedies, after the ruling); H-43 (Arch, and a focused graphical run).
+T-167 (D-221, built); H-43 (Arch, and a focused graphical run).
