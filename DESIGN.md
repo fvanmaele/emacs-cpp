@@ -2717,6 +2717,15 @@ backend's process handling (7.1), its reverting rewritten from S20's
   - git: magit (holds magit-section), with-editor, cond-let, llama.
   - owner's existing: markdown-mode, org-journal.
   - writing: pdf-tools, tablist (D-199); math-preview (D-184; deferred, T-136).
+- PROPOSED D-225 (owner request 2026-12-05: "update submodules to latest revisions";
+  T-174, tier 2): every submodule moves to the tip of the branch it tracks (its
+  `.gitmodules` `branch`, else the remote's default branch), not to its newest tag; the
+  package patches (`patches/<submodule>/`) are rebased on the tip. A bump that breaks a
+  test or a hand check is fixed, or the package stays at its old pin with a TASKS row.
+  Each patched or large package gets its own commit, the small rest one, so `git revert`
+  undoes one package (D-006). Against: a tip is unreleased code (magit 90 commits past
+  v4.7.1, diff-hl 207 past 1.10.0, projectile 124 past v3.4.0 on 2026-12-05) where a
+  release tag would be steadier; the owner asked for the latest revisions.
 
 ### 12.1 Markdown: LaTeX export and math preview (D-184, 2026-11-07)
 Export agreed and built; math deferred (T-136).
@@ -5432,6 +5441,7 @@ existing `~/.emacs` shadows `~/.emacs.d/init.el`); `custom-file` lives outside t
 | D-222 | 2026-12-03 | `make leftovers-check`; `make test` with its own TMPDIR; leftovers to the owner (rule 35) | Conventions | standard 2.21.0, H-44, T-170, T-171 |
 | D-223 | 2026-12-03 | `docs-check` red on check 21's "Xeon W-2145" alone until the standard fixes it; the name stays | Conventions | owner, standard 2.21.0, T-169 |
 | D-224 | 2026-12-03 | an agent's review (`claude -p`, read-only tools) as Flymake diagnostics with their own origin; tier 2 | 12.2 | owner, T-172 |
+| D-225 | 2026-12-05 | submodules at the tips of their tracked branches, patches rebased; PROPOSED | 12 | owner, T-174 |
 
 ## Parity verdicts (from RESEARCH_*.md)
 Per row in section 1 (D-126). From research: refactorings, `RESEARCH_refactoring.md`
