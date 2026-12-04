@@ -5442,6 +5442,7 @@ existing `~/.emacs` shadows `~/.emacs.d/init.el`); `custom-file` lives outside t
 | D-223 | 2026-12-03 | `docs-check` red on check 21's "Xeon W-2145" alone until the standard fixes it; the name stays | Conventions | owner, standard 2.21.0, T-169 |
 | D-224 | 2026-12-03 | an agent's review (`claude -p`, read-only tools) as Flymake diagnostics with their own origin; tier 2 | 12.2 | owner, T-172 |
 | D-225 | 2026-12-05 | submodules at the tips of their tracked branches, patches rebased; PROPOSED | 12 | owner, T-174 |
+| D-226 | 2026-12-05 | the standard's 2.23.0 held at 2.21.0: its checker does not compile under macOS awk; asked by handoff | Conventions | owner, T-173, T-169 |
 
 ## Parity verdicts (from RESEARCH_*.md)
 Per row in section 1 (D-126). From research: refactorings, `RESEARCH_refactoring.md`
@@ -5475,3 +5476,14 @@ cite D-nnn; Makefile/justfile default target = help.
   2026-12-03, T-169). The docs keep the CPU's name: rewording it would be a workaround
   around another tool's gap (the standard's rule 34). Any other `docs-check` failure still
   blocks a commit.
+- DECIDED D-226 (owner 2026-12-05: "Hold upgrade, handoff"; "Pull that checkout first"):
+  the upgrade to the standard's 2.23.0 (T-173) is held at 2.21.0. Its checker does not
+  compile under macOS's awk ("awk version 20200816"): two `printf` argument lists in
+  `scripts/check-standard.sh` (lines 208 - 209 and 434, new in 2.22.0) hold an
+  unparenthesized `x == "..." ? a : b`, so `make docs-check` and `make settings` stop before
+  any check; parentheses fix both (a scratch copy, 2026-12-05). The 2.21.0 tooling, the
+  Makefile's `STANDARD_WIDTH` and the stamp stay; a local fix would be a workaround around
+  another tool's gap (the standard's rule 34). The asks, with D-223's three still open and
+  two more found in the upgrade (`Makefile` and `makefile` counted twice on a
+  case-insensitive disk, `commit-msg.sh` misreading renamed paths), are in the handoff of
+  2026-12-05 in the standard's checkout, which the session fast-forwarded to 2.23.0 first.
