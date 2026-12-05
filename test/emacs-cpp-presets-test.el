@@ -7,6 +7,7 @@
 ;;; Code:
 
 (require 'ert)
+(require 'cl-lib)
 
 ;; project.el writes every project it finds to `project-list-file', named when
 ;; project.el loads; these tests load it before init-test redirects the home, so
@@ -156,7 +157,17 @@ a parent's null condition is not inherited, a preset's own null enables it."
     (should (equal (emacs-cpp-presets-active root) "release"))
     ;; A stored preset that disappeared is an error, not a silent default.
     (emacs-cpp-presets--store root "gone")
-    (should-error (emacs-cpp-presets-active root) :type 'user-error)))
+    (should-error (emacs-cpp-presets-active root) :type 'user-error)
+    ;; ... which `C-c l P' replaces: its prompt offers the first preset instead.
+    (let ((default-directory root)
+          offered)
+      (should (eql 0 (call-process "git" nil nil nil "init" "-q")))
+      (cl-letf (((symbol-function 'completing-read)
+                 (lambda (_prompt _collection &optional _pred _match _initial _hist def &rest _)
+                   (setq offered def))))
+        (call-interactively #'emacs-cpp-presets-select))
+      (should (equal offered "debug"))
+      (should (equal (emacs-cpp-presets-active root) "debug")))))
 
 (ert-deftest emacs-cpp-presets-database-must-carry-std ()
   (emacs-cpp-presets-test--with-project

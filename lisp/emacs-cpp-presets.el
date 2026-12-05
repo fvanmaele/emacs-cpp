@@ -508,12 +508,15 @@ prompt to build one target."
 ;;;; Switching
 
 (defun emacs-cpp-presets-select (name)
-  "Make preset NAME active for the current project and restart its eglot server."
+  "Make preset NAME active for the current project and restart its eglot server.
+A stored preset that no longer exists is no default: this command replaces it."
   (interactive
    (let* ((root (expand-file-name (project-root (project-current t))))
-          (visible (emacs-cpp-presets-visible-names root)))
+          (visible (emacs-cpp-presets-visible-names root))
+          (stored (alist-get (file-name-as-directory root) (emacs-cpp-presets--state)
+                             nil nil #'equal)))
      (list (completing-read "CMake preset: " visible nil t nil nil
-                            (emacs-cpp-presets-active root)))))
+                            (if (member stored visible) stored (car visible))))))
   (let* ((project (project-current t))
          (root (expand-file-name (project-root project))))
     (unless (member name (emacs-cpp-presets-visible-names root))
