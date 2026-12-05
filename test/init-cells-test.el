@@ -82,5 +82,21 @@ uses the first one's variable."
       (should (equal (init-cells-test--wait-for (python-shell-get-buffer) "cell2 14\\.142")
                      "cell2 14.142")))))
 
+(ert-deftest init-cells-python-shell-exits-before-its-prompt ()
+  "A shell that exits before its first prompt is an error at once, naming the
+command, not a 10 s wait for a prompt that never comes (review 2026-12-05)."
+  (init-test--load)
+  (init-cells-test--with-dir '(("a.py" . "x = 1\n")) nil
+    (with-current-buffer (find-file-noselect (expand-file-name "a.py" root))
+      (dolist (args '("-c 'exit 3'" "-c 'sleep 0.5; exit 3'"))
+        (let ((python-shell-interpreter "sh")
+              (python-shell-interpreter-args args)
+              (t0 (float-time)))
+          (should (string-match-p
+                   "exited before its first prompt"
+                   (cadr (should-error (emacs-cpp-cells--python-eval
+                                        (point-min) (point-max))))))
+          (should (< (- (float-time) t0) 5)))))))
+
 (provide 'init-cells-test)
 ;;; init-cells-test.el ends here

@@ -21,13 +21,18 @@
 (defun emacs-cpp-cells--python-eval (start end)
   "Send START..END to the buffer's Python shell, starting `run-python' if needed.
 The shell must have printed its first prompt before code is sent, or the code
-is lost; this waits for it (up to 10 s, then an error)."
+is lost; this waits for it (up to 10 s, then an error).  A shell that exits
+before its prompt is an error at once."
   (unless (python-shell-get-process)
     (save-selected-window (run-python nil nil t))
     (let ((process (python-shell-get-process))
           (deadline (+ (float-time) 10)))
-      (while (not (with-current-buffer (process-buffer process)
-                    python-shell--first-prompt-received))
+      (while (not (and process
+                       (with-current-buffer (process-buffer process)
+                         python-shell--first-prompt-received)))
+        (unless (and process (process-live-p process))
+          (error "emacs-cpp: Python shell `%s' exited before its first prompt"
+                 (python-shell-calculate-command)))
         (when (> (float-time) deadline)
           (error "emacs-cpp: Python shell gave no prompt within 10 s"))
         (accept-process-output process 0.1))))
