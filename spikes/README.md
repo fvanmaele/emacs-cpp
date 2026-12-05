@@ -138,8 +138,8 @@ from RESULTS.md).
 | S19 | FAIL (2026-11-04, hp-elitedesk): criterion 6, 16 of 26 `M-o` keys on RMO-drafts over twice pkgrel 1 with the field (D-174); criteria 1 - 5 PASS (D-172, D-173); not built (D-175) | s19-gap-trigrams/RESULTS.md |
 | S20 | `fswatch-shown` (D-153): PASS on the Mac (0103), FAIL on Arch criterion 3 (D-166, 0115; `shipped` too), `fswatch-chunked` (D-167) PASS on Arch (0116) and the Mac (0117); `shipped` (T-128) after the rewrite (D-168) PASS on the Mac (0118) and on Arch (0119), with refresh first (D-169) on Arch (0122) and the Mac (0123); eglot's share PASS on the Mac, O-79 closed (D-161); was FAIL: Mac criterion 3, VC steps (runs 4 - 6); PASS on Arch (runs 1 - 3) | s20-fswatch-reverter/RESULTS.md |
 | S26 | FAIL 2026-12-05 on the Mac (0155): criterion 2, the patched first `M-.` 3.9 - 10.8 s (advisory, D-057); criterion 1 PASS; virtual methods cost nothing extra; a header opened first answers wrong in both clangds (O-100); `M-?` on methods waits for the parse (O-99) | s26-virtual-nav/RESULTS.md |
-| S27 | not started (T-204) | |
-| S28 | not started (T-206) | |
+| S27 | FAIL 2026-12-05 on the Mac (0157): criterion 2, a header never answers from the index while a parse exists; criterion 3 times 2 of 18 over S26's maximum (the preamble's spread); criterion 1 PASS: the header gets its includer's command (patch 0006's wait, else the reparse); O-101 | s27-header-command/RESULTS.md |
+| S28 | ready: step 1 done 2026-12-05 (0157): RMO's shards hold the `OverriddenBy` relations; criteria proposed (O-102, T-209) | s28-method-refs/RUN.md |
 | S25 | FAIL 2026-12-03 (session, the Mac; binding on Arch, H-43): criterion 1, first hover reply up to 434 ms once a session, collections 23 - 45 ms; eglot at the median none; O-98 (0150) | s25-input-lag/RESULTS.md |
 | S24 | PASS 2026-11-23 (session, the Mac): criteria 1 - 3; criterion 4 recorded: a header all 1000 TUs include reindexes them all (359.5 s); O-97 (0148) | s24-reindex-includers/RESULTS.md |
 | S23 | FAIL 2026-11-22 (index answers stale where stock clangd is right: cases 1a, 3), closure hash 3.4 - 15.1 s per request on the Mac; O-95 (0145) | s23-index-freshness/RESULTS.md |

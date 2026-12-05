@@ -146,6 +146,14 @@ own changes found: D92299 (go to definition on a pure virtual declaration lists 
 override), D95852 and D111039 (references of a method include its base methods'), D92749
 (R), clangd/clangd#2714 (go to the base method: definition on `override`) (R); no report
 of slow references on virtual methods.
+"clangd header opened first wrong compile flags reparse after background index loaded" and
+"clangd header compile command from includer background index shard "inferred from"
+header" (web, 2026-12-05, S27). Tools named: none beyond clangd; its own: D97351 (an open
+file's command for the headers it includes, `HeaderIncluderCache`, kept until that file
+is rebuilt), clangd/clangd#123 (header commands from parsed files or the background index;
+open), clangd/clangd#695, #519, #1800, #1868, llvm-project#69690 (guessed header commands)
+(R), clangd's FAQ and compile-commands design page (reopen or restart to reparse) (R); no
+reparse of open headers once the index loads, upstream or in a fork found.
 
 ## 2. Place in the ecosystem, non-goals
 For: one owner, an Arch Linux workstation and a macOS machine (D-050), C++ projects
@@ -3020,6 +3028,46 @@ list is offered when the owner asks where things stand.
   the Mac. Nothing on Arch. Findings in; O-92 -> D-210.
 
 ## Open questions ledger (LIVING)
+- O-102 (OPEN 2026-12-05; S28 step 1, T-206, 0157): S28's criteria
+  (`spikes/s28-method-refs/RUN.md`). RMO's shards hold the relations: `metric.h`'s shard
+  has `MetricBase::inner` `overridden_by` both overrides (the only two in the tree), and
+  a relation is stored in its subject's and its object's shard, so an override's shard
+  carries it whichever TU wrote the base's; the index answers both ways (`relations`,
+  `reverseRelations`). Proposed: a prototype answers `M-?` on an instance method from
+  the index with its overrides' and overridden methods' references; (1) V1, V2, V3, C1
+  give stock's locations, (2) V1 and C1's first `M-?` from the index at most 1.5 s after
+  the shards load, (3) an unsaved call is in the answer (falls back to the parse), (4)
+  recorded: the lookups' time; PASS 1 - 3 in three runs.
+  (a) As proposed. Against: the source sites only; headers wait on O-101's ruling, and
+  S27 found that a ready parse answers before the index (the gain is the window before
+  the first parse, 6 - 10 s on RMO).
+  (b) As proposed, with `textDocument/implementation` from the index as a fifth site
+  (it waits 9.6 s for the parse today). Against: a second request path in the
+  prototype; implementations are not O-99's question.
+  (c) Stop S28: references of methods stay with the parse (D-212 (4), D-227). Against:
+  the first `M-?` on a method stays 6 - 10 s after opening a file on RMO.
+  Recommended: (a).
+- O-101 (OPEN 2026-12-05; S27 FAIL, T-204, 0157): what follows S27 for a header opened
+  first. Found: patch 0006's 5 s wait already gives the header its includer's command
+  when the shards load in time (3 of 6 sessions); the prototype's reparse fixed the
+  other 3 (`M-?` right 14 - 21 s after opening; a second parse of 11 - 13 s); the index
+  never answers in a header with a parse in hand (patch 0002's race; reads use the
+  older parse while the new one builds: `M-.` gave 0 locations for 8 - 20 s); the
+  shard's writer cannot be read at load (stored commands keep no file name).
+  (a) The reparse alone as a patch (T-203, tier 2, ClangdTests); T-183 dropped.
+  Against: wrong answers until the second parse ends (8 - 20 s on RMO); 11 - 13 s of a
+  second parse in those sessions; RMO's headers still never answer from the index.
+  (b) (a), and while a header's parse used a guessed command, navigation answers from
+  the index instead of it, the header given the command of its shard's writer, read
+  from the stored command line; spike S29 first. Against: a second tier 3 spike; code
+  inside patch 0002's race; the writer from command lines UNVERIFIED.
+  (c) A longer wait before a header's first parse (patch 0006's 5 s to 15 s), no
+  reparse. Against: nothing at all for that header (no diagnostics, no highlighting)
+  for up to 15 s; a load past the limit still guesses for the session.
+  (d) Nothing more. Against: on RMO half the header-first sessions here would answer
+  wrong to the end (S26 finding 3).
+  Recommended: (a); no option combines them better ((a) with (c) trades the second
+  parse for a blank header).
 - O-100 (RESOLVED 2026-12-05 with D-228: (c), spike S27 first; owner: "O-100 (c) +
   spike"; S26 FAIL, T-176, 0155): a header opened first in a session
   is parsed with a guessed command by both clangds. On RMO-drafts (4246 shards) the
@@ -3048,8 +3096,9 @@ list is offered when the owner asks where things stand.
   references, `M-.` from the index.
 - O-99 (RESOLVED 2026-12-05 with D-227: (c); owner: "O-99 measure patched clangd extra
   delay"; amended by D-229: (a) by spike S28; S26, T-176, 0155): the first `M-?` on
-  any instance method waits for the file's parse (patch 0016, D-212 (4)): on RMO 7.1 - 9.5 s (patched) and 6.1 -
-  8.3 s (stock) after opening the file, virtual or not (S26's V1 and C1 alike); a
+  any instance method waits for the file's parse (patch 0016, D-212 (4)): on RMO
+  7.1 - 9.5 s (patched) and 6.1 - 8.3 s (stock) after opening the file, virtual or
+  not (S26's V1 and C1 alike); a
   repeat takes 4 - 5 ms. The patched answer came 0.15 - 2.5 s after stock's in all six
   pairs; `clangd --check` compiles the file equally fast with both, so the cause is
   UNVERIFIED (T-202). `M-.` at the same call sites answers from the index in 3.9 - 4.9 s
