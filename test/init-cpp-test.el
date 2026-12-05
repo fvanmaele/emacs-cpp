@@ -880,6 +880,16 @@ column, as Emacs puts it."
                   nil "namespace toy\n{\nclass B\n{\nint y;\n};\n}\n")
                  (cons nil "namespace toy\n{\n  class B\n  {\n    int y;\n  };\n}\n"))))
 
+(ert-deftest init-cpp-indent-base-clause ()
+  "Review 2026-12-05: a base clause on its own line is a continuation, as
+clang-format indents it, not at column 0; the class's `{' stays at `class'."
+  (init-test--load)
+  (should (equal (init-cpp-test--reindented
+                  "((c++-ts-mode . ((c-ts-indent-offset . 4) (indent-tabs-mode . nil)
+                  (c-ts-mode-indent-style . bsd))))\n"
+                  "class D\n: public B\n{\nint y;\n};\n")
+                 (cons nil "class D\n    : public B\n{\n    int y;\n};\n"))))
+
 (ert-deftest init-cpp-eglot-only-for-preset-projects ()
   (init-test--load)
   ;; A project without presets: no server, an echo-area note instead (D-005).

@@ -128,7 +128,8 @@ Rebuilds from `c-ts-mode-indent-style' each time, so running twice is harmless."
   (setq-local tab-stop-list (list c-ts-indent-offset (* 2 c-ts-indent-offset)))
   (treesit-simple-indent-add-rules
    'cpp `(((parent-is "namespace_definition") standalone-parent 0)
-          ((parent-is "class_specifier") standalone-parent 0)
+          ((and (parent-is "class_specifier") (node-is "field_declaration_list"))
+           standalone-parent 0)
           ((node-is "access_specifier") parent-bol emacs-cpp-indent--access)
           ((and (parent-is "field_declaration_list")
                 (not (node-is ,(rx (or "access_specifier" "}" "preproc")))))
