@@ -149,8 +149,10 @@ Claude Code or set `emacs-cpp-review-program' (D-224)" emacs-cpp-review-program)
            (root (emacs-cpp-review--root))
            ;; A submodule's own edits (the patches `make packages' applies) are not
            ;; the change; a moved pin still shows.
+           ;; A revision typed with a leading `-' is not read as an option.
            (diff (emacs-cpp-review--git root "diff" "--no-color" "--no-ext-diff"
-                                        "--ignore-submodules=dirty" revision "--"))
+                                        "--ignore-submodules=dirty" "--end-of-options"
+                                        revision "--"))
            (files (with-temp-buffer
                     (insert diff)
                     (how-many "^diff --git " (point-min) (point-max))))
@@ -408,16 +410,18 @@ for the log about the findings not placed."
 
 (defun emacs-cpp-review--list-entry (file entries &optional except)
   "Return a `flymake-list-only-diagnostics' entry for FILE's ENTRIES, or nil.
-The text is a visiting buffer's, unless that buffer is EXCEPT, else the file's.
+The text is a visiting buffer's, unless that buffer is EXCEPT, else the file's;
+a file deleted since has no text, so no entry (this runs from `kill-buffer-hook',
+where an error would keep the buffer).
 Each diagnostic points at the first non-blank character of its line."
   (with-temp-buffer
     (let ((buffer (find-buffer-visiting file)))
-      (if (and buffer (not (eq buffer except)))
-          (insert (with-current-buffer buffer
-                    (save-restriction
-                      (widen)
-                      (buffer-substring-no-properties (point-min) (point-max)))))
-        (insert-file-contents file)))
+      (cond ((and buffer (not (eq buffer except)))
+             (insert (with-current-buffer buffer
+                       (save-restriction
+                         (widen)
+                         (buffer-substring-no-properties (point-min) (point-max))))))
+            ((file-readable-p file) (insert-file-contents file))))
     (when-let* ((diags
                  (delq nil
                        (mapcar

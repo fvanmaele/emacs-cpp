@@ -249,6 +249,32 @@ Return the messages the review logged in *Messages* meanwhile."
       (emacs-cpp-review-clear)
       (should-not flymake-list-only-diagnostics))))
 
+(ert-deftest emacs-cpp-review-deleted-file-buffer-killed ()
+  "A buffer whose file was deleted can still be killed; its findings leave the list."
+  (init-test--load)
+  (emacs-cpp-review-test--with-repo
+    (emacs-cpp-review-test--answer
+     fake (list (emacs-cpp-review-test--finding 8 "return n / 0;" "error" "Zero.")))
+    (emacs-cpp-review-test--run)
+    (let* ((file (expand-file-name "src/a.cc" root))
+           (buffer (emacs-cpp-review-test--visit root)))
+      (delete-file file)
+      (kill-buffer buffer)
+      (should-not (buffer-live-p buffer))
+      (should-not (assoc (concat file "#claude-review") flymake-list-only-diagnostics)))
+    (emacs-cpp-review-clear)))
+
+(ert-deftest emacs-cpp-review-revision-is-no-option ()
+  "A revision typed with a leading `-' fails as a revision, never runs as an option."
+  (init-test--load)
+  (emacs-cpp-review-test--with-repo
+    (emacs-cpp-review-test--answer fake nil)
+    (let ((out (expand-file-name "out.txt" fake)))
+      (should (string-match-p
+               "git diff .* failed"
+               (cadr (should-error (emacs-cpp-review (concat "--output=" out))))))
+      (should-not (file-exists-p out)))))
+
 (ert-deftest emacs-cpp-review-locate ()
   "D-224: a finding's line is the nearest line with its text, counted right."
   (init-test--load)
