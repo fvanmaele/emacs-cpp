@@ -1440,7 +1440,10 @@ answered from its parse until the file changed (S28 finding 1). Patch 0024 (T-21
 - **Rewrite.** The reindex of such a TU rewrites every shard it produces, its headers'
   too, not only those whose digest changed, so a header's stored command follows (patch
   0020 compares it with the includer's command).
-- **Cost.** One reindex per project after such a change (numbers in 0161).
+- **Cost.** One reindex per project after such a change, each header's shard rewritten
+  once: RMO-drafts 18 TUs in 77 s at a load average of 58 on the Mac, 4246 of 4273
+  shards rewritten, the sources answering from their parse meanwhile (0161). Built:
+  patch 0024, pkgrel 7.
 - **Not taken.** Leaving clangd's own additions out of the comparison (T-212 (a):
   shards indexed against an old SDK keep answering); both (T-212 (c)).
 

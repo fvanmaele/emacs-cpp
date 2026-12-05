@@ -138,6 +138,10 @@ includer: clangd patch 0023, pkgrel 6 (D-230, T-203, 0159, DESIGN 7.4); the Mac 
 S28 PASS (0160): `M-?` on methods from the index with stock's locations, call sites
 1.0 - 1.1 s after the shards load; a patch is O-105 (recommended (a)); a shard written
 by a clangd at another path never answers (T-212).
+O-105 ruled (a) (D-234, T-213); T-212 ruled (b) (D-235): a TU whose stored command
+differs from its current one is reindexed at startup, its headers' shards rewritten:
+clangd patch 0024, pkgrel 7 (0161; RMO-drafts 18 TUs in 77 s, then `[index]`); the Mac
+in `~/opt`, Arch on H-42.
 
 2026-10-20: review of 5a23316 folded in (0084): MIT license (D-122), the Arch clangd
 followed pacman's LLVM through `make clangd` (D-123, T-111; superseded by D-207), match

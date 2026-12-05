@@ -1,0 +1,309 @@
+From 4d64e47e53a412fc406d8d36c6ab2f830c606f56 Mon Sep 17 00:00:00 2001
+From: Ferdinand Vanmaele <info@fvanmaele.de>
+Date: Sat, 5 Dec 2026 17:41:33 +0100
+Subject: [PATCH] [clangd] Index: reindex a TU whose stored command differs
+ from its current one
+
+Navigation from the index declines a source's shard indexed with another
+compile command than the file's current one (shardCommandMatches). The
+stored command holds what clangd adds itself: -resource-dir (its path and
+LLVM version) and on macOS -isysroot with the SDK's versioned path. The
+loader reindexed only on a changed digest or an indexing error, so after an
+SDK or LLVM update, a clangd at another path or a preset switch every source
+answered from its parse until the file itself changed (S28 on RMO-drafts:
+every source shard declined).
+
+loadProject() now compares each loaded TU shard's command with the compile
+database's current one, under the TU's context (CompileFlags edits apply
+there), and queues a TU that differs with the stale and errored ones
+(markQueued: navigation waits for its served reindex). The reindex of such a
+TU collects and rewrites its headers' shards too, so their stored command
+follows; a header is rewritten by the first such includer to reach it
+(RewrittenForCommand), not by each.
+
+StaleTUWaitsForItsServedReindex holds the third context asked for A.cc: the
+shard load now asks two.
+
+ClangdTests 1440/1440 (new: ShardOfAnotherCommandIsReindexed).
+---
+ clang-tools-extra/clangd/index/Background.cpp | 63 +++++++++++++++--
+ clang-tools-extra/clangd/index/Background.h   | 14 +++-
+ .../clangd/unittests/BackgroundIndexTests.cpp | 69 ++++++++++++++++++-
+ 3 files changed, 134 insertions(+), 12 deletions(-)
+
+diff --git a/clang-tools-extra/clangd/index/Background.cpp b/clang-tools-extra/clangd/index/Background.cpp
+index b654109..c670c7f 100644
+--- a/clang-tools-extra/clangd/index/Background.cpp
++++ b/clang-tools-extra/clangd/index/Background.cpp
+@@ -12,6 +12,7 @@
+ #include "Headers.h"
+ #include "SourceCode.h"
+ #include "URI.h"
++#include "XRefs.h"
+ #include "index/BackgroundIndexLoader.h"
+ #include "index/FileIndex.h"
+ #include "index/Index.h"
+@@ -358,7 +359,7 @@ BackgroundIndex::includerOf(PathRef Header,
+ void BackgroundIndex::update(
+     llvm::StringRef MainFile, IndexFileIn Index,
+     const llvm::StringMap<ShardVersion> &ShardVersionsSnapshot,
+-    bool HadErrors) {
++    bool HadErrors, const llvm::StringSet<> *Rewrite) {
+   // Keys are URIs.
+   llvm::StringMap<std::pair<Path, FileDigest>> FilesToUpdate;
+   std::vector<std::pair<std::string, std::string>> HeaderAndTU;
+@@ -375,12 +376,20 @@ void BackgroundIndex::update(
+     const auto DigestIt = ShardVersionsSnapshot.find(*AbsPath);
+     // File has different contents, or indexing was successful this time. The
+     // main file's shard is always rewritten: its references depend on the
+-    // headers it includes, which may have changed while it did not.
++    // headers it includes, which may have changed while it did not. A TU
++    // reindexed for its command rewrites the others not yet rewritten, so their
++    // stored command follows (index() collected them alike).
+     if (*AbsPath == MainFile || DigestIt == ShardVersionsSnapshot.end() ||
+         DigestIt->getValue().Digest != IGN.Digest ||
+-        (DigestIt->getValue().HadErrors && !HadErrors))
++        (DigestIt->getValue().HadErrors && !HadErrors) ||
++        (Rewrite && !Rewrite->contains(*AbsPath)))
+       FilesToUpdate[IGN.URI] = {std::move(*AbsPath), IGN.Digest};
+   }
++  if (Rewrite) {
++    std::lock_guard<std::mutex> Lock(ReindexingMu);
++    for (const auto &FileIt : FilesToUpdate)
++      RewrittenForCommand.insert(FileIt.getValue().first);
++  }
+ 
+   if (recordIncluders(HeaderAndTU) && OnIncludersRecorded)
+     OnIncludersRecorded();
+@@ -464,11 +473,14 @@ BackgroundIndex::index(tooling::CompileCommand Cmd) {
+   if (!Clang)
+     return error("Couldn't build compiler instance");
+ 
++  // A TU queued for its changed command collects the files whose shard no such
++  // reindex has rewritten yet (update() rewrites them).
++  std::optional<llvm::StringSet<>> Rewrite = takeCommandChanged(AbsolutePath);
+   SymbolCollector::Options IndexOpts;
+   // Creates a filter to not collect index results from files with unchanged
+   // digests.
+-  IndexOpts.FileFilter = [&ShardVersionsSnapshot](const SourceManager &SM,
+-                                                  FileID FID) {
++  IndexOpts.FileFilter = [&ShardVersionsSnapshot, &Rewrite](
++                             const SourceManager &SM, FileID FID) {
+     // The main file is always collected: its shard is rewritten by every
+     // reindex (update()), as its references depend on the headers too.
+     if (FID == SM.getMainFileID())
+@@ -484,7 +496,7 @@ BackgroundIndex::index(tooling::CompileCommand Cmd) {
+       return false;
+     auto D = ShardVersionsSnapshot.find(*AbsPath);
+     if (D != ShardVersionsSnapshot.end() && D->second.Digest == Digest &&
+-        !D->second.HadErrors)
++        !D->second.HadErrors && (!Rewrite || Rewrite->contains(*AbsPath)))
+       return false; // Skip files that haven't changed, without errors.
+     return true;
+   };
+@@ -525,7 +537,8 @@ BackgroundIndex::index(tooling::CompileCommand Cmd) {
+     for (auto &It : *Index.Sources)
+       It.second.Flags |= IncludeGraphNode::SourceFlag::HadErrors;
+   }
+-  update(AbsolutePath, std::move(Index), ShardVersionsSnapshot, HadErrors);
++  update(AbsolutePath, std::move(Index), ShardVersionsSnapshot, HadErrors,
++         Rewrite ? &*Rewrite : nullptr);
+ 
+   return Rebuilder.indexedTU();
+ }
+@@ -668,6 +681,34 @@ BackgroundIndex::loadProject(std::vector<std::string> MainFiles) {
+     TUsToIndex.insert(TU);
+   if (!Reaching.empty())
+     log("Reindexing {0} files that include changed files", Reaching.size());
++  // Every TU whose shard was indexed with another compile command than its
++  // current one: navigation from the index declines such a shard
++  // (shardCommandMatches) until the file changes. The command holds what
++  // clangd adds itself (-resource-dir, on macOS -isysroot), so an LLVM or SDK
++  // update or a clangd at another path changes it for every TU, as a preset
++  // switch does. Its reindex rewrites its headers' shards too (index()).
++  std::vector<std::string> CommandChangedTUs;
++  for (const LoadedShard &LS : Result) {
++    if (!LS.Shard || !LS.CountReferences)
++      continue;
++    std::optional<WithContext> WithProvidedContext;
++    if (ContextProvider)
++      WithProvidedContext.emplace(ContextProvider(LS.AbsolutePath));
++    auto Current = CDB.getCompileCommand(LS.AbsolutePath);
++    if (!Current || shardCommandMatches(*LS.Shard, Current))
++      continue;
++    vlog("Reindexing {0}: its shard was indexed with another compile command",
++         LS.AbsolutePath);
++    TUsToIndex.insert(LS.AbsolutePath);
++    CommandChangedTUs.push_back(LS.AbsolutePath);
++  }
++  if (!CommandChangedTUs.empty()) {
++    log("Reindexing {0} files indexed with another compile command",
++        CommandChangedTUs.size());
++    std::lock_guard<std::mutex> Lock(ReindexingMu);
++    for (const auto &TU : CommandChangedTUs)
++      CommandChanged.insert(TU);
++  }
+ 
+   // Marked before navigation from the index may answer: a stale TU's shard
+   // must not answer until its reindex is served.
+@@ -693,6 +734,14 @@ BackgroundIndex::markQueued(std::vector<std::string> MainFiles) {
+   return MainFiles;
+ }
+ 
++std::optional<llvm::StringSet<>>
++BackgroundIndex::takeCommandChanged(PathRef MainFile) {
++  std::lock_guard<std::mutex> Lock(ReindexingMu);
++  if (!CommandChanged.erase(MainFile))
++    return std::nullopt;
++  return RewrittenForCommand;
++}
++
+ void BackgroundIndex::markIndexed(PathRef MainFile, unsigned Number) {
+   std::lock_guard<std::mutex> Lock(ReindexingMu);
+   auto It = Reindexing.find(MainFile);
+diff --git a/clang-tools-extra/clangd/index/Background.h b/clang-tools-extra/clangd/index/Background.h
+index 5541936..e1a71c5 100644
+--- a/clang-tools-extra/clangd/index/Background.h
++++ b/clang-tools-extra/clangd/index/Background.h
+@@ -237,10 +237,11 @@ private:
+ 
+   /// Given index results from a TU, only update symbols coming from files with
+   /// different digests than \p ShardVersionsSnapshot. Also stores new index
+-  /// information on IndexStorage.
++  /// information on IndexStorage. With \p Rewrite (a TU reindexed because its
++  /// compile command changed), every file not in it is updated too.
+   void update(llvm::StringRef MainFile, IndexFileIn Index,
+               const llvm::StringMap<ShardVersion> &ShardVersionsSnapshot,
+-              bool HadErrors);
++              bool HadErrors, const llvm::StringSet<> *Rewrite);
+ 
+   // configuration
+   const ThreadsafeFS &TFS;
+@@ -284,7 +285,16 @@ private:
+   // Main files ever handed to the queue: it drops a second task of a file
+   // (BackgroundQueue::Task::Key), so those are not marked again.
+   llvm::StringSet<> QueuedOnce;
++  // Main files queued by loadProject() because their shard was indexed with
++  // another compile command; index() takes them out.
++  llvm::StringSet<> CommandChanged;
++  // Files whose shard the reindex of such a main file rewrote: a header is
++  // rewritten by the first of its includers to be reindexed, not by each.
++  llvm::StringSet<> RewrittenForCommand;
+   std::mutex ReindexingMu;
++  // For index(): whether \p MainFile was queued for its command; if so, the
++  // files already rewritten (RewrittenForCommand).
++  std::optional<llvm::StringSet<>> takeCommandChanged(PathRef MainFile);
+   static constexpr unsigned ReindexFailed = ~0u;
+   // Marks \p MainFiles as queued; returns those the queue will accept.
+   std::vector<std::string> markQueued(std::vector<std::string> MainFiles);
+diff --git a/clang-tools-extra/clangd/unittests/BackgroundIndexTests.cpp b/clang-tools-extra/clangd/unittests/BackgroundIndexTests.cpp
+index bfa7a1c..a11f8f1 100644
+--- a/clang-tools-extra/clangd/unittests/BackgroundIndexTests.cpp
++++ b/clang-tools-extra/clangd/unittests/BackgroundIndexTests.cpp
+@@ -67,6 +67,7 @@ public:
+                          IndexFileOut Shard) const override {
+     std::lock_guard<std::mutex> Lock(StorageMu);
+     AccessedPaths.insert(ShardIdentifier);
++    ++Stores[ShardIdentifier];
+     Storage[ShardIdentifier] = llvm::to_string(Shard);
+     return llvm::Error::success();
+   }
+@@ -89,6 +90,8 @@ public:
+   }
+ 
+   mutable llvm::StringSet<> AccessedPaths;
++  // storeShard() calls per shard.
++  mutable llvm::StringMap<unsigned> Stores;
+ };
+ 
+ class BackgroundIndexTest : public ::testing::Test {
+@@ -443,8 +446,9 @@ TEST(NavigationFromShard, StaleTUWaitsForItsServedReindex) {
+   // foo(1) now calls foo(double), another symbol.
+   FS.Files[HeaderPath] = "int foo(double);";
+ 
+-  // The second session: hold the reindex of A.cc (the second context asked
+-  // for A.cc; the first is the shard load's).
++  // The second session: hold the reindex of A.cc (the third context asked
++  // for A.cc; the first two are the shard load's: its index policy and its
++  // compile command, compared with the shard's).
+   std::mutex Mu;
+   std::condition_variable CV;
+   bool Release = false;
+@@ -453,7 +457,7 @@ TEST(NavigationFromShard, StaleTUWaitsForItsServedReindex) {
+   Opts.ContextProvider = [&](PathRef P) {
+     if (P == MainPath) {
+       std::unique_lock<std::mutex> Lock(Mu);
+-      if (++MainContexts == 2)
++      if (++MainContexts == 3)
+         CV.wait(Lock, [&] { return Release; });
+     }
+     return Context::current().clone();
+@@ -581,6 +585,65 @@ TEST(NavigationFromShard, EveryIncluderOfAChangedHeaderIsReindexed) {
+   }
+ }
+ 
++TEST(NavigationFromShard, ShardOfAnotherCommandIsReindexed) {
++  // T-212: A.cc and C.cc were indexed with -DONE and are now compiled with
++  // -DTWO (as an SDK or LLVM update changes what clangd adds to every
++  // command); B.cc keeps its command. Navigation declines a shard of another
++  // command, so A and C are reindexed at the load, and the header's shard is
++  // rewritten with the new command once; B is not reindexed.
++  MockFS FS;
++  llvm::StringMap<std::string> Storage;
++  size_t CacheHits = 0;
++  MemoryShardStorage MSS(Storage, CacheHits);
++  std::string HeaderPath = testPath("root/a.h");
++  std::string A = testPath("root/A.cc"), B = testPath("root/B.cc"),
++              C = testPath("root/C.cc");
++  FS.Files[HeaderPath] = "int a(int);";
++  FS.Files[A] = "#include \"a.h\"\nint x = a(1);";
++  FS.Files[B] = "#include \"a.h\"\nint y = a(2);";
++  FS.Files[C] = "#include \"a.h\"\nint z = a(3);";
++  auto Command = [&](const std::string &Main, llvm::StringRef Define) {
++    tooling::CompileCommand Cmd;
++    Cmd.Filename = Main;
++    Cmd.Directory = testPath("root");
++    Cmd.CommandLine = {"clang++", Define.str(), Main};
++    return Cmd;
++  };
++  // One worker: C's reindex starts after A's has rewritten the header.
++  BackgroundIndex::Options Opts;
++  Opts.ThreadPoolSize = 1;
++  {
++    AnnounceTogetherCDB CDB;
++    BackgroundIndex Idx(FS, CDB, [&](llvm::StringRef) { return &MSS; }, Opts);
++    CDB.announce({Command(A, "-DONE"), Command(B, "-DONE"),
++                  Command(C, "-DONE")});
++    ASSERT_TRUE(Idx.blockUntilIdleForTest());
++  }
++  MSS.Stores.clear();
++  AnnounceTogetherCDB CDB;
++  BackgroundIndex Idx(FS, CDB, [&](llvm::StringRef) { return &MSS; }, Opts);
++  CDB.announce(
++      {Command(A, "-DTWO"), Command(B, "-DONE"), Command(C, "-DTWO")});
++  ASSERT_TRUE(Idx.blockUntilIdleForTest());
++
++  EXPECT_EQ(MSS.Stores.lookup(A), 1u);
++  EXPECT_EQ(MSS.Stores.lookup(C), 1u);
++  EXPECT_EQ(MSS.Stores.lookup(HeaderPath), 1u);
++  EXPECT_EQ(MSS.Stores.lookup(B), 0u);
++  for (const auto &File : {A, C, HeaderPath}) {
++    auto Shard = MSS.loadShard(File);
++    ASSERT_TRUE(Shard && Shard->Cmd) << File;
++    EXPECT_THAT(Shard->Cmd->CommandLine, Contains("-DTWO")) << File;
++  }
++  // The header's shard still holds its symbols: its reindex collected them.
++  auto HeaderShard = MSS.loadShard(HeaderPath);
++  ASSERT_TRUE(HeaderShard && HeaderShard->Symbols);
++  EXPECT_THAT(*HeaderShard->Symbols, ElementsAre(named("a")));
++  auto BShard = MSS.loadShard(B);
++  ASSERT_TRUE(BShard && BShard->Cmd);
++  EXPECT_THAT(BShard->Cmd->CommandLine, Contains("-DONE"));
++}
++
+ TEST(NavigationFromShard, MethodReferencesNeedTheAST) {
+   // References of a method that may be virtual include its overrides and the
+   // methods it overrides (the AST path); the index cannot tell, so it does not
+-- 
+2.56.1
+
