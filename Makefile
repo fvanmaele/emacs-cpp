@@ -44,6 +44,7 @@ ERT = $(EMACS) -Q --batch $(HOME_CHECK) -L scripts -L lisp -L test \
 # test never waits on the network for system libraries' debug info (T-140, D-197).
 # TMPDIR is a second directory removed at exit: a clangd killed with its test Emacs
 # leaves its `preamble-*.pch' there, not in the system's TMPDIR (rule 35 of the standard).
+# Stdin is /dev/null: a prompt in a test fails at once instead of waiting (C-11).
 test: ## ERT in a temporary HOME; REAL_HOME=1 uses yours (run `make packages` first)
 ifeq ($(REAL_HOME),)
 	@tmp=$${TMPDIR:-/tmp}; \
@@ -52,9 +53,9 @@ ifeq ($(REAL_HOME),)
 	tmpdir=$$(mktemp -d "$${tmp%/}/emacs-cpp-test-tmp.XXXXXX") || exit 1; \
 	trap 'rm -rf "$$home" "$$tmpdir"' EXIT; \
 	echo "make test: HOME=$$home TMPDIR=$$tmpdir"; trap '' PIPE; unset DEBUGINFOD_URLS; \
-	HOME="$$home" TMPDIR="$$tmpdir" $(ERT)
+	HOME="$$home" TMPDIR="$$tmpdir" $(ERT) </dev/null
 else
-	trap '' PIPE; unset DEBUGINFOD_URLS; $(ERT)
+	trap '' PIPE; unset DEBUGINFOD_URLS; $(ERT) </dev/null
 endif
 
 # The tests that need pages drawn, in a graphical Emacs (batch Emacs draws nothing; D-199).
