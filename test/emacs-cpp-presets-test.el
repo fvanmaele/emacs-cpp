@@ -195,7 +195,9 @@ a parent's null condition is not inherited, a preset's own null enables it."
       (should (equal (emacs-cpp-presets-clangd-contact nil project)
                      (list "clangd" (concat "--compile-commands-dir="
                                             (expand-file-name "build/debug" root))
-                           "--rename-file-limit=0"))))))
+                           "--rename-file-limit=0"
+                           ;; clangd's file status for the parse sign (D-232).
+                           :initializationOptions '(:clangdFileStatus t)))))))
 
 (ert-deftest emacs-cpp-presets-clangd-contact-refuses-every-mistake-loudly ()
   "D-018: unreadable presets, a database still being written and an empty one
@@ -279,7 +281,8 @@ a file not yet saved and a listed source are not; a changed database is re-read.
         (should (equal (emacs-cpp-presets-clangd-contact nil project)
                        (list patched (concat "--compile-commands-dir=" dir)
                              "--rename-file-limit=0"
-                             "--navigation-from-index" "--header-flags-from-index"))))
+                             "--navigation-from-index" "--header-flags-from-index"
+                             :initializationOptions '(:clangdFileStatus t)))))
       ;; An older patched build, not the patched build, or not there: refused,
       ;; no silent system clangd and no silently missing flag.
       (let ((emacs-cpp-clangd-program older))

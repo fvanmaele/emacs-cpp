@@ -443,11 +443,14 @@ packaging/clangd-index-nav (D-026)"
         ,@(cdr command) ,@(emacs-cpp-library-index-flags library)))))
 
 (defun emacs-cpp-presets-clangd-contact (_interactive project)
-  "Return the clangd command for PROJECT, for `eglot-server-programs'.
-Every error on the way, a missing database as much as a mistyped preset file,
-is refused with an error-level warning (D-018)."
+  "Return the clangd contact for PROJECT, for `eglot-server-programs'.
+The command, then clangd's initialization options: its file status, which the
+mode line shows as `parsing' (D-232).  Every error on the way, a missing
+database as much as a mistyped preset file, is refused with an error-level
+warning (D-018)."
   (condition-case err
-      (emacs-cpp-presets--clangd-command project)
+      (append (emacs-cpp-presets--clangd-command project)
+              '(:initializationOptions (:clangdFileStatus t)))
     (error (emacs-cpp-presets--refuse "%s" (error-message-string err)))))
 
 ;;;; Starting eglot

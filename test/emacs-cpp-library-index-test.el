@@ -71,7 +71,8 @@ warnings shown, newest first, as (LEVEL MESSAGE)."
     (should (member (concat "--index-file="
                             (expand-file-name "indexes/dealii.dex" emacs-cpp-root))
                     (emacs-cpp-library-index-test--contact '(dealii))))
-    (should-not (cl-some (lambda (arg) (string-prefix-p "--index-file" arg))
+    (should-not (cl-some (lambda (arg)
+                           (and (stringp arg) (string-prefix-p "--index-file" arg)))
                          (emacs-cpp-library-index-test--contact nil)))
     (should-not warnings)))
 
@@ -186,7 +187,8 @@ sends nothing."
                    (lambda (&rest args) (push args requests))))
           (let ((contact (emacs-cpp-library-index-test--contact nil)))
             (should (equal (nth 2 contact) "--rename-file-limit=0"))
-            (should (= 3 (length contact))))
+            ;; The command's three words, then the file status option (D-232).
+            (should (= 3 (length (seq-take-while #'stringp contact)))))
           (should-not (file-exists-p (expand-file-name "indexes" emacs-cpp-root)))
           (cl-letf (((symbol-function 'eglot--project) (lambda (_server) (cons 'transient top))))
             (emacs-cpp-library-index-on-connect 'server))

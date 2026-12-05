@@ -1359,6 +1359,26 @@ each, with a recommendation; the owner agreed to all of them (D-111):
 - T-032, eglot report: drafted, unsent. Send, with 0001 and (e) as patches.
 - O-50, symlinked paths: open. The backend maps real paths itself (7.1).
 
+### 7.3 Parse sign in the mode line (D-232, 2026-12-05)
+The owner asked for CLion's sign that a parse is not done (O-101's reply): S27 found that
+a header answers from an older parse while clangd builds the new one (8 - 20 s on RMO).
+- **What.** clangd's contact (`emacs-cpp-presets-clangd-contact`) asks for its file status
+  (`:initializationOptions (:clangdFileStatus t)`); clangd then sends
+  `textDocument/clangd.fileStatus` (`uri`, `state`) as a file's parse moves on. A handler
+  in eglot's form (`lisp/init-lsp.el`) keeps the state in the visiting buffer
+  (`emacs-cpp-lsp-file-state`); a part of eglot's mode line
+  (`emacs-cpp-lsp-mode-line-parse`, the last of `eglot-mode-line-format`) shows `parsing`
+  in the `warning` face while the state is not "idle", clangd's state in its tooltip.
+- **States.** "parsing includes", "includes are queued", "file is queued", "parsing main
+  file", "running <action>", joined by commas, or "idle" (`TUScheduler.cpp`); clangd
+  leaves out the short main-file and action states once the includes are done.
+- **Gaps (measured on S27's copy, 2026-12-05).** Nothing shows while clangd waits up to
+  5 s for a header's includer (patch 0006): it sends no state before the file is queued.
+  A parse with a guessed command ends "idle" like any other (about 1 s on RMO before
+  T-203's reparse starts; D-232's case against).
+- **Not taken.** The header line (breadcrumb's), the fringe (D-232); a "guessed command"
+  word from the patched clangd (O-103 (b)).
+
 ## 8. Build (CMake presets)
 - DECIDED D-005: `CMakePresets.json` is the toolchain / profile mechanism; Emacs never
   stores its own per-project build settings while a preset exists.

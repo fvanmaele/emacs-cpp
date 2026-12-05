@@ -296,5 +296,39 @@ warning naming it, other servers none."
                          :limit ,emacs-cpp-symbol-loose-scope-limit :middleMatch 3)))
         (should (equal (alist-get 'pyright sent) '(:query "vec")))))))
 
+(ert-deftest init-lsp-parse-sign-from-clangd-file-status ()
+  "D-232, T-210: clangd's file status for a visited file shows `parsing' in eglot's
+mode-line part until clangd says \"idle\"; a status for a file no buffer visits
+changes nothing."
+  (init-test--load)
+  (require 'eglot)
+  (should (memq 'emacs-cpp-lsp-mode-line-parse eglot-mode-line-format))
+  ;; `format-mode-line' gives "" in batch (no frame): the part's form is checked here,
+  ;; what it draws through the function it calls.
+  (should (equal emacs-cpp-lsp-mode-line-parse '(:eval (emacs-cpp-lsp-parse-sign))))
+  (let* ((dir (make-temp-file "emacs-cpp-parse-sign" t))
+         (file (expand-file-name "metric.h" dir)))
+    (unwind-protect
+        (progn
+          (write-region "struct MetricBase {};\n" nil file nil 'silent)
+          (with-current-buffer (find-file-noselect file)
+            (unwind-protect
+                (cl-flet ((status (path state)
+                            (eglot-handle-notification
+                             nil 'textDocument/clangd.fileStatus
+                             :uri (eglot-path-to-uri path) :state state))
+                          (sign () (emacs-cpp-lsp-parse-sign)))
+                  (should-not (sign))
+                  (status file "parsing includes, file is queued")
+                  (should (equal (substring-no-properties (sign)) "parsing"))
+                  (should (equal (get-text-property 0 'help-echo (sign))
+                                 "clangd: parsing includes, file is queued"))
+                  (status file "idle")
+                  (should-not (sign))
+                  (status (expand-file-name "none.h" dir) "parsing includes")
+                  (should (equal emacs-cpp-lsp-file-state "idle")))
+              (kill-buffer))))
+      (delete-directory dir t))))
+
 (provide 'init-lsp-test)
 ;;; init-lsp-test.el ends here

@@ -59,6 +59,31 @@ packaging/fswatch-no-loss (Arch: cd packaging/fswatch-no-loss && \
 makepkg -si; macOS: sh packaging/fswatch-no-loss/build-macos.sh), D-109, D-127" program))
   program)
 
+(defvar-local emacs-cpp-lsp-file-state nil
+  "clangd's last state for this buffer's file, from `textDocument/clangd.fileStatus'.
+\"idle\" once its parse is done; nil before clangd has sent one (D-232).")
+
+(defun emacs-cpp-lsp-parse-sign ()
+  "Return `parsing' while clangd's parse of the buffer is not done, else nil.
+Its tooltip gives clangd's state, such as \"parsing includes\" (D-232)."
+  (when (and emacs-cpp-lsp-file-state
+             (not (equal emacs-cpp-lsp-file-state "idle")))
+    (propertize "parsing" 'face 'warning
+                'help-echo (concat "clangd: " emacs-cpp-lsp-file-state))))
+
+(defvar emacs-cpp-lsp-mode-line-parse '(:eval (emacs-cpp-lsp-parse-sign))
+  "Part of eglot's mode line (`eglot-mode-line-format'): the parse sign (D-232).")
+(put 'emacs-cpp-lsp-mode-line-parse 'risky-local-variable t)
+
+(declare-function eglot-uri-to-path "eglot" (uri))
+
+(defun emacs-cpp-lsp-file-status (uri state)
+  "Keep clangd's STATE for the buffer visiting URI and redraw its mode line."
+  (when-let* ((buffer (find-buffer-visiting (eglot-uri-to-path uri))))
+    (with-current-buffer buffer
+      (setq emacs-cpp-lsp-file-state state)
+      (force-mode-line-update))))
+
 (use-package eglot
   ;; Not autoloaded by eglot; `C-c l' (below) can come before eglot has loaded.
   :commands (eglot-rename eglot-code-actions eglot-format eglot-format-buffer
@@ -86,6 +111,15 @@ makepkg -si; macOS: sh packaging/fswatch-no-loss/build-macos.sh), D-109, D-127" 
         ;; Library headers reached with M-. (deal.II, Boost) join the project's
         ;; clangd, so M-. keeps working inside them (D-019).
         eglot-extend-to-xref t)
+  ;; clangd's file status (asked for in its contact, `emacs-cpp-presets-clangd-contact')
+  ;; as a mode-line word while a parse is not done, as CLion's analysis sign: a header
+  ;; answers from an older parse until the new one is built (D-232, DESIGN 7.3).
+  (cl-defmethod eglot-handle-notification
+    (_server (_method (eql textDocument/clangd.fileStatus)) &key uri state
+             &allow-other-keys)
+    "Keep clangd's STATE for URI's buffer (D-232)."
+    (emacs-cpp-lsp-file-status uri state))
+  (add-to-list 'eglot-mode-line-format 'emacs-cpp-lsp-mode-line-parse t)
   ;; Servers' file watches go to one patched fswatch per registration, watching
   ;; the project root whatever its size, on both platforms (D-127, DESIGN 7.1):
   ;; `file-notify' took one kqueue descriptor per directory on the Mac (refused

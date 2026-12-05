@@ -130,6 +130,8 @@ else the prototype's reparse) but never answers from the index; O-101 to the own
 step 1: RMO's shards hold the override relations; criteria O-102. ty 1.2.0 port (T-208,
 install H-47). O-101 (a): the reparse alone (D-230, T-203; T-183 dropped); a parse
 sign asked (O-103, T-210); O-102 (a): S28 next (D-231, T-209); breadcrumb O-104.
+`parsing` in eglot's mode line from clangd's file status (D-232, T-210, 0158, DESIGN 7.3);
+breadcrumb asks again after a cancelled scan (D-233, T-211, patch file).
 
 2026-10-20: review of 5a23316 folded in (0084): MIT license (D-122), the Arch clangd
 followed pacman's LLVM through `make clangd` (D-123, T-111; superseded by D-207), match
@@ -383,7 +385,7 @@ Answer from the docs, not from memory; a miss means re-read, not edit.
 - New logic ships with tests. `make test` before committing code, on the machine at
   hand, Arch or the Mac (D-058). Docs-only commits skip it. Test in the profile you
   ship. `make test` runs in a temporary HOME; `REAL_HOME=1` uses the real one (D-104).
-- The suite runs in 98 - 115 s on the Mac (223 tests, 2026-12-05) and leaves nothing: its
+- The suite runs in 98 - 115 s on the Mac (224 tests, 2026-12-05) and leaves nothing: its
   HOME and its own TMPDIR are removed at exit (D-222). `make leftovers-check` fails when
   `packaging/` holds sources of a version no PKGBUILD builds.
 
