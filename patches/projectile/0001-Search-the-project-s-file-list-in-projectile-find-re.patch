@@ -1,4 +1,4 @@
-From 34fa77ee5cd2b69aa06ac94286e7a6dad1f0987b Mon Sep 17 00:00:00 2001
+From 2d3ceb9c209e6c0b6f1a9e01e4e4e49ef772cb88 Mon Sep 17 00:00:00 2001
 From: Ferdinand Vanmaele <ecom@fvanmaele.de>
 Date: Tue, 13 Oct 2026 18:21:03 +0200
 Subject: [PATCH] Search the project's file list in projectile-find-references
@@ -13,10 +13,10 @@ in parallel) and the VCS's ignores, as projectile-find-file does.
  1 file changed, 19 insertions(+), 16 deletions(-)
 
 diff --git a/projectile.el b/projectile.el
-index fc704bb..6ddb7f1 100644
+index f0c13ef..a623930 100644
 --- a/projectile.el
 +++ b/projectile.el
-@@ -8589,14 +8589,16 @@ matches at any depth."
+@@ -9493,32 +9493,35 @@ matches at any depth."
    "Find textual references to SYMBOL across the current project.
  
  SYMBOL defaults to the active region or the symbol at point.  The search
@@ -39,10 +39,9 @@ index fc704bb..6ddb7f1 100644
    (interactive)
    (require 'xref)
    (let* ((project-root (projectile-acquire-root))
-@@ -8604,18 +8606,19 @@ Projectile project too when `projectile-mode' is enabled."
-                      (read-string
-                       (projectile-prepend-project-name "Find references to: ")
-                       (projectile-symbol-or-selection-at-point))))
+          (symbol (or symbol
+                      (projectile--read-search-string-with-default
+                       "Find references to")))
 -         ;; `xref-matches-in-directory' reads its IGNORES in project.el's
 -         ;; format, not gitignore's.
 -         (ignores (mapcar #'projectile--project-el-ignore-glob
@@ -70,5 +69,5 @@ index fc704bb..6ddb7f1 100644
  
  (defmacro projectile-with-default-dir (dir &rest body)
 -- 
-2.56.0
+2.56.1
 
