@@ -141,7 +141,10 @@ by a clangd at another path never answers (T-212).
 O-105 ruled (a) (D-234, T-213); T-212 ruled (b) (D-235): a TU whose stored command
 differs from its current one is reindexed at startup, its headers' shards rewritten:
 clangd patch 0024, pkgrel 7 (0161; RMO-drafts 18 TUs in 77 s, then `[index]`); the Mac
-in `~/opt`, Arch on H-42.
+in `~/opt`, Arch on H-42. `M-?` on methods from the index with overrides: patch 0025,
+pkgrel 8 (T-213, 0162): stock's locations in 20 sessions, from the index only when the
+shards load within about 4 s (the 5 s wait): O-106 to the owner (recommended (a), 20 s),
+T-214; a 598 s stall of every clangd file read during an XProtect scan (UNVERIFIED).
 
 2026-10-20: review of 5a23316 folded in (0084): MIT license (D-122), the Arch clangd
 followed pacman's LLVM through `make clangd` (D-123, T-111; superseded by D-207), match

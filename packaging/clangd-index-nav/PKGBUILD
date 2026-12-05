@@ -27,7 +27,10 @@
 # includer parsed again once it does, through a refresh request to the client (0023,
 # D-230, T-203); a TU whose stored compile command differs from its current one (an SDK
 # or LLVM update, a clangd at another path, a preset switch) reindexed at startup, its
-# headers' shards rewritten with the new command (0024, D-235, T-212). Also
+# headers' shards rewritten with the new command (0024, D-235, T-212); references of a
+# method from the index with its direct overrides' declarations and definitions and the
+# references of the methods it overrides, as the AST path gathers them (0025, D-234,
+# T-213; supersedes 0016's exclusion of methods). Also
 # clangd-indexer, from the same tree, so that a library's offline index is written in
 # the format this clangd reads (D-133, T-118; `make library-index`).
 # Self-contained (D-207): LLVM and clang are compiled from the release and linked in,
@@ -39,11 +42,11 @@
 # --start-number 14` on the tree of build-macos.sh (T-152, T-153, T-154); 0020: `git
 # format-patch --start-number 20` on a copy of that tree (T-161); 0021: likewise with
 # --start-number 21 (T-162); 0022: --start-number 22 (T-164); 0023: --start-number 23
-# (T-203); 0024: --start-number 24 (T-212).
+# (T-203); 0024: --start-number 24 (T-212); 0025: --start-number 25 (T-213).
 
 pkgname=clangd-index-nav
 pkgver=23.1.5
-pkgrel=7
+pkgrel=8
 pkgdesc="clangd $pkgver answering navigation from its index before parsing (emacs-cpp patches)"
 arch=(x86_64)
 url="https://github.com/llvm/llvm-project"
@@ -76,7 +79,8 @@ source=("https://github.com/llvm/llvm-project/releases/download/llvmorg-$pkgver/
         0021-clangd-Index-navigation-a-reindexed-TU-rewrites-its-.patch
         0022-clangd-Background-index-reindex-every-TU-that-includ.patch
         0023-clangd-Header-flags-parse-a-header-again-once-its-in.patch
-        0024-clangd-Index-reindex-a-TU-whose-stored-command-diffe.patch)
+        0024-clangd-Index-reindex-a-TU-whose-stored-command-diffe.patch
+        0025-clangd-Index-navigation-references-of-methods-with-t.patch)
 sha256sums=('fb50b1eac93ddeb3aa8dab4cfe324dff74f4a9c2bdee6160c9e36188f8d06a6e'
             'a8c5acda8b7e43611f22297cb9ba6f95e62c464a6ac78f8027c267973d4702bb'
             '3b3cce804554ab484a2f5396f28cb87f66b87ad4ccd4d6e8e65f4bc7e89feab1'
@@ -101,7 +105,8 @@ sha256sums=('fb50b1eac93ddeb3aa8dab4cfe324dff74f4a9c2bdee6160c9e36188f8d06a6e'
             'b93b7bd52a6ded4f80aaee1db712cc64f11e33cfacc34a3976bf8e63dda3879c'
             'ff03dff4e41b2f8bd706cef4aad29640b1497e898026cbb45796558277f46653'
             '2754ac1b8f52472dca01399034ff1e014f61e439fba1fffbd99c577dd5a9a14a'
-            '15ef699457ff91aca660413456c2b13e8d5162d9069f25aeda787905e27f659a')
+            '15ef699457ff91aca660413456c2b13e8d5162d9069f25aeda787905e27f659a'
+            '4e80f4c0bd51999b258bfb3def753987ed0a664fcf31c646ac9dcf2cf88f8e68')
 
 prepare() {
   cd llvm-project-$pkgver.src

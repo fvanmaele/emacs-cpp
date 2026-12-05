@@ -1458,8 +1458,11 @@ function the answer gathers what stock's `findReferences` gathers from the parse
 - the references of the methods it overrides, recursively (`reverseRelations`), without
   declaration attributes.
 A method without relations is answered with its own references, as stock does for a
-method that is not virtual. Numbers in 0162. Not taken: the prototype's code (written
-fresh); `textDocument/implementation` (stays with the parse).
+method that is not virtual. Built: patch 0025, pkgrel 8 (0162): stock's locations at
+S28's five sites in all 20 sessions on the Mac; V1 and C1 from the index 0.97 - 1.08 s
+after the shards loaded when they load within about 4 s, else from the parse, the
+5 s navigation wait having passed (O-106, T-214). Not taken: the prototype's code
+(written fresh); `textDocument/implementation` (stays with the parse).
 
 ## 8. Build (CMake presets)
 - DECIDED D-005: `CMakePresets.json` is the toolchain / profile mechanism; Emacs never
@@ -3081,7 +3084,7 @@ list is offered when the owner asks where things stand.
 | index navigation answers from stale shards, or a freshness check costs too much | S23 (FAIL 2026-11-22: cases 1a and 3 reproduced) | LLM | D-217 |
 | typing lags in C++ buffers with eglot | S25 (FAIL 2026-12-03 on the Mac: first hover reply, garbage collection; eglot's own share none; with D-221 the Mac's three runs hold the limits, Arch on H-43) | LLM / owner | T-167 |
 | a header opened first keeps a guessed command; headers never answer from the index on RMO | S27 | LLM | D-228 |
-| method references from the index miss or add locations against the parse | S28 (PASS 2026-12-05 on the Mac, 0160; O-105) | LLM | D-229 |
+| method references from the index miss or add locations against the parse | S28 (PASS 2026-12-05 on the Mac, 0160; patch 0025: as stock in 20 sessions, 0162; O-105) | LLM | D-229 |
 | own package build glue mis-orders compilation | none (tests) | - | v0.1 |
 | config fails on macOS (paths, tools, tests) | none (`make test`) | owner | D-050 |
 | clangd too slow / too large on deal.II scale | S1 numbers | owner | v0.1 |
@@ -3153,6 +3156,27 @@ list is offered when the owner asks where things stand.
   the Mac. Nothing on Arch. Findings in; O-92 -> D-210.
 
 ## Open questions ledger (LIVING)
+- O-106 (OPEN 2026-12-05; T-213, T-214, 0162; D-212 (1)): the first `M-.` / `M-?` in a
+  source of RMO answers from the index only when the stored shards load within about
+  4 s. Navigation from the index waits at most 5 s (`NavigationIndexWait`, patch 0014)
+  for every loaded project, and after "serving version 1" the loader's stale check (patch
+  0021) needs another 0.97 - 1.08 s. With pkgrel 8 on the Mac (S28's sites, 0162) the
+  shards loaded in 2.40 - 3.82 s in five runs (V1 and C1 from the index, 3.5 - 4.8 s
+  after the query) and in 4.22 - 5.50 s in eight (from the parse, 9.9 - 12.5 s). The
+  index path races the parse (the first answer wins), so a longer wait delays no
+  answer.
+  (a) Raise the wait to 20 s (one constant in patch 0014's code, a new pkgrel).
+  Expected: the index answers whenever the load and check end before the parse (RMO:
+  8 - 12 s). Against: each waiting request holds a thread up to 20 s (requests the
+  owner types, a few at a time); on a project whose parse is faster than its load
+  nothing changes.
+  (b) Release a loaded project before the stale check, and have the check mark only the
+  TUs it finds stale. Against: patch 0021's guarantee (a stale TU never answers from the
+  index) would rest on a race between the check and the query; tier 3, a spike first.
+  (c) Leave as is. Against: on the Mac RMO's first `M-?` on a method answers from the
+  index in about half the sessions; budgets bind on Arch (D-057), where the load time
+  on RMO is UNVERIFIED (H-42 shows it).
+  Recommended: (a): smallest change, no answer waits on it, and it keeps 0021's order.
 - O-105 (RESOLVED 2026-12-05 with D-234: (a); owner: "O-105 (a)"; S28 PASS, T-209,
   0160; D-229, D-212 (4)): references of methods from the index, as a patch? S28's
   prototype answered `M-?` on instance methods

@@ -1,0 +1,295 @@
+From 3f97bd619589045bfb4995c7a7dd985a46fe3e9a Mon Sep 17 00:00:00 2001
+From: Ferdinand Vanmaele <info@fvanmaele.de>
+Date: Sat, 5 Dec 2026 18:06:32 +0100
+Subject: [PATCH] [clangd] Index navigation: references of methods with their
+ overrides
+
+Find references from the index left every instance method, destructor and
+conversion function to the AST (patch 0016): findReferences adds, for a
+virtual method, the declarations and definitions of the methods overriding
+it and the references of the methods it overrides, and the index was not
+asked for either. On RMO-drafts the AST answers 6 - 10 s after a file
+opens.
+
+The index's OverriddenBy relations give both: relations() the direct
+overrides (each one's declaration when it is not its definition, and its
+definition, with the Override attribute), reverseRelations() the methods
+overridden, followed up the whole hierarchy, whose references are added
+without attributes, as findReferences does. A method that is not virtual
+has no relations and adds nothing. Each location is reported once, with
+the attributes of all its references.
+
+ClangdTests 1440/1440: MethodReferencesNeedTheAST replaced by
+MethodReferencesMatchTheAST (a base method, two levels of overrides and a
+method that is not virtual, each equal to the AST path's answer; a limit).
+---
+ clang-tools-extra/clangd/XRefs.cpp            |  82 ++++++++++---
+ clang-tools-extra/clangd/XRefs.h              |   9 +-
+ .../clangd/unittests/BackgroundIndexTests.cpp | 114 ++++++++++++++----
+ 3 files changed, 157 insertions(+), 48 deletions(-)
+
+diff --git a/clang-tools-extra/clangd/XRefs.cpp b/clang-tools-extra/clangd/XRefs.cpp
+index 4e0c1e3..d533775 100644
+--- a/clang-tools-extra/clangd/XRefs.cpp
++++ b/clang-tools-extra/clangd/XRefs.cpp
+@@ -2835,11 +2835,11 @@ findReferencesToIndexedSymbols(llvm::ArrayRef<SymbolID> IDs,
+                                const SymbolIndex *Index) {
+   if (!Index || IDs.empty())
+     return std::nullopt;
+-  // The AST path adds a virtual method's overrides and the methods it
+-  // overrides. The index cannot tell a virtual method (no symbol flag says so)
+-  // nor find what a method overrides (relations go from the base method down),
+-  // so the references of any method that may be virtual are left to the AST.
+-  bool MayBeVirtual = false;
++  // The methods among the targets: findReferences adds, for a virtual one, the
++  // declaration and definition of each method overriding it and the references
++  // of the methods it overrides. The index's OverriddenBy relations give both
++  // directions; a method that is not virtual has none and adds nothing.
++  llvm::DenseSet<SymbolID> Methods;
+   LookupRequest Lookup;
+   Lookup.IDs.insert(IDs.begin(), IDs.end());
+   Index->lookup(Lookup, [&](const Symbol &Sym) {
+@@ -2847,18 +2847,29 @@ findReferencesToIndexedSymbols(llvm::ArrayRef<SymbolID> IDs,
+     case index::SymbolKind::InstanceMethod:
+     case index::SymbolKind::Destructor:
+     case index::SymbolKind::ConversionFunction:
+-      MayBeVirtual = true;
++      Methods.insert(Sym.ID);
+       break;
+     default:
+       break;
+     }
+   });
+-  if (MayBeVirtual)
+-    return std::nullopt;
+   ReferencesResult Results;
+-  // Several targets can share a reference (see symbolsAtFromShard): report each
++  // Several targets can share a reference (see symbolsAtFromShard), and a
++  // method's reference can be one of the method it overrides: report each
+   // location once, with the attributes of all its references.
+   std::map<std::pair<std::string, Range>, size_t> Seen;
++  auto Add = [&](Location LSPLoc, unsigned Attributes) {
++    auto [It, New] = Seen.try_emplace(
++        std::make_pair(LSPLoc.uri.uri(), LSPLoc.range), Results.References.size());
++    if (!New) {
++      Results.References[It->second].Attributes |= Attributes;
++      return;
++    }
++    ReferencesResult::Reference Result;
++    Result.Loc = {std::move(LSPLoc), std::nullopt};
++    Result.Attributes = Attributes;
++    Results.References.push_back(std::move(Result));
++  };
+   RefsRequest Req;
+   Req.IDs.insert(IDs.begin(), IDs.end());
+   if (Limit)
+@@ -2873,17 +2884,50 @@ findReferencesToIndexedSymbols(llvm::ArrayRef<SymbolID> IDs,
+       Attributes |= ReferencesResult::Declaration;
+     if ((R.Kind & RefKind::Definition) == RefKind::Definition)
+       Attributes |= ReferencesResult::Declaration | ReferencesResult::Definition;
+-    auto [It, New] = Seen.try_emplace(
+-        std::make_pair(LSPLoc->uri.uri(), LSPLoc->range), Results.References.size());
+-    if (!New) {
+-      Results.References[It->second].Attributes |= Attributes;
+-      return;
+-    }
+-    ReferencesResult::Reference Result;
+-    Result.Loc = {std::move(*LSPLoc), std::nullopt};
+-    Result.Attributes = Attributes;
+-    Results.References.push_back(std::move(Result));
++    Add(std::move(*LSPLoc), Attributes);
+   });
++  if (!Methods.empty()) {
++    // The methods overriding them directly: each one's declaration when it is
++    // not its definition, and its definition, as findReferences reports them.
++    RelationsRequest Overrides;
++    Overrides.Predicate = RelationKind::OverriddenBy;
++    Overrides.Subjects = Methods;
++    Index->relations(Overrides, [&](const SymbolID &, const Symbol &Override) {
++      auto Decl = toLSPLocation(Override.CanonicalDeclaration, MainFilePath);
++      auto Def = toLSPLocation(Override.Definition, MainFilePath);
++      if (Decl && Decl != Def)
++        Add(std::move(*Decl),
++            ReferencesResult::Declaration | ReferencesResult::Override);
++      if (Def)
++        Add(std::move(*Def), ReferencesResult::Declaration |
++                                 ReferencesResult::Definition |
++                                 ReferencesResult::Override);
++    });
++    // The methods they override, up the whole hierarchy (findReferences's
++    // getOverriddenMethods): their references, without attributes.
++    llvm::DenseSet<SymbolID> Overridden;
++    llvm::DenseSet<SymbolID> Level = Methods;
++    while (!Level.empty()) {
++      RelationsRequest Up;
++      Up.Predicate = RelationKind::OverriddenBy;
++      Up.Subjects = std::move(Level);
++      Level = {};
++      Index->reverseRelations(Up, [&](const SymbolID &, const Symbol &Base) {
++        if (!Methods.contains(Base.ID) && Overridden.insert(Base.ID).second)
++          Level.insert(Base.ID);
++      });
++    }
++    if (!Overridden.empty()) {
++      RefsRequest BaseReq;
++      BaseReq.IDs = std::move(Overridden);
++      if (Limit)
++        BaseReq.Limit = Limit;
++      Results.HasMore |= Index->refs(BaseReq, [&](const Ref &R) {
++        if (auto LSPLoc = toLSPLocation(R.Location, MainFilePath))
++          Add(std::move(*LSPLoc), 0);
++      });
++    }
++  }
+   if (Results.References.empty())
+     return std::nullopt;
+   if (Limit && Results.References.size() > Limit) {
+diff --git a/clang-tools-extra/clangd/XRefs.h b/clang-tools-extra/clangd/XRefs.h
+index af837b5..ce69d0b 100644
+--- a/clang-tools-extra/clangd/XRefs.h
++++ b/clang-tools-extra/clangd/XRefs.h
+@@ -183,9 +183,12 @@ locateIndexedSymbols(llvm::ArrayRef<SymbolID> IDs, const IndexFileIn &Shard,
+                      llvm::StringRef MainFilePath, const SymbolIndex *Index);
+ 
+ /// findReferences for the indexed symbols \p IDs (their references combined),
+-/// answered from \p Index without an AST. Returns std::nullopt while the index
+-/// has no reference to them, and for a method that may be virtual (instance
+-/// methods, destructors, conversion functions): its overrides need the AST.
++/// answered from \p Index without an AST. For a method (instance method,
++/// destructor, conversion function) the answer adds what findReferences adds
++/// for a virtual one, from the index's relations: the declarations and
++/// definitions of the methods overriding it directly, and the references of
++/// the methods it overrides. Returns std::nullopt while the index has no
++/// reference to them.
+ std::optional<ReferencesResult>
+ findReferencesToIndexedSymbols(llvm::ArrayRef<SymbolID> IDs,
+                                llvm::StringRef MainFilePath, uint32_t Limit,
+diff --git a/clang-tools-extra/clangd/unittests/BackgroundIndexTests.cpp b/clang-tools-extra/clangd/unittests/BackgroundIndexTests.cpp
+index a11f8f1..ae49705 100644
+--- a/clang-tools-extra/clangd/unittests/BackgroundIndexTests.cpp
++++ b/clang-tools-extra/clangd/unittests/BackgroundIndexTests.cpp
+@@ -644,33 +644,95 @@ TEST(NavigationFromShard, ShardOfAnotherCommandIsReindexed) {
+   EXPECT_THAT(BShard->Cmd->CommandLine, Contains("-DONE"));
+ }
+ 
+-TEST(NavigationFromShard, MethodReferencesNeedTheAST) {
+-  // References of a method that may be virtual include its overrides and the
+-  // methods it overrides (the AST path); the index cannot tell, so it does not
+-  // answer. A free function's references it does answer.
+-  std::string Path = testPath("p/a.cc");
+-  std::string FileURI = URI::create(Path).toString();
+-  SymbolID Method = SymbolID("method"), Function = SymbolID("function");
+-  SymbolSlab::Builder Symbols;
+-  for (auto [ID, Kind] : {std::make_pair(Method, index::SymbolKind::InstanceMethod),
+-                          std::make_pair(Function, index::SymbolKind::Function)}) {
+-    Symbol Sym;
+-    Sym.ID = ID;
+-    Sym.SymInfo.Kind = Kind;
+-    Symbols.insert(Sym);
++TEST(NavigationFromShard, MethodReferencesMatchTheAST) {
++  // T-213: a method's references from the index are those findReferences
++  // gathers with the AST: for a virtual one also the declarations and
++  // definitions of the methods overriding it directly and the references of
++  // the methods it overrides, up the hierarchy; for a method that is not
++  // virtual its own only.
++  Annotations Header(R"cpp(
++    #pragma once
++    struct Base {
++      virtual int f(int);
++      int g();
++    };
++    struct Mid : Base {
++      int f(int) override;
++    };
++    struct Leaf : Mid {
++      int f(int) override;
++    };
++  )cpp");
++  Annotations Main(R"cpp(
++    #include "base.h"
++    int Mid::f(int x) { return x; }
++    int use(Base &b, Mid &m, Leaf &l) {
++      return b.$base^f(1) + m.$mid^f(2) + l.$leaf^f(3) + b.$plain^g();
++    }
++  )cpp");
++  std::string MainPath = testPath("root/A.cc");
++  MockFS FS;
++  FS.Files[testPath("root/base.h")] = Header.code();
++  FS.Files[MainPath] = Main.code();
++  llvm::StringMap<std::string> Storage;
++  size_t CacheHits = 0;
++  MemoryShardStorage MSS(Storage, CacheHits);
++  OverlayCDB CDB(/*Base=*/nullptr);
++  BackgroundIndex Idx(FS, CDB, [&](llvm::StringRef) { return &MSS; },
++                      BackgroundIndex::Options{});
++  tooling::CompileCommand Cmd;
++  Cmd.Filename = MainPath;
++  Cmd.Directory = testPath("root");
++  Cmd.CommandLine = {"clang++", MainPath};
++  CDB.setCompileCommand(MainPath, Cmd);
++  ASSERT_TRUE(Idx.blockUntilIdleForTest());
++  auto Shard = Idx.loadShard(MainPath);
++  ASSERT_TRUE(Shard);
++  TestTU TU;
++  TU.Filename = "root/A.cc";
++  TU.Code = Main.code().str();
++  TU.AdditionalFiles["root/base.h"] = Header.code().str();
++  ParsedAST AST = TU.build();
++
++  // Each location once, with the attributes of all its references (the AST
++  // path does not merge them).
++  using Located = std::pair<std::pair<std::string, Range>, unsigned>;
++  auto Merged = [](const ReferencesResult &R) {
++    std::map<std::pair<std::string, Range>, unsigned> M;
++    for (const auto &Ref : R.References)
++      M[{Ref.Loc.uri.file().str(), Ref.Loc.range}] |= Ref.Attributes;
++    return std::vector<Located>(M.begin(), M.end());
++  };
++  // Base::f: its declaration and call, Mid::f's declaration and definition
++  // (Leaf::f overrides Mid::f, not Base::f directly). Mid::f: its declaration,
++  // definition and call, Leaf::f's declaration, Base::f's declaration and
++  // call. Leaf::f: its declaration and call, those of Mid::f and Base::f. g:
++  // its declaration and call.
++  for (auto [Point, Count] : {std::make_pair("base", 4u),
++                              std::make_pair("mid", 6u),
++                              std::make_pair("leaf", 7u),
++                              std::make_pair("plain", 2u)}) {
++    SCOPED_TRACE(Point);
++    auto FromShard = findReferencesFromShard(*Shard, MainPath, Main.code(),
++                                             Main.point(Point), 0, &Idx);
++    ASSERT_TRUE(FromShard);
++    auto FromAST = findReferences(AST, Main.point(Point), 0, &Idx);
++    std::string Shown;
++    for (const auto &[Where, Attributes] : Merged(*FromShard))
++      Shown += llvm::formatv("{0}:{1} {2}; ",
++                             llvm::sys::path::filename(Where.first),
++                             Where.second.start.line, Attributes)
++                   .str();
++    EXPECT_EQ(Merged(*FromShard), Merged(FromAST)) << Shown;
++    EXPECT_EQ(FromShard->References.size(), Count) << Shown;
++    EXPECT_EQ(Merged(*FromShard).size(), Count) << Shown;
+   }
+-  RefSlab::Builder Refs;
+-  Ref R;
+-  R.Location.FileURI = FileURI.c_str();
+-  R.Kind = RefKind::Reference | RefKind::Spelled;
+-  Refs.insert(Method, R);
+-  Refs.insert(Function, R);
+-  auto Index = MemIndex::build(std::move(Symbols).build(),
+-                               std::move(Refs).build(), RelationSlab());
+-  EXPECT_FALSE(findReferencesToIndexedSymbols({Method}, Path, 0, Index.get()));
+-  EXPECT_FALSE(findReferencesToIndexedSymbols({Method, Function}, Path, 0,
+-                                              Index.get()));
+-  EXPECT_TRUE(findReferencesToIndexedSymbols({Function}, Path, 0, Index.get()));
++  // A limit truncates and reports more.
++  auto Limited = findReferencesFromShard(*Shard, MainPath, Main.code(),
++                                         Main.point("leaf"), 2, &Idx);
++  ASSERT_TRUE(Limited);
++  EXPECT_EQ(Limited->References.size(), 2u);
++  EXPECT_TRUE(Limited->HasMore);
+ }
+ 
+ TEST(NavigationFromShard, SymbolsWithoutLocationAnswerNothing) {
+-- 
+2.56.1
+
