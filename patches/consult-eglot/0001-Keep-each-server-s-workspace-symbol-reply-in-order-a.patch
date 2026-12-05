@@ -1,4 +1,4 @@
-From a03b7b6ac1e9679fe0dd5ba206806838b80f475d Mon Sep 17 00:00:00 2001
+From 6c37a33a047df439fd19eb25ff8bba4bb79adc1f Mon Sep 17 00:00:00 2001
 From: Ferdinand Vanmaele <ferdinand-joseph.vanmaele@uni-a.de>
 Date: Thu, 15 Oct 2026 20:17:13 +0200
 Subject: [PATCH] Keep each server's workspace/symbol reply in order; allow
@@ -22,11 +22,11 @@ server and its plist is added to that server's workspace/symbol
 request, so a server's own extensions (clangd's `limit', or fields it
 announces among its capabilities) can be asked for per server.
 ---
- consult-eglot.el | 13 ++++++++++---
- 1 file changed, 10 insertions(+), 3 deletions(-)
+ consult-eglot.el | 14 ++++++++++----
+ 1 file changed, 10 insertions(+), 4 deletions(-)
 
 diff --git a/consult-eglot.el b/consult-eglot.el
-index 0792b00..e18dc4e 100644
+index 525007d..a09c754 100644
 --- a/consult-eglot.el
 +++ b/consult-eglot.el
 @@ -97,6 +97,10 @@ values in `eglot--symbol-kind-names'."
@@ -40,7 +40,7 @@ index 0792b00..e18dc4e 100644
  (defun consult-eglot--format-file-line-match (file line &optional match)
    "Format string FILE LINE and MATCH with faces."
    (setq line (number-to-string line)
-@@ -120,12 +124,15 @@ symbols in the workspace tied to SERVERS."
+@@ -133,13 +137,15 @@ symbols in the workspace tied to SERVERS."
              for server in servers
              do (jsonrpc-async-request
                  server :workspace/symbol
@@ -55,10 +55,11 @@ index 0792b00..e18dc4e 100644
 +                  ;; match, which the `score' it sends leaves out.
                    (setq responses (append responses resp nil))
 -                  (when consult-eglot-sort-results
--                    (setq responses (cl-sort responses #'> :key (lambda (c) (cl-getf c :score 0)))))
+-                    (setq responses
+-                          (cl-sort responses #'consult-eglot--compare-responses)))
                    (funcall async 'flush)
                    (funcall async responses))
                  :error-fn
 -- 
-2.56.0
+2.56.1
 
