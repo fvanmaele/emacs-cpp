@@ -27,30 +27,36 @@ bench service's plan) is not an item.
      Then `Enter`. sudo asks for your password once; the last line names `ty @1.2.0_0`.
   Report back: done (the session checks the version and runs the tests).
 
-- **H-45** (2026-12-05, unblocks T-174, D-225) Every package at its branch's tip on
-  Arch: rebuild the packages, run the tests, time startup (the Mac: 222 tests, 0
-  unexpected, 2 skipped; startup median 0.548 s, 0.635 s before).
-  1. On the Mac, run:
-     `cd ~/source/repos/emacs-cpp && git push`
-     Then `Enter`.
-  2. On Arch, run:
+- **H-45** (2026-12-05, unblocks T-174, D-225) Every package at its branch's tip
+  on Arch: upgrade the system (ty 1.2.0, agreed 2026-12-05), rebuild the packages, run
+  the tests, time startup (the Mac: 222 tests, 0 unexpected, 2 skipped; startup median
+  0.548 s, 0.635 s before). The session pushed on 2026-12-05.
+  1. On Arch, run:
      `cd ~/source/repos/emacs-cpp && git pull --ff-only`
      Then `Enter`.
-  3. On Arch, in the same terminal, run (it throws away the patched files inside `lib/`,
-     which step 4 writes again; nothing of yours lives there):
+  2. On Arch, in the same terminal, run (a full system upgrade; pacman lists the
+     packages and asks `Proceed with installation? [Y/n]`, answer `Y`, then `Enter`;
+     sudo asks for your password):
+     `sudo pacman -Syu`
+     Then `Enter`.
+  3. On Arch, in the same terminal, run:
+     `ty --version`
+     Then `Enter`.
+  4. On Arch, in the same terminal, run (it throws away the patched files inside `lib/`,
+     which step 5 writes again; nothing of yours lives there):
      `git submodule update --init --force`
      Then `Enter`.
-  4. On Arch, in the same terminal, run:
+  5. On Arch, in the same terminal, run:
      `make packages </dev/null`
      Then `Enter`.
-  5. On Arch, in the same terminal, run:
+  6. On Arch, in the same terminal, run:
      `make test </dev/null`
      Then `Enter`.
-  6. On Arch, in the same terminal, with nothing else running, run:
+  7. On Arch, in the same terminal, with nothing else running, run:
      `sh scripts/measure-startup.sh 10`
      Then `Enter`.
-  Report back: step 4's last line, step 5's `Ran ...` line and any FAILED names, step
-  6's `median` line.
+  Report back: step 3's line (expected `ty 1.2.0`), step 5's last line, step 6's
+  `Ran ...` line and any FAILED names, step 7's `median` line.
 
 - **H-44** (2026-12-03, unblocks D-222, T-170, T-171) Delete the leftovers found at the
   standard's 2.21.0 upgrade, about 11 GB on the Mac: 44 clangd preamble files (5.3 GB) in
@@ -119,25 +125,25 @@ bench service's plan) is not an item.
 
 - **H-42** (2026-11-23, unblocks T-162, T-203; T-161, T-164, D-217 - D-219, D-230) The
   clangd pkgrel 6 on Arch (patches 0020 - 0023; pkgrel 6 since 2026-12-05, journal
-  0159), and its first `M-.` after a restart: T-162 is done when that is under 1 s on
-  Arch (D-218).
-  1. On the Mac: `cd ~/source/repos/emacs-cpp && git push`
-  2. On Arch: `cd ~/source/repos/emacs-cpp && git pull --ff-only`
-  3. On Arch (installs the package; compiles LLVM, about an hour; asks for your sudo
+  0159; its install agreed again 2026-12-05), and its first `M-.` after a restart: T-162
+  is done when that is under 1 s on Arch (D-218). The session pushed on 2026-12-05.
+  1. On Arch: `cd ~/source/repos/emacs-cpp && git pull --ff-only` (once with H-45's
+     step 1)
+  2. On Arch (installs the package; compiles LLVM, about an hour; asks for your sudo
      password): `cd ~/source/repos/emacs-cpp/packaging/clangd-index-nav && makepkg -si`
-  4. On Arch: `pacman -Q clangd-index-nav` (expected: `clangd-index-nav 23.1.5-6`)
-  5. On Arch: `cd ~/source/repos/emacs-cpp/spikes/s23-index-freshness/firstnav && sh
+  3. On Arch: `pacman -Q clangd-index-nav` (expected: `clangd-index-nav 23.1.5-6`)
+  4. On Arch: `cd ~/source/repos/emacs-cpp/spikes/s23-index-freshness/firstnav && sh
      run3.sh /opt/clangd-index-nav/bin/clangd "$(ls
      ~/CLionProjects/build-step-1*/compile_commands.json | head -n 1)"` (a deal.II
      project's database; if that `ls` finds none, name any `compile_commands.json` of a
      project including deal.II instead)
-  6. On Arch, in a fresh Emacs: open `~/source/repos/RMO-drafts/include/rmo/ropt/metric.h`
+  5. On Arch, in a fresh Emacs: open `~/source/repos/RMO-drafts/include/rmo/ropt/metric.h`
      as the first file, wait until `parsing` has left the mode line for the second time
      (about 10 - 20 s), put point on `inner` in `virtual double inner(` and press `M-?`.
      Expected: the references in `fas.h`, `metric.h`, `solver.h` and the tests (about
      ten), not the declaration alone.
-  Report back: step 4's line; step 5's three `session 2` lines (and any `needs the AST`
-  lines above them); step 6's count of references.
+  Report back: step 3's line; step 4's three `session 2` lines (and any `needs the AST`
+  lines above them); step 5's count of references.
 
 - **H-41** (2026-11-22, D-216) Your two projects give only their debug arguments now
   (the session changed and committed both `.dir-locals.el`: step-1 4de9447,

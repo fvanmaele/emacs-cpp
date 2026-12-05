@@ -633,6 +633,15 @@ Known defects: none yet (nothing built).
   Built in T-033 (0042, pkgrel 7): on RMO (Mac) one session rewrote the five flagged
   shards; after a restart their first `M-.` took 5 ms - 2.7 s instead of 7.4 - 12.6 s;
   ClangdTests 1414 / 1414. pkgrel 7 on Arch, S9 run 4 unchanged (owner 2026-10-09).
+- DECIDED D-234 (owner 2026-12-05: "O-105 (a)"; S28 PASS, 0160; supersedes D-212 (4)):
+  references of instance methods, destructors and conversion functions answer from the
+  index as stock's `findReferences` gathers them from the parse: the method's own
+  references, the declarations and definitions of its direct overrides (`relations`)
+  and the references of the methods it overrides, recursively (`reverseRelations`).
+  Clangd patch written fresh from S28's pattern (T-213, tier 2, ClangdTests, a new
+  pkgrel, the Mac in `~/opt`, Arch on an owner item). Case against: one more patch on
+  the references path; stock's gathering copied into it, to be compared with stock's
+  `findReferences` at each LLVM bump.
 - DECIDED D-233 (owner 2026-12-05: "(a) Patch file" for O-104; T-207, H-46): a
   breadcrumb patch file (D-069) makes a scan that leaves no Imenu index reset the
   recorded tick, so the next idle second asks again (T-211). Case against: one more
@@ -714,7 +723,8 @@ Known defects: none yet (nothing built).
   the wait; the shard is read there, not on the main thread. (3) Only references
   spelled at the cursor are targets (a constructor called through `make_unique`, a
   macro body's symbols are not). (4) References of instance methods, destructors and
-  conversion functions come from the AST (overrides, which the index cannot see).
+  conversion functions come from the AST (overrides, which the index cannot see;
+  superseded by D-234: S28 found them in the index's relations).
   (5) A shard indexed with another compile command does not answer. (6) An answer
   that locates nothing leaves the answer to the AST. Not taken: the triple SHA1 of the
   file per request (about 0.2 ms on 200 KB), the `#include` text scan (fails safe),
@@ -3099,8 +3109,9 @@ list is offered when the owner asks where things stand.
   the Mac. Nothing on Arch. Findings in; O-92 -> D-210.
 
 ## Open questions ledger (LIVING)
-- O-105 (OPEN 2026-12-05; S28 PASS, T-209, 0160; D-229, D-212 (4)): references of
-  methods from the index, as a patch? S28's prototype answered `M-?` on instance methods
+- O-105 (RESOLVED 2026-12-05 with D-234: (a); owner: "O-105 (a)"; S28 PASS, T-209,
+  0160; D-229, D-212 (4)): references of methods from the index, as a patch? S28's
+  prototype answered `M-?` on instance methods
   from the index with stock's locations at every site in three runs on the Mac: at a
   call site (V1 virtual, C1 not) 1.0 - 1.1 s after the shards loaded, 3.9 - 4.9 s after
   the query (from the parse 6 - 10 s); in a header opened after the source 15 - 20 ms
@@ -5710,6 +5721,7 @@ existing `~/.emacs` shadows `~/.emacs.d/init.el`); `custom-file` lives outside t
 | D-231 | 2026-12-05 | O-102 (a): S28's criteria as proposed; T-209 runs it | 7 | O-102, owner, S28 |
 | D-232 | 2026-12-05 | O-103 (a): a mode-line word while clangd's parse of the buffer is not done, from clangd's file status (T-210) | 7 | O-103, owner |
 | D-233 | 2026-12-05 | O-104 (a): breadcrumb patch file, a scan with no Imenu index is asked again (T-211) | 7 | O-104, owner, H-46 |
+| D-234 | 2026-12-05 | O-105 (a): references of methods from the index with overrides and overridden methods (T-213); supersedes D-212 (4) | 7 | O-105, owner, S28 |
 | D-228 | 2026-12-05 | O-100 (c): a header gets its includer's command once the shards load, its shard keeps the includer's command; spike S27 first | 7 | O-100, owner, S26 |
 
 ## Parity verdicts (from RESEARCH_*.md)
