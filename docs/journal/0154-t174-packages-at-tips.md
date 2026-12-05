@@ -82,6 +82,10 @@ Upstream changes a user will notice (from the packages' API review, 2026-12-05):
   old pin with one `git revert` (one commit per risky package).
 
 ## How to verify
+The owner's hand check on the Mac (H-46, 2026-12-05): magit, diff-hl's marks at the
+first idle moment, `M-o` symbols, `M-?`, treemacs and dape passed (steps 1 - 8); the
+breadcrumb step named no place for the cursor, and a single crumb has no `>`, so it is
+asked again with the cursor in a nested method.
 `git submodule status` shows no `+`; `make packages` ends "33 packages, 6 patches in force,
 182 files compiled, 6 manuals"; `make test </dev/null` prints `Ran 218 tests, 216 results as
 expected, 0 unexpected, 2 skipped`. In Emacs: a changed file under git shows its marks right

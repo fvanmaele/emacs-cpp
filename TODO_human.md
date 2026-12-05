@@ -16,24 +16,13 @@ what the LLM cannot read itself. An approval another session asks the owner for 
 bench service's plan) is not an item.
 
 ## Run now
-- **H-46** (2026-12-05, unblocks T-174, D-225) A hand check on the Mac after every
-  package moved to its branch's tip (0154): diff-hl now draws its marks at the first idle
-  moment, and breadcrumb's separator is `>` without spaces upstream.
-  1. Quit every Emacs on the Mac, then start Emacs as usual.
-  2. Open a tracked C++ file of RMO-drafts, change one line, save with `C-x C-s`: within
-     a second a diff-hl mark shows in the fringe beside the line.
-  3. Press `C-x g`: magit's status buffer lists the change; press `q`.
-  4. In the file, press `C-/` until the change is gone, then `C-x C-s`: the mark goes.
-  5. Press `M-o`, press `<` and then `l` (the prompt narrows to symbols), then type:
-     `MetricBase`
-     Then `Enter` (point jumps to the class).
-  6. On a call of a method, press `M-?`: the references list opens (the first after
-     opening a file can take 6 - 10 s on RMO, S26).
-  7. Press `C-c t`: treemacs opens beside the file; `C-c t` again closes it.
-  8. Press `C-x C-a` and then `d`: dape asks for a configuration; `C-g` leaves.
-  9. Look at the line above the buffer (breadcrumb): its parts are separated by `>`.
-  Report back: each step that did not show what it says, and whether the `>` without
-  spaces in step 9 is fine.
+- **H-46** (2026-12-05, unblocks T-174, D-225) The last step of the Mac hand check
+  after the bump (steps 1 - 8 passed, owner 2026-12-05): breadcrumb's separator is `>`
+  without spaces upstream, and it shows only between nested names.
+  1. In Emacs, open `include/rmo/ropt/metric.h` of RMO-drafts and put the cursor inside
+     the body of `norm` (line 26): the line above the buffer ends with
+     `rmo>MetricBase>norm`.
+  Report back: whether it shows, and whether the `>` without spaces is fine.
 
 - **H-45** (2026-12-05, unblocks T-174, D-225) Every package at its branch's tip on
   Arch: rebuild the packages, run the tests, time startup (the Mac: 222 tests, 0

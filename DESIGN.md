@@ -625,6 +625,20 @@ Known defects: none yet (nothing built).
   Built in T-033 (0042, pkgrel 7): on RMO (Mac) one session rewrote the five flagged
   shards; after a restart their first `M-.` took 5 ms - 2.7 s instead of 7.4 - 12.6 s;
   ClangdTests 1414 / 1414. pkgrel 7 on Arch, S9 run 4 unchanged (owner 2026-10-09).
+- DECIDED D-228 (owner 2026-12-05: "O-100 (c) + spike"; S26, 0155): a header opened
+  first gets its includer's command once the index shards load (an open header parsed
+  with a guessed command is given its includer's command and parsed again if it
+  differs), and a header's shard keeps the command of its recorded includer (T-183), so
+  RMO's headers answer `M-.` from the index. Tier 3: spike S27 first (T-204) on S26's
+  copy of RMO-drafts; the patches (T-203, T-183) follow only if it passes. Case against:
+  two patches over the newest of the series (0005, 0020, 0022); a second parse of the
+  header, 15 - 19 s of CPU on RMO; answers before the load stay wrong.
+- DECIDED D-227 (owner 2026-12-05: "O-99 measure patched clangd extra delay", O-99 (c);
+  S26, 0155): references of instance methods stay with the parse (D-212 (4) unchanged);
+  T-202 measures why the patched clangd's first `M-?` on a method comes 0.15 - 2.5 s
+  after stock's. Case against: the first `M-?` on a method stays 6 - 10 s after opening
+  a file on RMO; answers from the index's relations (O-99 (a)) would need a spike and a
+  decision superseding D-212 (4).
 - DECIDED D-219 (owner 2026-11-23: "O-97 (a)"; S24, 0148; tier 2, T-164): at startup
   the background index queues and marks (0021) every TU whose include graph reaches a
   stale file, walking the loaded shards' include edges backwards, not only the stale
@@ -2925,6 +2939,7 @@ list is offered when the owner asks where things stand.
 | reindexing every includer of a stale file delays the first answer or costs too much | S24 (PASS 2026-11-23, walk 8 ms for 1000 TUs) | LLM | O-97 |
 | index navigation answers from stale shards, or a freshness check costs too much | S23 (FAIL 2026-11-22: cases 1a and 3 reproduced) | LLM | D-217 |
 | typing lags in C++ buffers with eglot | S25 (FAIL 2026-12-03 on the Mac: first hover reply, garbage collection; eglot's own share none; with D-221 the Mac's three runs hold the limits, Arch on H-43) | LLM / owner | T-167 |
+| a header opened first keeps a guessed command; headers never answer from the index on RMO | S27 | LLM | D-228 |
 | own package build glue mis-orders compilation | none (tests) | - | v0.1 |
 | config fails on macOS (paths, tools, tests) | none (`make test`) | owner | D-050 |
 | clangd too slow / too large on deal.II scale | S1 numbers | owner | v0.1 |
@@ -2996,7 +3011,8 @@ list is offered when the owner asks where things stand.
   the Mac. Nothing on Arch. Findings in; O-92 -> D-210.
 
 ## Open questions ledger (LIVING)
-- O-100 (OPEN 2026-12-05; S26 FAIL, T-176, 0155): a header opened first in a session
+- O-100 (RESOLVED 2026-12-05 with D-228: (c), spike S27 first; owner: "O-100 (c) +
+  spike"; S26 FAIL, T-176, 0155): a header opened first in a session
   is parsed with a guessed command by both clangds. On RMO-drafts (4246 shards) the
   patched clangd waits 5 s for the shards, gives up ("not loaded within 5 s"), and,
   like stock, takes the command of `fmt/src/os.cc` (no `-I include`): in `metric.h`
@@ -3021,7 +3037,8 @@ list is offered when the owner asks where things stand.
   Recommended: (c), tier 2: (a) removes the wrong answers, T-183 the 15 - 19 s parse
   wait for `M-.` in headers; done when proposed: S26's V2 / V3 sessions answer V1's 11
   references, `M-.` from the index.
-- O-99 (OPEN 2026-12-05; S26, T-176, 0155): the first `M-?` on any instance method waits
+- O-99 (RESOLVED 2026-12-05 with D-227: (c); owner: "O-99 measure patched clangd extra
+  delay"; S26, T-176, 0155): the first `M-?` on any instance method waits
   for the file's parse (patch 0016, D-212 (4)): on RMO 7.1 - 9.5 s (patched) and 6.1 -
   8.3 s (stock) after opening the file, virtual or not (S26's V1 and C1 alike); a
   repeat takes 4 - 5 ms. The patched answer came 0.15 - 2.5 s after stock's in all six
@@ -5502,6 +5519,8 @@ existing `~/.emacs` shadows `~/.emacs.d/init.el`); `custom-file` lives outside t
 | D-224 | 2026-12-03 | an agent's review (`claude -p`, read-only tools) as Flymake diagnostics with their own origin; tier 2 | 12.2 | owner, T-172 |
 | D-225 | 2026-12-05 | submodules at the tips of their tracked branches, patches rebased | 12 | owner, T-174 |
 | D-226 | 2026-12-05 | the standard's 2.23.0 held at 2.21.0: its checker does not compile under macOS awk; asked by handoff | Conventions | owner, T-173, T-169 |
+| D-227 | 2026-12-05 | O-99 (c): methods' references stay with the parse; the patched clangd's extra delay measured (T-202) | 7 | O-99, owner, S26 |
+| D-228 | 2026-12-05 | O-100 (c): a header gets its includer's command once the shards load, its shard keeps the includer's command; spike S27 first | 7 | O-100, owner, S26 |
 
 ## Parity verdicts (from RESEARCH_*.md)
 Per row in section 1 (D-126). From research: refactorings, `RESEARCH_refactoring.md`
