@@ -21,6 +21,7 @@ A teaching + decision log that runs alongside `git log`. Two jobs:
 ## Index (newest first)
 | #    | date       | title | commits | decisions |
 |------|------------|-------|---------|-----------|
+| 0155 | 2026-12-05 | S26: FAIL, virtual methods cost nothing extra; headers opened first answer wrong | S26, T-176 | O-99, O-100 |
 | 0154 | 2026-12-05 | T-174: every package at its branch's tip | T-174 | D-225, D-153 |
 | 0153 | 2026-12-03 | T-172: an agent's review as Flymake diagnostics (`C-c l R`) | T-172 | D-224 |
 | 0152 | 2026-12-03 | llm_vibecoding_standard 2.17.1 -> 2.21.0; leftovers measured | standard | D-222, D-223 |

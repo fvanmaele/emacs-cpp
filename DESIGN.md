@@ -2996,6 +2996,52 @@ list is offered when the owner asks where things stand.
   the Mac. Nothing on Arch. Findings in; O-92 -> D-210.
 
 ## Open questions ledger (LIVING)
+- O-100 (OPEN 2026-12-05; S26 FAIL, T-176, 0155): a header opened first in a session
+  is parsed with a guessed command by both clangds. On RMO-drafts (4246 shards) the
+  patched clangd waits 5 s for the shards, gives up ("not loaded within 5 s"), and,
+  like stock, takes the command of `fmt/src/os.cc` (no `-I include`): in `metric.h`
+  `M-.` and `M-?` on `MetricBase::inner` answer only the declaration itself (10 of 11
+  references missing), still 20 s later (whether an edit cures it: UNVERIFIED). On top,
+  RMO's 18 TUs fall in four flag groups, so a header's shard and its recorded includer
+  differ and navigation there never answers from the index ("indexed with other flags",
+  review finding R2#1, T-183). A header opened after a source gets the source's command
+  and the right answers, the first after its own parse (15 - 19 s).
+  (a) Rebuild a header once its includer is known: when the shards finish loading, an
+  open header parsed with a guessed command is given its includer's command and
+  reparsed if it differs. Against: a second parse of the header (15 - 19 s of CPU on
+  RMO); a new patch (tier 2, ClangdTests); answers before the load stay wrong.
+  (b) Wait longer for the shards before guessing (5 s to 20 s). Against: a header
+  opened first answers nothing for up to 20 s; a larger index still guesses; the wait
+  holds a parse worker (R2#3, T-188).
+  (c) (a) plus T-183's fix (a header's shard keeps the command of its recorded
+  includer), so RMO's headers answer `M-.` from the index. Against: both patches'
+  costs; T-183 changes patches 0005, 0020, 0022, the newest of the series.
+  (d) Leave as is. Against: wrong answers without a sign in a header opened first;
+  the header wait (D-046, D-047) ends before RMO's shards load.
+  Recommended: (c), tier 2: (a) removes the wrong answers, T-183 the 15 - 19 s parse
+  wait for `M-.` in headers; done when proposed: S26's V2 / V3 sessions answer V1's 11
+  references, `M-.` from the index.
+- O-99 (OPEN 2026-12-05; S26, T-176, 0155): the first `M-?` on any instance method waits
+  for the file's parse (patch 0016, D-212 (4)): on RMO 7.1 - 9.5 s (patched) and 6.1 -
+  8.3 s (stock) after opening the file, virtual or not (S26's V1 and C1 alike); a
+  repeat takes 4 - 5 ms. The patched answer came 0.15 - 2.5 s after stock's in all six
+  pairs; `clangd --check` compiles the file equally fast with both, so the cause is
+  UNVERIFIED (T-202). `M-.` at the same call sites answers from the index in 3.9 - 4.9 s
+  (the shards' load), stock 6.2 - 7.7 s.
+  (a) Method references from the index: the method's references plus, for a virtual
+  method, those of its overrides and overridden methods through the index's relations,
+  as stock adds them; the parse only for an edited file. Expected: the first `M-?` at
+  the shards' load (about 4.5 s on RMO). Against: reverses D-212 (4), whose premise "the
+  index cannot see overrides" meets clangd's stored `OverriddenBy` relations (UNVERIFIED
+  in RMO's shards); results may differ from stock's in templates; tier 3, a spike first.
+  (b) Non-virtual instance methods from the index, virtual ones from the parse.
+  Against: the owner's case, virtual methods, unchanged; whether the index marks a
+  method virtual is UNVERIFIED.
+  (c) Leave as is, and measure the patched clangd's extra 0.15 - 2.5 s (T-202).
+  Against: the first `M-?` on a method stays 6 - 10 s after opening a file on RMO.
+  Recommended: (c): the wait comes once per opened file, stock pays it too, and virtual
+  methods cost nothing extra; (a) saves 3 - 5 s once per file at the price of a spike
+  and a reversed ruling.
 - O-98 (RESOLVED 2026-12-03 with D-221: (e); owner: "O-98 (e)"; T-167, 0151; S25 FAIL
   on the Mac, 0150): typing in a C++ buffer with eglot
   is as fast as without at the median (p50 7 - 12 ms, terminal, real keys), but two
