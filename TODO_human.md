@@ -16,6 +16,17 @@ what the LLM cannot read itself. An approval another session asks the owner for 
 bench service's plan) is not an item.
 
 ## Run now
+- **H-47** (2026-12-05, unblocks T-208, D-180) ty 1.2.0 on the Mac: install the bumped
+  local port (it replaces ty 0.0.97 in `/opt/local/bin`; sudo, your password).
+  1. On the Mac, in a terminal, run:
+     `cd ~/source/repos/emacs-cpp && make macos-ports`
+     Then `Enter`.
+  2. Above the question `Go on? [y/N]` it shows ty's Portfile changing from 0.0.97 to
+     1.2.0; type:
+     `y`
+     Then `Enter`. sudo asks for your password once; the last line names `ty @1.2.0_0`.
+  Report back: done (the session checks the version and runs the tests).
+
 - **H-46** (2026-12-05, unblocks T-174, T-207, D-225) breadcrumb's names in the line
   above the buffer (steps 1 - 8 passed; the first try showed only the file's path,
   likely a scan cancelled by a key while clangd still parsed the header, T-207).

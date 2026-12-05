@@ -10,7 +10,7 @@
 PortSystem          1.0
 PortGroup           github 1.0
 
-github.setup        astral-sh ty 0.0.97
+github.setup        astral-sh ty 1.2.0
 github.tarball_from releases
 revision            0
 
@@ -31,9 +31,9 @@ distname            ty-aarch64-apple-darwin
 dist_subdir         ${name}/${version}
 worksrcdir          ${distname}
 
-checksums           rmd160  6682ba2ae71c4befb521f498636b76637e6a2cda \
-                    sha256  8e87ce8a9bff8086d1d789ce7d597cbb142e48c48e129639746178f091acfc63 \
-                    size    13198497
+checksums           rmd160  6bda7dcac36ae116737e0e5587b261daf953ff5e \
+                    sha256  69872f78b5d4ec7c3dfe081108f03c1aeb3e53ca4f2a8c5225c2bc75d1eabf87 \
+                    size    14787518
 
 use_configure       no
 build {}
