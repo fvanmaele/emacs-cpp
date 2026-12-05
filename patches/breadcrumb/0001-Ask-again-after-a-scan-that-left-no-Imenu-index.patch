@@ -1,0 +1,37 @@
+From 56b5234d0079c683f28a4cd09bb63994e66b6609 Mon Sep 17 00:00:00 2001
+From: Ferdinand Vanmaele <ferdinand-joseph.vanmaele@uni-a.de>
+Date: Sat, 5 Dec 2026 15:54:23 +0100
+Subject: [PATCH] Ask again after a scan that left no Imenu index
+
+The idle scan records the buffer's tick before it runs, with
+non-essential bound.  A language server's Imenu request made then (as
+eglot's, with :cancel-on-input non-essential) is cancelled by any key,
+and the scan leaves no index; the crumbs then stay away until the
+buffer changes, though nothing was ever scanned.
+
+Forget the recorded tick when the scan left no index, so the next
+redisplay arms another idle scan.
+---
+ breadcrumb.el | 6 ++++++
+ 1 file changed, 6 insertions(+)
+
+diff --git a/breadcrumb.el b/breadcrumb.el
+index 9c6330c..1fe420b 100644
+--- a/breadcrumb.el
++++ b/breadcrumb.el
+@@ -319,6 +319,12 @@ These structures don't have region properties on."
+                            (imenu-auto-rescan t))
+                        (ignore-errors
+                          (imenu--make-index-alist t))
++                       ;; A scan that left no index, such as a language
++                       ;; server's request cancelled by a key under
++                       ;; `non-essential', is asked again at the next idle
++                       ;; time, not only after the buffer changes.
++                       (when (member imenu--index-alist '(nil (nil)))
++                         (setq bc--last-update-tick -1))
+                        (setq bc--ipath-plain-cache nil)
+                        ;; no point is taxing the mode-line machinery now
+                        ;; if the buffer isn't showing anywhere.
+-- 
+2.56.1
+

@@ -136,6 +136,7 @@
 	path = lib/breadcrumb
 	url = https://github.com/joaotavora/breadcrumb
 	ignore = untracked
+	patch = patches/breadcrumb/0001-Ask-again-after-a-scan-that-left-no-Imenu-index.patch
 [submodule "code-cells"]
 	path = lib/code-cells
 	url = https://github.com/astoff/code-cells.el

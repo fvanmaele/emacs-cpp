@@ -287,6 +287,35 @@ and the function at point."
         (should (string-match-p "src/answer\\.cc" header))
         (should (string-match-p "answer\\'" header))))))
 
+(ert-deftest init-cpp-breadcrumb-asks-again-after-a-scan-without-index ()
+  "D-233, T-211: a scan that leaves no Imenu index, as eglot's request cancelled by a
+key, is asked again at the next idle time, not only after the buffer changes."
+  (init-test--load)
+  (require 'breadcrumb)
+  (with-temp-buffer
+    (insert "double norm() { return 1; }\n")
+    (let* ((scans 0)
+           (imenu-create-index-function
+            (lambda ()
+              (setq scans (1+ scans))
+              (and (> scans 1) (list (cons "norm" 1)))))
+           (run-idle-timer
+            (lambda ()
+              (let ((timer breadcrumb--idle-timer))
+                (should timer)
+                (cancel-timer timer)
+                (setq breadcrumb--idle-timer nil)
+                (apply (timer--function timer) (timer--args timer))))))
+      (breadcrumb--ipath-alist)
+      (funcall run-idle-timer)
+      (should (= scans 1))
+      (should (member imenu--index-alist '(nil (nil))))
+      ;; The next redisplay asks for the crumbs: a new idle scan is armed.
+      (breadcrumb--ipath-alist)
+      (funcall run-idle-timer)
+      (should (= scans 2))
+      (should (equal (breadcrumb--ipath-alist) (list (cons "norm" 1)))))))
+
 (ert-deftest init-cpp-warns-once-for-a-source-not-in-the-database ()
   "D-068: a source CMakeLists.txt does not build gets one warning per session;
 clangd still manages it.  Listed sources and headers get none."

@@ -383,7 +383,7 @@ Answer from the docs, not from memory; a miss means re-read, not edit.
 - New logic ships with tests. `make test` before committing code, on the machine at
   hand, Arch or the Mac (D-058). Docs-only commits skip it. Test in the profile you
   ship. `make test` runs in a temporary HOME; `REAL_HOME=1` uses the real one (D-104).
-- The suite runs in 98 - 106 s on the Mac (222 tests, 2026-12-05) and leaves nothing: its
+- The suite runs in 98 - 115 s on the Mac (223 tests, 2026-12-05) and leaves nothing: its
   HOME and its own TMPDIR are removed at exit (D-222). `make leftovers-check` fails when
   `packaging/` holds sources of a version no PKGBUILD builds.
 
