@@ -633,6 +633,18 @@ Known defects: none yet (nothing built).
   Built in T-033 (0042, pkgrel 7): on RMO (Mac) one session rewrote the five flagged
   shards; after a restart their first `M-.` took 5 ms - 2.7 s instead of 7.4 - 12.6 s;
   ClangdTests 1414 / 1414. pkgrel 7 on Arch, S9 run 4 unchanged (owner 2026-10-09).
+- DECIDED D-231 (owner 2026-12-05: "O-102 (a)"; S28 step 1, 0157): S28's criteria as
+  proposed in `spikes/s28-method-refs/RUN.md` (V1, V2, V3, C1 with stock's locations;
+  V1 and C1's first `M-?` from the index at most 1.5 s after the shards load; an
+  unsaved call in the answer; the lookups' time recorded); T-209 runs it. Case against:
+  source sites only; the gain is the window before the first parse (6 - 10 s on RMO).
+- DECIDED D-230 (owner 2026-12-05: "O-101 (a)"; S27 FAIL, 0157; amends D-228): an open
+  file parsed with a guessed command is parsed again with its includer's command once
+  the index's includers are known, as a patch written fresh (T-203, tier 2, ClangdTests);
+  index navigation in a header opened first is not pursued (T-183 dropped). The owner
+  asked for a CLion-like sign that a parse is incomplete: O-103. Case against: wrong
+  answers until the second parse ends (8 - 20 s on RMO); a second parse of 11 - 13 s in
+  those sessions; RMO's headers still never answer from the index.
 - DECIDED D-229 (owner 2026-12-05: "(a) spike, verify OverriddenBy relations for RMO
   shards"; O-99 (a), amends D-227): references of methods answered from the index with
   the overrides and overridden methods found through the index's relations get spike
@@ -3028,7 +3040,43 @@ list is offered when the owner asks where things stand.
   the Mac. Nothing on Arch. Findings in; O-92 -> D-210.
 
 ## Open questions ledger (LIVING)
-- O-102 (OPEN 2026-12-05; S28 step 1, T-206, 0157): S28's criteria
+- O-104 (OPEN 2026-12-05; T-207, H-46): breadcrumb's names stay away after a cancelled
+  Imenu scan. The owner's check (H-46): in `metric.h` no names above the buffer until a
+  space and `C-/`, then the names. Read in `breadcrumb.el` (`bc--ipath-alist`): the idle
+  timer records the buffer's tick before it scans with `non-essential` bound; eglot's
+  Imenu request is cancelled by any key (`:cancel-on-input`); the scan is asked again
+  only after a change.
+  (a) A breadcrumb patch file (D-069): a scan that leaves no Imenu index resets the
+  recorded tick, so the next idle second asks again. Against: one more patch to carry
+  on breadcrumb's bumps; a buffer with no Imenu entries asks its server once per idle
+  second.
+  (b) (a), and the report to breadcrumb's author (an owner item to send). Against: the
+  owner's time; no telling when or whether upstream takes it.
+  (c) Nothing: a change in the buffer brings the names. Against: on RMO the names are
+  missing after every header opened while clangd parses, until the first edit.
+  Recommended: (a); (b) when the owner wants the patch gone one day.
+- O-103 (OPEN 2026-12-05; D-230, owner: "can there a visual indicator that parsing is
+  not complete, as in clion?"): a sign while clangd's parse of the shown file is not
+  done. Read: clangd sends `textDocument/clangd.fileStatus` (`uri`, `state`: "parsing
+  includes", "includes are queued", "file is queued", "parsing main file", "running
+  <action>", or "idle"; it leaves out the short main-file and action states once the
+  includes are done) when the client sets `clangdFileStatus` in its initialization
+  options (`ClangdLSPServer.cpp`, `TUScheduler.cpp`); Emacs's eglot neither asks for it
+  nor handles it; the mode line today shows only the background index's progress.
+  CLion's sign is the code-analysis widget at the editor's top right.
+  (a) The config asks clangd for file status and shows a mode-line word (e.g.
+  `parsing`) on the buffer while its state is not "idle"; stock and patched clangd
+  alike. Against: a notification handler in the config; "idle" also after a parse with
+  a guessed command (about 1 s on RMO before the includers are known; for a header no
+  source includes, the whole session).
+  (b) (a), and the patched clangd adds "guessed command" to a file's state, shown as a
+  second word. Against: more patch surface (with T-203); the config reads a state
+  string that is not stock's.
+  (c) The same in the header line or fringe. Against: the header line holds
+  breadcrumb's names; a fringe mark is easy to miss.
+  Recommended: (a); (b) if (a) leaves the guessed case unseen in daily use.
+- O-102 (RESOLVED 2026-12-05 with D-231: (a); owner: "O-102 (a)"; S28 step 1, T-206,
+  0157): S28's criteria
   (`spikes/s28-method-refs/RUN.md`). RMO's shards hold the relations: `metric.h`'s shard
   has `MetricBase::inner` `overridden_by` both overrides (the only two in the tree), and
   a relation is stored in its subject's and its object's shard, so an override's shard
@@ -3047,13 +3095,14 @@ list is offered when the owner asks where things stand.
   (c) Stop S28: references of methods stay with the parse (D-212 (4), D-227). Against:
   the first `M-?` on a method stays 6 - 10 s after opening a file on RMO.
   Recommended: (a).
-- O-101 (OPEN 2026-12-05; S27 FAIL, T-204, 0157): what follows S27 for a header opened
-  first. Found: patch 0006's 5 s wait already gives the header its includer's command
-  when the shards load in time (3 of 6 sessions); the prototype's reparse fixed the
-  other 3 (`M-?` right 14 - 21 s after opening; a second parse of 11 - 13 s); the index
-  never answers in a header with a parse in hand (patch 0002's race; reads use the
-  older parse while the new one builds: `M-.` gave 0 locations for 8 - 20 s); the
-  shard's writer cannot be read at load (stored commands keep no file name).
+- O-101 (RESOLVED 2026-12-05 with D-230: (a); owner: "O-101 (a)"; S27 FAIL, T-204,
+  0157): what follows S27 for a header opened first. Found: patch 0006's 5 s wait
+  already gives the header its includer's command when the shards load in time (3 of 6
+  sessions); the prototype's reparse fixed the other 3 (`M-?` right 14 - 21 s after
+  opening; a second parse of 11 - 13 s); the index never answers in a header with a
+  parse in hand (patch 0002's race; reads use the older parse while the new one builds:
+  `M-.` gave 0 locations for 8 - 20 s); the shard's writer cannot be read at load
+  (stored commands keep no file name).
   (a) The reparse alone as a patch (T-203, tier 2, ClangdTests); T-183 dropped.
   Against: wrong answers until the second parse ends (8 - 20 s on RMO); 11 - 13 s of a
   second parse in those sessions; RMO's headers still never answer from the index.
@@ -5579,6 +5628,8 @@ existing `~/.emacs` shadows `~/.emacs.d/init.el`); `custom-file` lives outside t
 | D-226 | 2026-12-05 | the standard's 2.23.0 held at 2.21.0: its checker does not compile under macOS awk; asked by handoff | Conventions | owner, T-173, T-169 |
 | D-227 | 2026-12-05 | O-99 (c): methods' references stay with the parse; the patched clangd's extra delay measured (T-202) | 7 | O-99, owner, S26 |
 | D-229 | 2026-12-05 | O-99 (a) by spike S28, first the `OverriddenBy` relations in RMO's shards; amends D-227 | 7 | O-99, owner, S26 |
+| D-230 | 2026-12-05 | O-101 (a): an open file parsed with a guessed command is parsed again once the includers are known (T-203); T-183 dropped | 7 | O-101, owner, S27 |
+| D-231 | 2026-12-05 | O-102 (a): S28's criteria as proposed; T-209 runs it | 7 | O-102, owner, S28 |
 | D-228 | 2026-12-05 | O-100 (c): a header gets its includer's command once the shards load, its shard keeps the includer's command; spike S27 first | 7 | O-100, owner, S26 |
 
 ## Parity verdicts (from RESEARCH_*.md)

@@ -27,16 +27,6 @@ bench service's plan) is not an item.
      Then `Enter`. sudo asks for your password once; the last line names `ty @1.2.0_0`.
   Report back: done (the session checks the version and runs the tests).
 
-- **H-46** (2026-12-05, unblocks T-174, T-207, D-225) breadcrumb's names in the line
-  above the buffer (steps 1 - 8 passed; the first try showed only the file's path,
-  likely a scan cancelled by a key while clangd still parsed the header, T-207).
-  1. In Emacs, open `include/rmo/ropt/metric.h` of RMO-drafts, put the cursor inside the
-     body of `norm` (line 26) and wait until the mode line shows no clangd progress.
-  2. Type a space, then press `C-/` to take it away, and keep the hands off for 3 s:
-     the line above the buffer ends with `rmo>MetricBase>norm`.
-  Report back: whether the names show after step 2, and whether the `>` without spaces
-  is fine.
-
 - **H-45** (2026-12-05, unblocks T-174, D-225) Every package at its branch's tip on
   Arch: rebuild the packages, run the tests, time startup (the Mac: 222 tests, 0
   unexpected, 2 skipped; startup median 0.548 s, 0.635 s before).

@@ -128,7 +128,8 @@ parse (O-99, T-202). Six-agent review folded in (0156): six fixes, rows T-178 ..
 S27 FAIL (0157): a header opened first gets its includer's command (patch 0006's wait,
 else the prototype's reparse) but never answers from the index; O-101 to the owner. S28
 step 1: RMO's shards hold the override relations; criteria O-102. ty 1.2.0 port (T-208,
-install H-47).
+install H-47). O-101 (a): the reparse alone (D-230, T-203; T-183 dropped); a parse
+sign asked (O-103, T-210); O-102 (a): S28 next (D-231, T-209); breadcrumb O-104.
 
 2026-10-20: review of 5a23316 folded in (0084): MIT license (D-122), the Arch clangd
 followed pacman's LLVM through `make clangd` (D-123, T-111; superseded by D-207), match
