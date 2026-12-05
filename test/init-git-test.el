@@ -36,6 +36,10 @@
           (with-current-buffer (find-file-noselect file)
             (should diff-hl-mode)
             (should (eq diff-hl-side 'right))
+            ;; diff-hl draws at the first idle moment (its timer since f3408d5,
+            ;; D-225); batch Emacs is never idle, so run it.
+            (should (timerp diff-hl-timer))
+            (timer-event-handler diff-hl-timer)
             (should (init-git-test--marks))
             ;; Batch has no fringe: the marks go to the right margin.
             (should diff-hl-margin-local-mode)

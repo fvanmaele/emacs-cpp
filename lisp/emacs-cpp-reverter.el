@@ -232,7 +232,7 @@ newer."
      ((not (file-readable-p buffer-file-name)) 'deleted)
      (t
       ;; diff-hl's hook is buffer-local; its marks wait with VC's state (D-153).
-      (let ((after-revert-hook (remq 'diff-hl-after-revert after-revert-hook)))
+      (let ((after-revert-hook (remq 'diff-hl-update-once after-revert-hook)))
         (revert-buffer t t t))
       (if (get-buffer-window buffer t)  ; any frame, visible or not (D-162 (b))
           (emacs-cpp-reverter--enqueue buffer)
@@ -472,11 +472,12 @@ is open."
   (when emacs-cpp-reverter--conflicts
     (emacs-cpp-reverter--ask-soon emacs-cpp-reverter-ask-idle)))
 
-;; The function held back while reverting is diff-hl's own (D-153); a diff-hl
-;; without it fails here, when it loads, not with marks drawn twice.
+;; The function held back while reverting is diff-hl's own (D-153; named
+;; `diff-hl-update-once' since diff-hl f3408d5, D-225); a diff-hl without it fails
+;; here, when it loads, not with marks drawn twice.
 (with-eval-after-load 'diff-hl
-  (unless (fboundp 'diff-hl-after-revert)
-    (error "emacs-cpp: diff-hl lacks diff-hl-after-revert, which \
+  (unless (fboundp 'diff-hl-update-once)
+    (error "emacs-cpp: diff-hl lacks diff-hl-update-once, which \
 lisp/emacs-cpp-reverter.el holds back while reverting; update it (D-153)")))
 
 (add-hook 'find-file-hook #'emacs-cpp-reverter--adopt)

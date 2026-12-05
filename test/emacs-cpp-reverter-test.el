@@ -442,7 +442,7 @@ go; a project whose .dir-locals.el turns it off gets no fswatch."
         (should-not (gethash off emacs-cpp-reverter--roots))))))
 
 (ert-deftest emacs-cpp-reverter-diff-hl-hook ()
-  "D-153: diff-hl still reverts its marks through `diff-hl-after-revert', the name
+  "D-153: diff-hl still reverts its marks through `diff-hl-update-once', the name
 the reverter holds back."
   (init-test--load)
   (let ((dir (emacs-cpp-reverter-test--dir 'git)))
@@ -454,7 +454,7 @@ the reverter holds back."
         (emacs-cpp-reverter-test--git dir "commit" "-qm" "x")
         (with-current-buffer (find-file-noselect file)
           (should diff-hl-mode)
-          (should (memq 'diff-hl-after-revert after-revert-hook)))))))
+          (should (memq 'diff-hl-update-once after-revert-hook)))))))
 
 (provide 'emacs-cpp-reverter-test)
 ;;; emacs-cpp-reverter-test.el ends here

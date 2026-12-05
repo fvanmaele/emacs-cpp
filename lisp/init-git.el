@@ -34,11 +34,11 @@
   :init
   (setq diff-hl-side 'right)
   ;; Depth 90: after `vc-refresh-state', so diff-hl sees the file is under git and
-  ;; draws at once (in front of it, the first update never ran).
+  ;; draws at the first idle moment (in front of it, the first update never ran).
   (add-hook 'find-file-hook #'turn-on-diff-hl-mode 90)
   :config
-  ;; magit stages and commits behind the buffer's back; refresh the marks after it.
-  (add-hook 'magit-pre-refresh-hook #'diff-hl-magit-pre-refresh)
+  ;; magit stages and commits behind the buffer's back; refresh the marks after it
+  ;; (diff-hl's pre-refresh function is `ignore' since 1.11.0, D-225).
   (add-hook 'magit-post-refresh-hook #'diff-hl-magit-post-refresh))
 
 (provide 'init-git)

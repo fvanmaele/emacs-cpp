@@ -2625,7 +2625,8 @@ the form that loads magit is found (S17 run 2, T-113).
   with T-128 (D-149). Amends D-148: the reverter replaces magit's auto-revert in
   project buffers if `fswatch-shown` passes. Not taken: (f) - (i), each with its case
   against in O-78. Against: holds back a vendored package's hook by its function name
-  (`diff-hl-after-revert`); a hidden buffer's VC state stays stale until shown;
+  (`diff-hl-after-revert`; `diff-hl-update-once` since diff-hl f3408d5, D-225); a
+  hidden buffer's VC state stays stale until shown;
   eglot's work per revert stays in the filter, unmeasured. `fswatch-shown` PASS on the
   Mac 2026-11-03 (0103): blocked at most 0.13 s, shown buffers current 0.33 s after
   `git`; PASS on Arch 2026-11-03 (0110): blocked at most 0.14 s, shown buffers
@@ -2660,7 +2661,8 @@ backend's process handling (7.1), its reverting rewritten from S20's
   `emacs-cpp-reverter-budget` (0.05 s) is spent, one buffer at least, and the next
   follows after `emacs-cpp-reverter-pause` (0.01 s). A buffer is reverted when
   unedited, readable and newer on disk, with diff-hl's buffer-local
-  `diff-hl-after-revert` held back (bound in the buffer); edited and deleted files'
+  `diff-hl-after-revert` held back (bound in the buffer; `diff-hl-update-once` since
+  D-225); edited and deleted files'
   buffers are kept and named in one message once the revert queue is empty (D-151
   (2b), D-152).
 - **VC state and marks.** A reverted buffer in a live window of any frame (D-162 (b))
@@ -2717,15 +2719,19 @@ backend's process handling (7.1), its reverting rewritten from S20's
   - git: magit (holds magit-section), with-editor, cond-let, llama.
   - owner's existing: markdown-mode, org-journal.
   - writing: pdf-tools, tablist (D-199); math-preview (D-184; deferred, T-136).
-- PROPOSED D-225 (owner request 2026-12-05: "update submodules to latest revisions";
-  T-174, tier 2): every submodule moves to the tip of the branch it tracks (its
+- DECIDED D-225 (owner request 2026-12-05: "update submodules to latest revisions";
+  T-174, tier 2, agreed with the session's plan 2026-12-05; built 2026-12-05, 0154): every
+  submodule moves to the tip of the branch it tracks (its
   `.gitmodules` `branch`, else the remote's default branch), not to its newest tag; the
   package patches (`patches/<submodule>/`) are rebased on the tip. A bump that breaks a
   test or a hand check is fixed, or the package stays at its old pin with a TASKS row.
   Each patched or large package gets its own commit, the small rest one, so `git revert`
   undoes one package (D-006). Against: a tip is unreleased code (magit 90 commits past
   v4.7.1, diff-hl 207 past 1.10.0, projectile 124 past v3.4.0 on 2026-12-05) where a
-  release tag would be steadier; the owner asked for the latest revisions.
+  release tag would be steadier; the owner asked for the latest revisions. Built: 22 of
+  33 moved; the projectile and consult-eglot patches rebased (context only); diff-hl
+  renamed the revert hook the reverter holds back (D-153) to `diff-hl-update-once`, which
+  now draws at the first idle moment.
 
 ### 12.1 Markdown: LaTeX export and math preview (D-184, 2026-11-07)
 Export agreed and built; math deferred (T-136).
@@ -5441,7 +5447,7 @@ existing `~/.emacs` shadows `~/.emacs.d/init.el`); `custom-file` lives outside t
 | D-222 | 2026-12-03 | `make leftovers-check`; `make test` with its own TMPDIR; leftovers to the owner (rule 35) | Conventions | standard 2.21.0, H-44, T-170, T-171 |
 | D-223 | 2026-12-03 | `docs-check` red on check 21's "Xeon W-2145" alone until the standard fixes it; the name stays | Conventions | owner, standard 2.21.0, T-169 |
 | D-224 | 2026-12-03 | an agent's review (`claude -p`, read-only tools) as Flymake diagnostics with their own origin; tier 2 | 12.2 | owner, T-172 |
-| D-225 | 2026-12-05 | submodules at the tips of their tracked branches, patches rebased; PROPOSED | 12 | owner, T-174 |
+| D-225 | 2026-12-05 | submodules at the tips of their tracked branches, patches rebased | 12 | owner, T-174 |
 | D-226 | 2026-12-05 | the standard's 2.23.0 held at 2.21.0: its checker does not compile under macOS awk; asked by handoff | Conventions | owner, T-173, T-169 |
 
 ## Parity verdicts (from RESEARCH_*.md)
