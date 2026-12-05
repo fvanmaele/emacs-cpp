@@ -21,6 +21,7 @@ A teaching + decision log that runs alongside `git log`. Two jobs:
 ## Index (newest first)
 | #    | date       | title | commits | decisions |
 |------|------------|-------|---------|-----------|
+| 0156 | 2026-12-05 | T-175: multi-agent review folded in | T-175 | D-212, D-213, D-217 |
 | 0155 | 2026-12-05 | S26: FAIL, virtual methods cost nothing extra; headers opened first answer wrong | S26, T-176 | O-99, O-100 |
 | 0154 | 2026-12-05 | T-174: every package at its branch's tip | T-174 | D-225, D-153 |
 | 0153 | 2026-12-03 | T-172: an agent's review as Flymake diagnostics (`C-c l R`) | T-172 | D-224 |
