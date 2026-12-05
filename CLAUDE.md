@@ -135,6 +135,9 @@ breadcrumb asks again after a cancelled scan (D-233, T-211, patch file).
 A header parsed with a guessed command is parsed again once the index knows its
 includer: clangd patch 0023, pkgrel 6 (D-230, T-203, 0159, DESIGN 7.4); the Mac in
 `~/opt`, Arch on H-42.
+S28 PASS (0160): `M-?` on methods from the index with stock's locations, call sites
+1.0 - 1.1 s after the shards load; a patch is O-105 (recommended (a)); a shard written
+by a clangd at another path never answers (T-212).
 
 2026-10-20: review of 5a23316 folded in (0084): MIT license (D-122), the Arch clangd
 followed pacman's LLVM through `make clangd` (D-123, T-111; superseded by D-207), match

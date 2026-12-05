@@ -24,7 +24,7 @@ scratch build):
   and `reverseRelations` (override to base, `OverriddenBy` only; `index/Index.h`,
   implemented by `Dex` and `MergedIndex`).
 
-## Criteria (proposed 2026-12-05, not agreed)
+## Criteria (agreed 2026-12-05, owner: "O-102 (a)", D-231)
 Prototype: in the patched clangd's references path (patch 0016, D-212 (4)), an instance
 method answers from the index once its shards have loaded: its own references, those of
 its overrides (`relations`, recursively) and of the methods it overrides
@@ -42,3 +42,15 @@ and V3 (`metric.h`, opened after the source). Three runs on the Mac.
 4. Recorded: the time the relation lookups take; `textDocument/implementation` stays
    with the parse (not in scope).
 PASS: criteria 1 - 3 in all three runs.
+
+## Run
+S27's work directory (its indexed copy of RMO-drafts), the prototype built in a scratch
+directory, `S28_RESOURCE_DIR` the resource directory of the clangd that wrote the copy's
+shards (RESULTS.md finding 1):
+```
+S28_WORK=<S27 work dir> S28_CLANGD=<prototype>/bin/clangd \
+    S28_RESOURCE_DIR=<S27 build>/lib/clang/23 sh spikes/s28-method-refs/run.sh 3 </dev/null
+```
+With `S28_STOCK=<stock clangd> S28_STOCK_WORK=<S26 stock work dir>` and `RUNS` 0, the
+stock answers of V2 and V3 only. The prototype's edit, on patches 0001 - 0023:
+`prototype.diff` (spike code, never promoted). Results: RESULTS.md.

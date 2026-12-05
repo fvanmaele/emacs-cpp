@@ -1,0 +1,132 @@
+--- a/clang-tools-extra/clangd/XRefs.cpp
++++ b/clang-tools-extra/clangd/XRefs.cpp
+@@ -69,6 +69,7 @@
+ #include "llvm/Support/raw_ostream.h"
+ #include <algorithm>
+ #include <map>
++#include <chrono>
+ #include <optional>
+ #include <string>
+ #include <vector>
+@@ -2835,11 +2836,14 @@
+                                const SymbolIndex *Index) {
+   if (!Index || IDs.empty())
+     return std::nullopt;
+-  // The AST path adds a virtual method's overrides and the methods it
+-  // overrides. The index cannot tell a virtual method (no symbol flag says so)
+-  // nor find what a method overrides (relations go from the base method down),
+-  // so the references of any method that may be virtual are left to the AST.
+-  bool MayBeVirtual = false;
++  // S28 prototype (spike code, never promoted): a method's references as
++  // stock's findReferences gathers them from the parse, from the index's
++  // relations: the declarations and definitions of its direct overrides
++  // (relations, OverriddenBy) and the references of the methods it overrides,
++  // recursively (reverseRelations). A method with neither is not virtual or
++  // has nothing to add, as in stock.
++  auto RelationsStart = std::chrono::steady_clock::now();
++  llvm::DenseSet<SymbolID> Methods;
+   LookupRequest Lookup;
+   Lookup.IDs.insert(IDs.begin(), IDs.end());
+   Index->lookup(Lookup, [&](const Symbol &Sym) {
+@@ -2847,18 +2851,68 @@
+     case index::SymbolKind::InstanceMethod:
+     case index::SymbolKind::Destructor:
+     case index::SymbolKind::ConversionFunction:
+-      MayBeVirtual = true;
++      Methods.insert(Sym.ID);
+       break;
+     default:
+       break;
+     }
+   });
+-  if (MayBeVirtual)
+-    return std::nullopt;
++  std::vector<std::pair<Location, unsigned>> OverrideLocations;
++  llvm::DenseSet<SymbolID> Overridden;
++  if (!Methods.empty()) {
++    RelationsRequest Down;
++    Down.Predicate = RelationKind::OverriddenBy;
++    Down.Subjects.insert(Methods.begin(), Methods.end());
++    // As stock: an override's declaration if it is not its definition, and its
++    // definition.
++    Index->relations(Down, [&](const SymbolID &, const Symbol &Override) {
++      auto Decl = toLSPLocation(Override.CanonicalDeclaration, MainFilePath);
++      auto Def = toLSPLocation(Override.Definition, MainFilePath);
++      if (Decl && Decl != Def)
++        OverrideLocations.emplace_back(*Decl, ReferencesResult::Declaration |
++                                                  ReferencesResult::Override);
++      if (Def)
++        OverrideLocations.emplace_back(*Def, ReferencesResult::Declaration |
++                                                 ReferencesResult::Definition |
++                                                 ReferencesResult::Override);
++    });
++    std::vector<SymbolID> Work(Methods.begin(), Methods.end());
++    while (!Work.empty()) {
++      RelationsRequest Up;
++      Up.Predicate = RelationKind::OverriddenBy;
++      Up.Subjects.insert(Work.begin(), Work.end());
++      Work.clear();
++      Index->reverseRelations(Up, [&](const SymbolID &, const Symbol &Base) {
++        if (!Methods.contains(Base.ID) && Overridden.insert(Base.ID).second)
++          Work.push_back(Base.ID);
++      });
++    }
++  }
++  auto RelationsTime = std::chrono::duration_cast<std::chrono::microseconds>(
++      std::chrono::steady_clock::now() - RelationsStart);
++  if (!Methods.empty())
++    vlog("S28: {0} method(s): {1} override location(s), {2} overridden "
++         "method(s); relations and lookups in {3} us",
++         Methods.size(), OverrideLocations.size(), Overridden.size(),
++         RelationsTime.count());
+   ReferencesResult Results;
+   // Several targets can share a reference (see symbolsAtFromShard): report each
+   // location once, with the attributes of all its references.
+   std::map<std::pair<std::string, Range>, size_t> Seen;
++  auto Add = [&](Location LSPLoc, unsigned Attributes) {
++    auto [It, New] = Seen.try_emplace(
++        std::make_pair(LSPLoc.uri.uri(), LSPLoc.range), Results.References.size());
++    if (!New) {
++      Results.References[It->second].Attributes |= Attributes;
++      return;
++    }
++    ReferencesResult::Reference Result;
++    Result.Loc = {std::move(LSPLoc), std::nullopt};
++    Result.Attributes = Attributes;
++    Results.References.push_back(std::move(Result));
++  };
++  for (auto &[Loc, Attributes] : OverrideLocations)
++    Add(std::move(Loc), Attributes);
+   RefsRequest Req;
+   Req.IDs.insert(IDs.begin(), IDs.end());
+   if (Limit)
+@@ -2873,17 +2927,19 @@
+       Attributes |= ReferencesResult::Declaration;
+     if ((R.Kind & RefKind::Definition) == RefKind::Definition)
+       Attributes |= ReferencesResult::Declaration | ReferencesResult::Definition;
+-    auto [It, New] = Seen.try_emplace(
+-        std::make_pair(LSPLoc->uri.uri(), LSPLoc->range), Results.References.size());
+-    if (!New) {
+-      Results.References[It->second].Attributes |= Attributes;
+-      return;
+-    }
+-    ReferencesResult::Reference Result;
+-    Result.Loc = {std::move(*LSPLoc), std::nullopt};
+-    Result.Attributes = Attributes;
+-    Results.References.push_back(std::move(Result));
++    Add(std::move(*LSPLoc), Attributes);
+   });
++  // The overridden methods' references, without attributes (as stock).
++  if (!Overridden.empty()) {
++    RefsRequest UpReq;
++    UpReq.IDs = std::move(Overridden);
++    if (Limit)
++      UpReq.Limit = Limit;
++    Results.HasMore |= Index->refs(UpReq, [&](const Ref &R) {
++      if (auto LSPLoc = toLSPLocation(R.Location, MainFilePath))
++        Add(std::move(*LSPLoc), 0);
++    });
++  }
+   if (Results.References.empty())
+     return std::nullopt;
+   if (Limit && Results.References.size() > Limit) {

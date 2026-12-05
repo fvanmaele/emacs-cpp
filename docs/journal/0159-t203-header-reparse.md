@@ -1,4 +1,4 @@
-# 0159 - T-203: a header parsed with a guessed command is parsed again once its includer is known
+# 0159 - T-203: a header with a guessed command is parsed again once its includer is known
 
 - **Date:** 2026-12-05
 - **Commits:** the commit naming T-203 (patch 0023, PKGBUILD pkgrel 6)

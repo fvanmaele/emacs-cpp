@@ -21,6 +21,7 @@ A teaching + decision log that runs alongside `git log`. Two jobs:
 ## Index (newest first)
 | #    | date       | title | commits | decisions |
 |------|------------|-------|---------|-----------|
+| 0160 | 2026-12-05 | S28: PASS, references of methods from the index with overrides through its relations | S28, T-209 | D-229, D-231, O-105 |
 | 0159 | 2026-12-05 | T-203: a header parsed with a guessed command is parsed again once its includer is known (patch 0023) | T-203, T-157 | D-230 |
 | 0158 | 2026-12-05 | T-210: `parsing` in the mode line while clangd parses the buffer | T-210 | D-232 |
 | 0157 | 2026-12-05 | S27: FAIL, a header gets its includer's command but never answers from the index; S28's relations present | S27, S28, T-204, T-206 | O-101, O-102 |

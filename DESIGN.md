@@ -3027,7 +3027,7 @@ list is offered when the owner asks where things stand.
 | index navigation answers from stale shards, or a freshness check costs too much | S23 (FAIL 2026-11-22: cases 1a and 3 reproduced) | LLM | D-217 |
 | typing lags in C++ buffers with eglot | S25 (FAIL 2026-12-03 on the Mac: first hover reply, garbage collection; eglot's own share none; with D-221 the Mac's three runs hold the limits, Arch on H-43) | LLM / owner | T-167 |
 | a header opened first keeps a guessed command; headers never answer from the index on RMO | S27 | LLM | D-228 |
-| method references from the index miss or add locations against the parse | S28 | LLM | D-229 |
+| method references from the index miss or add locations against the parse | S28 (PASS 2026-12-05 on the Mac, 0160; O-105) | LLM | D-229 |
 | own package build glue mis-orders compilation | none (tests) | - | v0.1 |
 | config fails on macOS (paths, tools, tests) | none (`make test`) | owner | D-050 |
 | clangd too slow / too large on deal.II scale | S1 numbers | owner | v0.1 |
@@ -3099,6 +3099,25 @@ list is offered when the owner asks where things stand.
   the Mac. Nothing on Arch. Findings in; O-92 -> D-210.
 
 ## Open questions ledger (LIVING)
+- O-105 (OPEN 2026-12-05; S28 PASS, T-209, 0160; D-229, D-212 (4)): references of
+  methods from the index, as a patch? S28's prototype answered `M-?` on instance methods
+  from the index with stock's locations at every site in three runs on the Mac: at a
+  call site (V1 virtual, C1 not) 1.0 - 1.1 s after the shards loaded, 3.9 - 4.9 s after
+  the query (from the parse 6 - 10 s); in a header opened after the source 15 - 20 ms
+  (from its parse 15 - 19 s, S26); the relation lookups 11 - 69 us. Patch 0016 (D-212
+  (4)) sends every method to the parse.
+  (a) Patch 0024 written fresh from S28's pattern (the spike's `prototype.diff`),
+  superseding D-212 (4): tier 2, ClangdTests for an override's, a base method's and a
+  non-virtual method's references, pkgrel 7, the Mac in `~/opt`, Arch on an owner item.
+  Against: one more patch on the references path; stock's gathering (overrides down,
+  overridden methods up) copied into it, to be compared with stock's `findReferences`
+  at each LLVM bump.
+  (b) Keep D-212 (4): methods wait for the parse. Against: `M-?` on any method waits
+  6 - 10 s after a file opens on RMO, 0.15 - 2.5 s longer than stock (S26 finding 2); a
+  header opened after a source waits for its own parse.
+  No option combines both. T-212 (a shard written by a clangd at another path never
+  answers, S28 finding 1) is its own row, for every index answer, not only methods.
+  Recommended: (a).
 - O-104 (RESOLVED 2026-12-05 with D-233: (a); T-207, H-46): breadcrumb's names stay away
   after a cancelled Imenu scan. The owner's check (H-46): in `metric.h` no names above
   the buffer until a space and `C-/`, then the names. Read in `breadcrumb.el`
