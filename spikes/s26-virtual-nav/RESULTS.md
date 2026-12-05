@@ -59,6 +59,29 @@ Criterion 1: the same distinct locations from both clangds at every site, query 
    instead of the index (C1 `M-.` run 1, C2 both queries run 3); the log was not kept,
    cause UNVERIFIED.
 
+## T-202: the patched clangd's later first `M-?` (D-227, 2026-12-05)
+`t202.sh` (V1 `M-?`, three rounds, the order rotating): P the patched clangd with its
+flags, N the patched binary without `--navigation-from-index` / `--header-flags-from-index`,
+S stock; clangd's log and its CPU time (`ps`) at the first answer.
+
+| run | P first (s) | N first (s) | S first (s) | preamble P / N / S (s) | CPU at the answer P / N / S (s) |
+|---|---|---|---|---|---|
+| background index on | 10.1, 9.2, 9.4 | 9.7, 9.1, 10.1 | 7.2, 6.7, 7.4 | 9.1 - 10.1 / 9.0 - 10.0 / 6.6 - 7.3 | 5.4 - 5.6 / 5.4 - 5.7 / 4.5 - 4.9 |
+| `--background-index=false` | 17.9, 18.2, 19.3 | 18.7, 18.2, 18.9 | 20.4, 19.0, 18.5 | 17.8 - 19.2 / 18.2 - 18.8 / 18.4 - 20.4 | 6.9 - 7.2 / 7.1 - 7.2 / 7.2 - 7.8 |
+
+- The navigation patches add nothing: N equals P. The answer waits for the preamble.
+- The compiler is not slower: without the background index all three build the preamble
+  in 18 - 20 s, and `clangd --check` builds it equally fast (above).
+- The gap appears only while the background index loads: the shards load in 3.6 - 4.1 s
+  in all three; afterwards the patched binary needs 5 - 5.5 s more for the preamble,
+  stock 2.9 s; the patched binary validates both missing `exact_coarse.cc` files, stock
+  one. Left as causes: the background index's unconditional patches (0009, 0010, 0022)
+  or LLVM 23.1.5 against stock's 23.1.6; an unpatched 23.1.5 build would tell (T-205).
+- In these batch sessions the preamble takes half as long with the background index
+  loading alongside (7 - 10 s) as alone (18 - 20 s): the Mac's timings here depend on
+  how the system schedules clangd's threads (UNVERIFIED: the quality of service macOS
+  gives a batch Emacs started from a shell), so they are soft; Arch's bind (D-057).
+
 ## Probes (session's scratch directory, not kept)
 `nav.el` with clangd's log written out, a delay before the query, a source opened
 first; `clangd --check` alternating patched and stock.

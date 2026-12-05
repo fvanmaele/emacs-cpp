@@ -42,6 +42,14 @@ clangd also refuses its index in that header, because RMO's TUs use four sets of
 and the header's shard was written by another set than its recorded includer's (the
 review's finding R2#1, T-183). O-99 and O-100 put the options to the owner.
 
+T-202 (owner 2026-12-05, D-227), the same day: the navigation patches add nothing to
+the later first `M-?` (the patched binary without its flags is as slow), and the
+compiler is not slower (all three equal with the background index off). The gap comes
+while the background index loads: its unconditional patches or LLVM 23.1.5 against
+23.1.6; an unpatched 23.1.5 build would tell (T-205). With the background index off,
+every preamble took twice as long (18 - 20 s), so these batch timings on the Mac depend
+on how the system schedules clangd's threads.
+
 ## Concepts explained
 - **Index shard.** clangd stores what it learned about each file in a file of its own
   under `.cache/clangd/index`; at startup it loads them all before the index can answer.

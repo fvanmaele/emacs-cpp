@@ -5,6 +5,9 @@
 ;; ("index", or "SITE QUERY RUN": one fresh clangd, the first and a repeated QUERY).
 ;; jsonrpc's request timeout (10 s as shipped) is raised to 300 s so a long wait is
 ;; measured, not cut; a time over 10 s is one the shipped config reports as a timeout.
+;; T-202 (after the run): S26_KIND `noflags' runs S26_CLANGD without the patched flags;
+;; S26_CLANGD_LOG, when set, receives clangd's log; each result line gives clangd's CPU
+;; time (`ps') right after the first answer; S26_EXTRA_ARGS adds clangd arguments.
 (require 'init-test)
 (init-test--load)
 (require 'eglot)
@@ -20,13 +23,15 @@
 (setq emacs-cpp-presets-state-file (getenv "S26_STATE"))
 (pcase s26-kind
   ("patched" (setq emacs-cpp-clangd-program s26-clangd))
-  ("stock" (setq emacs-cpp-clangd-program nil)
+  ((or "stock" "noflags") (setq emacs-cpp-clangd-program nil)
    (advice-add 'emacs-cpp-presets--clangd-program :override
                (lambda () (list s26-clangd))))
-  (_ (error "s26: S26_KIND is %S, not patched or stock" s26-kind)))
+  (_ (error "s26: S26_KIND is %S, not patched, stock or noflags" s26-kind)))
 ;; The patched clangd says which path answered at the verbose level.
 (advice-add 'emacs-cpp-presets--clangd-command :filter-return
-            (lambda (command) (append command '("--log=verbose"))))
+            (lambda (command)
+              (append command '("--log=verbose")
+                      (split-string (or (getenv "S26_EXTRA_ARGS") "")))))
 
 ;; Site: (NAME FILE REGEXP); point goes to the start of REGEXP's group 1.
 (defconst s26-sites
@@ -64,8 +69,8 @@
 
 (defun s26-path (server from)
   "Which path the patched clangd says answered, from its log after FROM."
-  (if (equal s26-kind "stock")
-      "stock"
+  (if (member s26-kind '("stock" "noflags"))
+      s26-kind
     (with-current-buffer (jsonrpc-stderr-buffer server)
       (let ((text (buffer-substring-no-properties from (point-max))))
         (cond ((string-match-p "answered from the index shard" text) "index")
@@ -99,6 +104,12 @@
     (accept-process-output nil 0.2)
     (list ms (s26-path server from) answer)))
 
+(defun s26-cpu (server)
+  "clangd's CPU time so far, as `ps' prints it."
+  (string-trim (shell-command-to-string
+                (format "ps -o time= -p %d"
+                        (process-id (jsonrpc--process server))))))
+
 (defun s26-show (answer)
   (if (stringp answer) (format "ERROR %s" answer) (format "%d loc" (length answer))))
 
@@ -111,14 +122,18 @@
       (goto-char (point-min))
       (unless (re-search-forward regexp nil t) (error "s26: %s not found in %s" regexp file))
       (goto-char (match-beginning 1))
-      (pcase-let ((`(,ms1 ,path1 ,answer1) (s26-ask query))
-                  (`(,ms2 ,path2 ,answer2) (s26-ask query)))
-        (s26-say "%s r%s %s %s: first %d ms [%s] %s; repeat %d ms [%s] %s; connect %d ms; line %d"
+      (pcase-let* ((`(,ms1 ,path1 ,answer1) (s26-ask query))
+                   (cpu (s26-cpu (eglot-current-server)))
+                   (`(,ms2 ,path2 ,answer2) (s26-ask query)))
+        (s26-say "%s r%s %s %s: first %d ms [%s] %s; repeat %d ms [%s] %s; connect %d ms; line %d; cpu %s"
                  s26-kind run site query ms1 path1 (s26-show answer1)
-                 ms2 path2 (s26-show answer2) connected (line-number-at-pos))
+                 ms2 path2 (s26-show answer2) connected (line-number-at-pos) cpu)
         (unless (stringp answer1)
           (s26-say "  locs %s r%s %s %s: %s" s26-kind run site query
                    (string-join answer1 " "))))
+      (when-let* ((file (getenv "S26_CLANGD_LOG")))
+        (with-current-buffer (jsonrpc-stderr-buffer (eglot-current-server))
+          (write-region nil nil file nil 'silent)))
       (eglot-shutdown (eglot-current-server)))))
 
 (defun s26-index ()
