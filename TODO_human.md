@@ -16,6 +16,50 @@ what the LLM cannot read itself. An approval another session asks the owner for 
 bench service's plan) is not an item.
 
 ## Run now
+- **H-46** (2026-12-05, unblocks T-174, D-225) A hand check on the Mac after every
+  package moved to its branch's tip (0154): diff-hl now draws its marks at the first idle
+  moment, and breadcrumb's separator is `>` without spaces upstream.
+  1. Quit every Emacs on the Mac, then start Emacs as usual.
+  2. Open a tracked C++ file of RMO-drafts, change one line, save with `C-x C-s`: within
+     a second a diff-hl mark shows in the fringe beside the line.
+  3. Press `C-x g`: magit's status buffer lists the change; press `q`.
+  4. In the file, press `C-/` until the change is gone, then `C-x C-s`: the mark goes.
+  5. Press `M-o`, press `<` and then `l` (the prompt narrows to symbols), then type:
+     `MetricBase`
+     Then `Enter` (point jumps to the class).
+  6. On a call of a method, press `M-?`: the references list opens (the first after
+     opening a file can take 6 - 10 s on RMO, S26).
+  7. Press `C-c t`: treemacs opens beside the file; `C-c t` again closes it.
+  8. Press `C-x C-a` and then `d`: dape asks for a configuration; `C-g` leaves.
+  9. Look at the line above the buffer (breadcrumb): its parts are separated by `>`.
+  Report back: each step that did not show what it says, and whether the `>` without
+  spaces in step 9 is fine.
+
+- **H-45** (2026-12-05, unblocks T-174, D-225) Every package at its branch's tip on
+  Arch: rebuild the packages, run the tests, time startup (the Mac: 222 tests, 0
+  unexpected, 2 skipped; startup median 0.548 s, 0.635 s before).
+  1. On the Mac, run:
+     `cd ~/source/repos/emacs-cpp && git push`
+     Then `Enter`.
+  2. On Arch, run:
+     `cd ~/source/repos/emacs-cpp && git pull --ff-only`
+     Then `Enter`.
+  3. On Arch, in the same terminal, run (it throws away the patched files inside `lib/`,
+     which step 4 writes again; nothing of yours lives there):
+     `git submodule update --init --force`
+     Then `Enter`.
+  4. On Arch, in the same terminal, run:
+     `make packages </dev/null`
+     Then `Enter`.
+  5. On Arch, in the same terminal, run:
+     `make test </dev/null`
+     Then `Enter`.
+  6. On Arch, in the same terminal, with nothing else running, run:
+     `sh scripts/measure-startup.sh 10`
+     Then `Enter`.
+  Report back: step 4's last line, step 5's `Ran ...` line and any FAILED names, step
+  6's `median` line.
+
 - **H-44** (2026-12-03, unblocks D-222, T-170, T-171) Delete the leftovers found at the
   standard's 2.21.0 upgrade, about 11 GB on the Mac: 44 clangd preamble files (5.3 GB) in
   the Mac's temporary directory, and the LLVM 23.1.1 and 23.1.3 sources (5.6 GB; the pin

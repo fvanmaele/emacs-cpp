@@ -119,6 +119,12 @@ focused graphical run on H-43.
 "Xeon W-2145" alone until the standard fixes it (D-223, T-169). `C-c l R`: an agent's
 review of the uncommitted changes (`claude -p`, read-only tools) as Flymake diagnostics,
 origin `claude-review` (D-224, T-172, 0153).
+2026-12-05: every package at its branch's tip, two patches rebased, diff-hl's rename
+followed (D-225, T-174, 0154; Arch on H-45, Mac hand check H-46); the standard's 2.23.0
+held, its checker fails under macOS awk (D-226, T-173). S26 FAIL (0155): virtual methods
+cost nothing extra; a first query waits for the shards' load or the file's parse; a header
+opened first answers wrong in both clangds (O-100, T-203); `M-?` on methods waits for the
+parse (O-99, T-202). Six-agent review folded in (0156): six fixes, rows T-178 .. T-201.
 
 2026-10-20: review of 5a23316 folded in (0084): MIT license (D-122), the Arch clangd
 followed pacman's LLVM through `make clangd` (D-123, T-111; superseded by D-207), match
@@ -372,7 +378,7 @@ Answer from the docs, not from memory; a miss means re-read, not edit.
 - New logic ships with tests. `make test` before committing code, on the machine at
   hand, Arch or the Mac (D-058). Docs-only commits skip it. Test in the profile you
   ship. `make test` runs in a temporary HOME; `REAL_HOME=1` uses the real one (D-104).
-- The suite runs in 94 - 103 s on the Mac (218 tests, 2026-12-03) and leaves nothing: its
+- The suite runs in 98 - 106 s on the Mac (222 tests, 2026-12-05) and leaves nothing: its
   HOME and its own TMPDIR are removed at exit (D-222). `make leftovers-check` fails when
   `packaging/` holds sources of a version no PKGBUILD builds.
 
