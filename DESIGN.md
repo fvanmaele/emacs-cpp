@@ -728,9 +728,9 @@ Known defects: none yet (nothing built).
   and a header with no known includer waits once, not at every edit (a load that
   stays counted stalled each edit by 5 s). Deferred: replacing an includer that left
   the compile database (T-156), refreshing a header's command once its includer is
-  known (T-157). Case against: a header opened first while its project is still
-  loading and then edited before the load ends keeps clangd's guessed command until
-  the file is opened again.
+  known (T-157; done by T-203, D-230, DESIGN 7.4). Case against: a header opened first
+  while its project is still loading and then edited before the load ends keeps
+  clangd's guessed command until the file is opened again (until T-203).
 - DECIDED D-059 (owner 2026-10-09, T-020, review 0031): patch 0008, pkgrel 6:
   `includerOf` answers a known includer at once, before waiting for the compile
   database; only an unknown header waits as D-046 / D-047 require. The load counter's
@@ -1378,6 +1378,34 @@ a header answers from an older parse while clangd builds the new one (8 - 20 s o
   T-203's reparse starts; D-232's case against).
 - **Not taken.** The header line (breadcrumb's), the fringe (D-232); a "guessed command"
   word from the patched clangd (O-103 (b)).
+
+### 7.4 A header parsed again once its includer is known (D-230, 2026-12-05)
+S27 (0157) found that a header opened before the stored shards load (patch 0006's 5 s
+wait ends first on RMO) is parsed with a command guessed from file names and keeps it
+until edited. Patch 0023 (T-203, pkgrel 6) parses it again once the index knows an
+includer with a command of its own.
+- **Signal.** The background index calls `Options::OnIncludersRecorded` when headers get
+  their first includer: after a project's stored shards are loaded and after a source is
+  indexed, outside its locks, on its own threads.
+- **Selection.** `IncluderFromIndexCDB` (the compile database of clangd's scheduler,
+  moved to its own header) remembers the files it gave a guessed command and forgets
+  them when it gives an includer's command or the file is closed. A file is selected
+  when it is open, remembered and its includer has a command; a source file has its
+  own command and is never selected.
+- **Main thread.** clangd's scheduler takes updates on its main thread only; the index's
+  thread asks the client for `workspace/semanticTokens/refresh` (once until it runs) and
+  the reply's handler, on the main thread, parses the selected files again
+  (`reparseFilesGivenIncluders`). Emacs 31's eglot answers the request. A client
+  without it keeps the guess until the file is edited (each edit asks for the command).
+- **Shutdown.** `~ClangdServer` stops the background index before the compile database
+  and the drafts its callback reads are destroyed.
+- **Cost.** The second parse with the includer's flags: on RMO's `metric.h` a 94 MB
+  preamble, 4.5 s at light load, 12 - 13 s under load, after a guessed parse of 0.5 s
+  (0159). Answers stay the guessed
+  parse's until it ends; the mode-line word (7.3) shows the parse.
+- **Not taken.** A thread-safe update path in clangd's scheduler (a larger patch over its
+  locking); a timer on the main thread (clangd's transport loop has none); the S27
+  prototype's reparse of every open file (written fresh, D-230).
 
 ## 8. Build (CMake presets)
 - DECIDED D-005: `CMakePresets.json` is the toolchain / profile mechanism; Emacs never
@@ -5659,7 +5687,7 @@ existing `~/.emacs` shadows `~/.emacs.d/init.el`); `custom-file` lives outside t
 | D-226 | 2026-12-05 | the standard's 2.23.0 held at 2.21.0: its checker does not compile under macOS awk; asked by handoff | Conventions | owner, T-173, T-169 |
 | D-227 | 2026-12-05 | O-99 (c): methods' references stay with the parse; the patched clangd's extra delay measured (T-202) | 7 | O-99, owner, S26 |
 | D-229 | 2026-12-05 | O-99 (a) by spike S28, first the `OverriddenBy` relations in RMO's shards; amends D-227 | 7 | O-99, owner, S26 |
-| D-230 | 2026-12-05 | O-101 (a): an open file parsed with a guessed command is parsed again once the includers are known (T-203); T-183 dropped | 7 | O-101, owner, S27 |
+| D-230 | 2026-12-05 | O-101 (a): an open file parsed with a guessed command is parsed again once the includers are known (T-203); T-183 dropped | 7, 7.4 | O-101, owner, S27 |
 | D-231 | 2026-12-05 | O-102 (a): S28's criteria as proposed; T-209 runs it | 7 | O-102, owner, S28 |
 | D-232 | 2026-12-05 | O-103 (a): a mode-line word while clangd's parse of the buffer is not done, from clangd's file status (T-210) | 7 | O-103, owner |
 | D-233 | 2026-12-05 | O-104 (a): breadcrumb patch file, a scan with no Imenu index is asked again (T-211) | 7 | O-104, owner, H-46 |

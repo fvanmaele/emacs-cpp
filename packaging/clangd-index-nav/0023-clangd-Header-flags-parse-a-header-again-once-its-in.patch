@@ -1,0 +1,599 @@
+From 8afd7514bcf49d94aeede1e9e6ddda2fba6a8913 Mon Sep 17 00:00:00 2001
+From: Ferdinand Vanmaele <info@fvanmaele.de>
+Date: Sat, 5 Dec 2026 16:23:04 +0100
+Subject: [PATCH] [clangd] Header flags: parse a header again once its includer
+ is known
+
+A header opened before the background index loaded its stored shards
+(patch 0006's wait of 5 s ends first on a large project) was parsed with
+a command guessed from file names and kept it until its next edit: its
+AST answered with the wrong flags (S26, S27 on RMO-drafts: find
+references in metric.h gave the declaration only).
+
+The background index now calls Options::OnIncludersRecorded when headers
+get their first includer (stored shards loaded, a source indexed).
+IncluderFromIndexCDB, moved to its own header, remembers the files it
+gave a guessed command; ClangdServer calls
+Callbacks::onIncluderCommandsKnown, once at a time, when an open one
+would get its includer's command now. TUScheduler takes updates on the
+main thread only: ClangdLSPServer sends workspace/semanticTokens/refresh
+and, in the reply's handler, ClangdServer::reparseFilesGivenIncluders()
+parses those files again. A source file has a command of its own and is
+never selected. A client without the refresh request keeps the guess
+until the file is edited.
+
+~ClangdServer stops the background index before the compile database
+and the drafts its callback reads.
+
+ClangdTests 1439/1439 (new: IncludersRecordedCallback,
+HeaderGuessedBeforeTheLoadGetsItsIncluderCommand).
+---
+ clang-tools-extra/clangd/ClangdLSPServer.cpp  |  17 +++
+ clang-tools-extra/clangd/ClangdLSPServer.h    |   1 +
+ clang-tools-extra/clangd/ClangdServer.cpp     | 132 +++++++++++++-----
+ clang-tools-extra/clangd/ClangdServer.h       |  18 ++-
+ .../clangd/IncluderFromIndexCDB.h             |  63 +++++++++
+ clang-tools-extra/clangd/index/Background.cpp |  16 ++-
+ clang-tools-extra/clangd/index/Background.h   |   9 +-
+ .../clangd/unittests/BackgroundIndexTests.cpp | 115 +++++++++++++++
+ 8 files changed, 328 insertions(+), 43 deletions(-)
+ create mode 100644 clang-tools-extra/clangd/IncluderFromIndexCDB.h
+
+diff --git a/clang-tools-extra/clangd/ClangdLSPServer.cpp b/clang-tools-extra/clangd/ClangdLSPServer.cpp
+index 1a22b45..a80ad19 100644
+--- a/clang-tools-extra/clangd/ClangdLSPServer.cpp
++++ b/clang-tools-extra/clangd/ClangdLSPServer.cpp
+@@ -1950,6 +1950,23 @@ void ClangdLSPServer::onFileUpdated(PathRef File, const TUStatus &Status) {
+   NotifyFileStatus(Status.render(File));
+ }
+ 
++void ClangdLSPServer::onIncluderCommandsKnown() {
++  if (!SemanticTokensRefresh) {
++    vlog("Open headers keep their guessed commands until edited: the client "
++         "takes no refresh request");
++    return;
++  }
++  // TUScheduler takes updates on the main thread only, where the reply to a
++  // request sent to the client is handled. The refresh is due anyway: the
++  // headers' tokens change with their commands.
++  SemanticTokensRefresh(NoParams{}, [this](llvm::Expected<std::nullptr_t> E) {
++    if (!E)
++      vlog("Failed to refresh semantic tokens: {0}", E.takeError());
++    if (Server)
++      Server->reparseFilesGivenIncluders();
++  });
++}
++
+ void ClangdLSPServer::onSemanticsMaybeChanged(PathRef File) {
+   if (SemanticTokensRefresh) {
+     SemanticTokensRefresh(NoParams{}, [](llvm::Expected<std::nullptr_t> E) {
+diff --git a/clang-tools-extra/clangd/ClangdLSPServer.h b/clang-tools-extra/clangd/ClangdLSPServer.h
+index 6ada3fd..2bf1397 100644
+--- a/clang-tools-extra/clangd/ClangdLSPServer.h
++++ b/clang-tools-extra/clangd/ClangdLSPServer.h
+@@ -92,6 +92,7 @@ private:
+   void onFileUpdated(PathRef File, const TUStatus &Status) override;
+   void onBackgroundIndexProgress(const BackgroundQueue::Stats &Stats) override;
+   void onSemanticsMaybeChanged(PathRef File) override;
++  void onIncluderCommandsKnown() override;
+   void onInactiveRegionsReady(PathRef File,
+                               std::vector<Range> InactiveRegions) override;
+ 
+diff --git a/clang-tools-extra/clangd/ClangdServer.cpp b/clang-tools-extra/clangd/ClangdServer.cpp
+index 264bcc2..22f9536 100644
+--- a/clang-tools-extra/clangd/ClangdServer.cpp
++++ b/clang-tools-extra/clangd/ClangdServer.cpp
+@@ -59,45 +59,69 @@
+ 
+ namespace clang {
+ namespace clangd {
+-namespace {
+ 
+-// The compile database of the TUScheduler with HeaderFlagsFromIndex: a file
+-// without a reliable command (a header: the database guesses one from file
+-// names) borrows the command of a source file that includes it according to
+-// the background index. TUScheduler's own includer cache (open files that were
+-// parsed) still takes precedence, as for any command that is not reliable.
+-class IncluderFromIndexCDB : public DelegatingCDB {
+-public:
+-  IncluderFromIndexCDB(const GlobalCompilationDatabase &Base,
+-                       const std::unique_ptr<BackgroundIndex> &Index)
+-      : DelegatingCDB(&Base), Index(Index) {}
+-
+-  std::optional<tooling::CompileCommand>
+-  getCompileCommand(PathRef File) const override {
+-    auto Cmd = DelegatingCDB::getCompileCommand(File);
+-    if ((Cmd && Cmd->Heuristic.empty()) || !Index)
+-      return Cmd;
+-    auto Includer = Index->includerOf(File, std::chrono::seconds(5));
+-    if (!Includer) {
+-      vlog("Compile command for {0}: no source file includes it in the index",
+-           File);
+-      return Cmd;
+-    }
+-    auto IncluderCmd = DelegatingCDB::getCompileCommand(*Includer);
+-    if (!IncluderCmd || !IncluderCmd->Heuristic.empty()) {
+-      vlog("Compile command for {0}: {1} includes it, but has no command",
+-           File, *Includer);
+-      return Cmd;
+-    }
+-    vlog("Compile command for {0} from {1}, which includes it (index)", File,
+-         *Includer);
+-    return tooling::transferCompileCommand(std::move(*IncluderCmd), File);
++IncluderFromIndexCDB::IncluderFromIndexCDB(
++    const GlobalCompilationDatabase &Base,
++    const std::unique_ptr<BackgroundIndex> &Index)
++    : DelegatingCDB(&Base), Index(Index) {}
++
++std::optional<tooling::CompileCommand>
++IncluderFromIndexCDB::reliableCommand(PathRef Includer) const {
++  auto Cmd = DelegatingCDB::getCompileCommand(Includer);
++  if (!Cmd || !Cmd->Heuristic.empty())
++    return std::nullopt;
++  return Cmd;
++}
++
++std::optional<tooling::CompileCommand>
++IncluderFromIndexCDB::getCompileCommand(PathRef File) const {
++  auto Cmd = DelegatingCDB::getCompileCommand(File);
++  if ((Cmd && Cmd->Heuristic.empty()) || !Index)
++    return Cmd;
++  auto Guess = [&] {
++    std::lock_guard<std::mutex> Lock(GuessedMu);
++    Guessed.insert(File);
++    return Cmd;
++  };
++  auto Includer = Index->includerOf(File, std::chrono::seconds(5));
++  if (!Includer) {
++    vlog("Compile command for {0}: no source file includes it in the index",
++         File);
++    return Guess();
+   }
++  auto IncluderCmd = reliableCommand(*Includer);
++  if (!IncluderCmd) {
++    vlog("Compile command for {0}: {1} includes it, but has no command",
++         File, *Includer);
++    return Guess();
++  }
++  {
++    std::lock_guard<std::mutex> Lock(GuessedMu);
++    Guessed.erase(File);
++  }
++  vlog("Compile command for {0} from {1}, which includes it (index)", File,
++       *Includer);
++  return tooling::transferCompileCommand(std::move(*IncluderCmd), File);
++}
+ 
+-private:
+-  // Set after construction (ClangdServer creates the index later).
+-  const std::unique_ptr<BackgroundIndex> &Index;
+-};
++bool IncluderFromIndexCDB::wouldGetIncluderCommand(PathRef File) const {
++  {
++    std::lock_guard<std::mutex> Lock(GuessedMu);
++    if (!Guessed.contains(File))
++      return false;
++  }
++  if (!Index)
++    return false;
++  auto Includer = Index->knownIncluderOf(File);
++  return Includer && reliableCommand(*Includer);
++}
++
++void IncluderFromIndexCDB::forget(PathRef File) {
++  std::lock_guard<std::mutex> Lock(GuessedMu);
++  Guessed.erase(File);
++}
++
++namespace {
+ 
+ // Tracks number of times a tweak has been offered.
+ static constexpr trace::Metric TweakAvailable(
+@@ -303,6 +327,20 @@ ClangdServer::ClangdServer(const GlobalCompilationDatabase &CDB,
+     };
+     BGOpts.ContextProvider = Opts.ContextProvider;
+     BGOpts.SupportContainedRefs = Opts.EnableOutgoingCalls;
++    // An open file given a guessed command (a header opened before the index
++    // knew its includer) is parsed again with its includer's command; only
++    // the main thread may ask for that, so ask the client once at a time.
++    if (SchedulerCDB)
++      BGOpts.OnIncludersRecorded = [this, Callbacks] {
++        if (!Callbacks || ShuttingDown || ReparseAsked)
++          return;
++        for (const Path &File : DraftMgr.getActiveFiles())
++          if (SchedulerCDB->wouldGetIncluderCommand(File)) {
++            if (!ReparseAsked.exchange(true))
++              Callbacks->onIncluderCommandsKnown();
++            return;
++          }
++      };
+     BackgroundIdx = std::make_unique<BackgroundIndex>(
+         TFS, CDB,
+         BackgroundIndexStorage::createDiskBackedStorageFactory(
+@@ -341,6 +379,10 @@ ClangdServer::~ClangdServer() {
+     for (auto &Mod : *FeatureModules)
+       Mod.blockUntilIdle(Deadline::infinity());
+   }
++  // The background index's threads call OnIncludersRecorded, which reads
++  // SchedulerCDB and DraftMgr: stop them while those are alive (members are
++  // destroyed in reverse order, BackgroundIdx after both).
++  BackgroundIdx.reset();
+ }
+ 
+ void ClangdServer::addDocument(PathRef File, llvm::StringRef Contents,
+@@ -379,6 +421,22 @@ void ClangdServer::reparseOpenFilesIfNeeded(
+                     WantDiagnostics::Auto);
+ }
+ 
++void ClangdServer::reparseFilesGivenIncluders() {
++  if (!SchedulerCDB)
++    return;
++  // Cleared first: includers recorded from here on ask again.
++  ReparseAsked = false;
++  reparseOpenFilesIfNeeded([&](llvm::StringRef File) {
++    if (!SchedulerCDB->wouldGetIncluderCommand(File))
++      return false;
++    // Not selected again before its update asks for the new command.
++    SchedulerCDB->forget(File);
++    vlog("Parsing {0} again: its includer's command replaces a guessed one",
++         File);
++    return true;
++  });
++}
++
+ std::shared_ptr<const std::string> ClangdServer::getDraft(PathRef File) const {
+   auto Draft = DraftMgr.getDraft(File);
+   if (!Draft)
+@@ -466,6 +524,8 @@ ClangdServer::createConfiguredContextProvider(const config::Provider *Provider,
+ void ClangdServer::removeDocument(PathRef File) {
+   DraftMgr.removeDraft(File);
+   WorkScheduler->remove(File);
++  if (SchedulerCDB)
++    SchedulerCDB->forget(File);
+ }
+ 
+ void ClangdServer::codeComplete(PathRef File, Position Pos,
+diff --git a/clang-tools-extra/clangd/ClangdServer.h b/clang-tools-extra/clangd/ClangdServer.h
+index a889d02..adc0d0c 100644
+--- a/clang-tools-extra/clangd/ClangdServer.h
++++ b/clang-tools-extra/clangd/ClangdServer.h
+@@ -17,6 +17,7 @@
+ #include "FindSymbols.h"
+ #include "GlobalCompilationDatabase.h"
+ #include "Hover.h"
++#include "IncluderFromIndexCDB.h"
+ #include "ModulesBuilder.h"
+ #include "Protocol.h"
+ #include "SemanticHighlighting.h"
+@@ -88,6 +89,13 @@ public:
+     /// should tell the client to refresh.
+     virtual void onSemanticsMaybeChanged(PathRef File) {}
+ 
++    /// Called by ClangdServer, on a thread of the background index, when an
++    /// open file given a guessed command (a header opened before the index
++    /// knew its includer) would get its includer's command now. The client
++    /// should call reparseFilesGivenIncluders() on the main thread; the next
++    /// call comes after that.
++    virtual void onIncluderCommandsKnown() {}
++
+     /// Called by ClangdServer when some \p InactiveRegions for \p File are
+     /// ready.
+     virtual void onInactiveRegionsReady(PathRef File,
+@@ -266,6 +274,11 @@ public:
+   void reparseOpenFilesIfNeeded(
+       llvm::function_ref<bool(llvm::StringRef File)> Filter);
+ 
++  /// Parses again the open files given a guessed command that would get
++  /// their includer's command now (see Callbacks::onIncluderCommandsKnown).
++  /// Main thread only, as addDocument.
++  void reparseFilesGivenIncluders();
++
+   /// Run code completion for \p File at \p Pos.
+   ///
+   /// This method should only be called for currently tracked files.
+@@ -571,7 +584,10 @@ private:
+   std::optional<std::string> WorkspaceRoot;
+   std::optional<AsyncTaskRunner> IndexTasks; // for stdlib indexing.
+   // With HeaderFlagsFromIndex: the compile database WorkScheduler uses.
+-  std::unique_ptr<GlobalCompilationDatabase> SchedulerCDB;
++  std::unique_ptr<IncluderFromIndexCDB> SchedulerCDB;
++  // Callbacks::onIncluderCommandsKnown was called and
++  // reparseFilesGivenIncluders has not run since.
++  std::atomic<bool> ReparseAsked{false};
+   std::optional<TUScheduler> WorkScheduler;
+   // Invalidation policy used for actions that we assume are "transient".
+   TUScheduler::ASTActionInvalidation Transient;
+diff --git a/clang-tools-extra/clangd/IncluderFromIndexCDB.h b/clang-tools-extra/clangd/IncluderFromIndexCDB.h
+new file mode 100644
+index 0000000..a6e5565
+--- /dev/null
++++ b/clang-tools-extra/clangd/IncluderFromIndexCDB.h
+@@ -0,0 +1,63 @@
++//===--- IncluderFromIndexCDB.h - A header's command from its includer -*- C++-*-===//
++//
++// Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
++// See https://llvm.org/LICENSE.txt for license information.
++// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
++//
++//===----------------------------------------------------------------------===//
++
++#ifndef LLVM_CLANG_TOOLS_EXTRA_CLANGD_INCLUDERFROMINDEXCDB_H
++#define LLVM_CLANG_TOOLS_EXTRA_CLANGD_INCLUDERFROMINDEXCDB_H
++
++#include "GlobalCompilationDatabase.h"
++#include "index/Background.h"
++#include "support/Path.h"
++#include "llvm/ADT/StringSet.h"
++#include <memory>
++#include <mutex>
++#include <optional>
++
++namespace clang {
++namespace clangd {
++
++// The compile database of the TUScheduler with HeaderFlagsFromIndex: a file
++// without a reliable command (a header: the database guesses one from file
++// names) borrows the command of a source file that includes it according to
++// the background index. TUScheduler's own includer cache (open files that were
++// parsed) still takes precedence, as for any command that is not reliable.
++//
++// A file given a guessed command (a header opened before the index knew its
++// includer) is remembered until it is given an includer's command, so that
++// ClangdServer can parse it again once the index knows the includer.
++class IncluderFromIndexCDB : public DelegatingCDB {
++public:
++  IncluderFromIndexCDB(const GlobalCompilationDatabase &Base,
++                       const std::unique_ptr<BackgroundIndex> &Index);
++
++  std::optional<tooling::CompileCommand>
++  getCompileCommand(PathRef File) const override;
++
++  /// Whether \p File was last given a guessed command and the index now knows
++  /// a source file that includes it and has a command of its own: asked
++  /// again, \p File would get that source file's command.
++  bool wouldGetIncluderCommand(PathRef File) const;
++
++  /// Forgets that \p File was given a guessed command (it was closed).
++  void forget(PathRef File);
++
++private:
++  // The command of \p Includer if the base database has a reliable one.
++  std::optional<tooling::CompileCommand>
++  reliableCommand(PathRef Includer) const;
++
++  // Set after construction (ClangdServer creates the index later).
++  const std::unique_ptr<BackgroundIndex> &Index;
++  // Files last given a guessed command.
++  mutable std::mutex GuessedMu;
++  mutable llvm::StringSet<> Guessed;
++};
++
++} // namespace clangd
++} // namespace clang
++
++#endif
+diff --git a/clang-tools-extra/clangd/index/Background.cpp b/clang-tools-extra/clangd/index/Background.cpp
+index 17e41fd..b654109 100644
+--- a/clang-tools-extra/clangd/index/Background.cpp
++++ b/clang-tools-extra/clangd/index/Background.cpp
+@@ -185,6 +185,7 @@ BackgroundIndex::BackgroundIndex(
+       ContextProvider(std::move(Opts.ContextProvider)),
+       IndexedSymbols(IndexContents::All, Opts.SupportContainedRefs),
+       Rebuilder(this, &IndexedSymbols, Opts.ThreadPoolSize),
++      OnIncludersRecorded(std::move(Opts.OnIncludersRecorded)),
+       IndexStorageFactory(std::move(IndexStorageFactory)),
+       Queue(std::move(Opts.OnProgress)),
+       CommandsChanged(
+@@ -283,12 +284,14 @@ std::unique_ptr<IndexFileIn> BackgroundIndex::loadShard(PathRef File) {
+   return IndexStorageFactory(File)->loadShard(File);
+ }
+ 
+-void BackgroundIndex::recordIncluders(
++size_t BackgroundIndex::recordIncluders(
+     llvm::ArrayRef<std::pair<std::string, std::string>> HeaderAndTU) {
+   std::lock_guard<std::mutex> Lock(IncludersMu);
++  size_t First = 0;
+   for (const auto &[Header, TU] : HeaderAndTU)
+-    if (Header != TU)
+-      Includers.try_emplace(Header, TU);
++    if (Header != TU && Includers.try_emplace(Header, TU).second)
++      ++First;
++  return First;
+ }
+ 
+ std::string BackgroundIndex::realDirectoryPath(PathRef Header) const {
+@@ -379,7 +382,8 @@ void BackgroundIndex::update(
+       FilesToUpdate[IGN.URI] = {std::move(*AbsPath), IGN.Digest};
+   }
+ 
+-  recordIncluders(HeaderAndTU);
++  if (recordIncluders(HeaderAndTU) && OnIncludersRecorded)
++    OnIncludersRecorded();
+ 
+   // Shard slabs into files.
+   FileShardedIndex ShardedIndex(std::move(Index));
+@@ -587,11 +591,13 @@ BackgroundIndex::loadProject(std::vector<std::string> MainFiles) {
+     for (const auto &LS : Result)
+       if (LS.Shard)
+         HeaderAndTU.emplace_back(LS.AbsolutePath, LS.DependentTU);
+-    recordIncluders(HeaderAndTU);
++    size_t First = recordIncluders(HeaderAndTU);
+     // The includers are known now: release includerOf() here, not after the
+     // symbols are merged and the index is rebuilt below (about 0.6 s on a
+     // deal.II-sized project).
+     projectLoadFinished();
++    if (First && OnIncludersRecorded)
++      OnIncludersRecorded();
+   }
+   size_t LoadedShards = 0;
+   {
+diff --git a/clang-tools-extra/clangd/index/Background.h b/clang-tools-extra/clangd/index/Background.h
+index e9b3c91..5541936 100644
+--- a/clang-tools-extra/clangd/index/Background.h
++++ b/clang-tools-extra/clangd/index/Background.h
+@@ -150,6 +150,10 @@ public:
+     // Whether the index needs to support the containedRefs() operation.
+     // May use extra memory.
+     bool SupportContainedRefs = true;
++    // Called after headers that had no recorded includer got one: when the
++    // stored shards are loaded, and when a source is indexed. Runs on the
++    // index's threads, outside its locks.
++    std::function<void()> OnIncludersRecorded = nullptr;
+   };
+ 
+   /// Creates a new background index and starts its threads.
+@@ -271,6 +275,8 @@ private:
+   unsigned ShardsLoading = 0;
+   std::mutex IncludersMu;
+   std::condition_variable IncludersChanged;
++  // See Options::OnIncludersRecorded.
++  std::function<void()> OnIncludersRecorded;
+   // Main files (real directory path) queued for indexing -> 0 while queued or
+   // being indexed, then the TU's number from the rebuilder (served once
+   // Rebuilder.servedTUs() reaches it), or ReindexFailed.
+@@ -283,7 +289,8 @@ private:
+   // Marks \p MainFiles as queued; returns those the queue will accept.
+   std::vector<std::string> markQueued(std::vector<std::string> MainFiles);
+   void markIndexed(PathRef MainFile, unsigned Number);
+-  void recordIncluders(llvm::ArrayRef<std::pair<std::string, std::string>>
++  // Returns how many headers got their first includer.
++  size_t recordIncluders(llvm::ArrayRef<std::pair<std::string, std::string>>
+                            HeaderAndTU);
+ 
+   BackgroundIndexStorage::Factory IndexStorageFactory;
+diff --git a/clang-tools-extra/clangd/unittests/BackgroundIndexTests.cpp b/clang-tools-extra/clangd/unittests/BackgroundIndexTests.cpp
+index 954d68b..bfa7a1c 100644
+--- a/clang-tools-extra/clangd/unittests/BackgroundIndexTests.cpp
++++ b/clang-tools-extra/clangd/unittests/BackgroundIndexTests.cpp
+@@ -2,6 +2,7 @@
+ #include "CompileCommands.h"
+ #include "Config.h"
+ #include "Headers.h"
++#include "IncluderFromIndexCDB.h"
+ #include "SyncAPI.h"
+ #include "TestFS.h"
+ #include "TestTU.h"
+@@ -1186,6 +1187,120 @@ TEST_F(BackgroundIndexTest, IncluderOfHeaders) {
+   }
+ }
+ 
++TEST_F(BackgroundIndexTest, IncludersRecordedCallback) {
++  // OnIncludersRecorded runs when headers get their first includer: when a
++  // source is indexed and when stored shards are loaded, not when a source is
++  // indexed again or its shards hold no new header.
++  MockFS FS;
++  FS.Files[testPath("root/inc/b.h")] = "int b();";
++  FS.Files[testPath("root/inc/a.h")] = "#include \"b.h\"\nint a();";
++  std::string MainPath = testPath("root/src/A.cc");
++  FS.Files[MainPath] = "#include <a.h>\nint main() { return a() + b(); }";
++  llvm::StringMap<std::string> Storage;
++  size_t CacheHits = 0;
++  MemoryShardStorage MSS(Storage, CacheHits);
++  tooling::CompileCommand Cmd;
++  Cmd.Filename = MainPath;
++  Cmd.Directory = testPath("root");
++  Cmd.CommandLine = {"clang++", "-I" + testPath("root/inc"), MainPath};
++  std::atomic<int> Recorded{0};
++  BackgroundIndex::Options Opts;
++  Opts.OnIncludersRecorded = [&] { ++Recorded; };
++
++  {
++    OverlayCDB CDB(/*Base=*/nullptr);
++    BackgroundIndex Idx(FS, CDB, [&](llvm::StringRef) { return &MSS; }, Opts);
++    CDB.setCompileCommand(MainPath, Cmd);
++    ASSERT_TRUE(Idx.blockUntilIdleForTest());
++    EXPECT_EQ(Recorded, 1);
++    FS.Files[MainPath] = "#include <a.h>\nint main() { return a(); }";
++    Idx.enqueue({MainPath});
++    ASSERT_TRUE(Idx.blockUntilIdleForTest());
++    EXPECT_EQ(Recorded, 1);
++  }
++  {
++    Recorded = 0;
++    CacheHits = 0;
++    OverlayCDB CDB(/*Base=*/nullptr);
++    BackgroundIndex Idx(FS, CDB, [&](llvm::StringRef) { return &MSS; }, Opts);
++    CDB.setCompileCommand(MainPath, Cmd);
++    ASSERT_TRUE(Idx.blockUntilIdleForTest());
++    EXPECT_EQ(CacheHits, 3U); // A.cc, a.h, b.h loaded; nothing re-indexed.
++    EXPECT_EQ(Recorded, 1);
++  }
++}
++
++TEST_F(BackgroundIndexTest, HeaderGuessedBeforeTheLoadGetsItsIncluderCommand) {
++  // A header opened before the stored shards are loaded gets a guessed
++  // command; once the load records its includer, the database reports that
++  // it would get the includer's command (ClangdServer then parses it again)
++  // and gives it. A source file has a command of its own and is never
++  // reported.
++  MockFS FS;
++  FS.Files[testPath("root/inc/b.h")] = "int b();";
++  FS.Files[testPath("root/inc/unused.h")] = "int u();";
++  std::string MainPath = testPath("root/src/A.cc");
++  FS.Files[MainPath] = "#include <b.h>\nint main() { return b(); }";
++  llvm::StringMap<std::string> Storage;
++  size_t CacheHits = 0;
++  MemoryShardStorage MSS(Storage, CacheHits);
++  tooling::CompileCommand Cmd;
++  Cmd.Filename = MainPath;
++  Cmd.Directory = testPath("root");
++  Cmd.CommandLine = {"clang++", "-I" + testPath("root/inc"), MainPath};
++  {
++    OverlayCDB CDB(/*Base=*/nullptr);
++    BackgroundIndex Idx(FS, CDB, [&](llvm::StringRef) { return &MSS; },
++                        /*Opts=*/{});
++    CDB.setCompileCommand(MainPath, Cmd);
++    ASSERT_TRUE(Idx.blockUntilIdleForTest());
++  }
++
++  std::string Header = testPath("root/inc/b.h");
++  std::string Unused = testPath("root/inc/unused.h");
++  OverlayCDB CDB(/*Base=*/nullptr);
++  std::unique_ptr<BackgroundIndex> Idx;
++  IncluderFromIndexCDB HeaderCDB(CDB, Idx);
++  std::atomic<int> Recorded{0};
++  BackgroundIndex::Options Opts;
++  Opts.OnIncludersRecorded = [&] {
++    // Asked from the index's thread, as ClangdServer does.
++    EXPECT_TRUE(HeaderCDB.wouldGetIncluderCommand(Header));
++    ++Recorded;
++  };
++  Idx = std::make_unique<BackgroundIndex>(
++      FS, CDB, [&](llvm::StringRef) { return &MSS; }, std::move(Opts));
++
++  // Opened before the project is handed to the index: no includer, a guess.
++  EXPECT_FALSE(HeaderCDB.getCompileCommand(Header));
++  EXPECT_FALSE(HeaderCDB.getCompileCommand(Unused));
++  EXPECT_FALSE(HeaderCDB.wouldGetIncluderCommand(Header));
++
++  CDB.setCompileCommand(MainPath, Cmd);
++  ASSERT_TRUE(Idx->blockUntilIdleForTest());
++  EXPECT_EQ(Recorded, 1);
++  EXPECT_EQ(CacheHits, 2U); // A.cc, b.h loaded; nothing re-indexed.
++
++  // The source file: its own command, not reported.
++  auto MainCmd = HeaderCDB.getCompileCommand(MainPath);
++  ASSERT_TRUE(MainCmd);
++  EXPECT_EQ(MainCmd->CommandLine, Cmd.CommandLine);
++  EXPECT_FALSE(HeaderCDB.wouldGetIncluderCommand(MainPath));
++  // Still no includer: not reported.
++  EXPECT_FALSE(HeaderCDB.wouldGetIncluderCommand(Unused));
++
++  EXPECT_TRUE(HeaderCDB.wouldGetIncluderCommand(Header));
++  // Forgotten (closed, or selected for a new parse): not reported again.
++  HeaderCDB.forget(Header);
++  EXPECT_FALSE(HeaderCDB.wouldGetIncluderCommand(Header));
++  auto HeaderCmd = HeaderCDB.getCompileCommand(Header);
++  ASSERT_TRUE(HeaderCmd);
++  EXPECT_EQ(HeaderCmd->Filename, Header);
++  EXPECT_THAT(HeaderCmd->CommandLine, Contains("-I" + testPath("root/inc")));
++  EXPECT_FALSE(HeaderCDB.wouldGetIncluderCommand(Header));
++  Idx.reset();
++}
++
+ // A compile database that announces its commands only when asked to become
+ // idle, as DirectoryBasedGlobalCompilationDatabase announces a newly found
+ // project on its broadcast thread some time after the first lookup.
+-- 
+2.56.1
+
