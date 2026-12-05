@@ -633,6 +633,14 @@ Known defects: none yet (nothing built).
   Built in T-033 (0042, pkgrel 7): on RMO (Mac) one session rewrote the five flagged
   shards; after a restart their first `M-.` took 5 ms - 2.7 s instead of 7.4 - 12.6 s;
   ClangdTests 1414 / 1414. pkgrel 7 on Arch, S9 run 4 unchanged (owner 2026-10-09).
+- DECIDED D-235 (owner 2026-12-05: "(b) Reindex" for T-212; S28 finding 1, 0160;
+  amends D-212 (5)): at startup the background index reindexes every TU whose stored
+  compile command differs from its current one (patch 0017's comparison) and rewrites
+  all of that TU's shards, its headers' too, with the new command; until its reindex is
+  served the TU answers from the parse (patch 0021). Patch 0024 (T-212, tier 2,
+  DESIGN 7.5). Case against: after an SDK or LLVM update, a clangd at another path or a
+  preset switch, each project is reindexed once (S27's copy of RMO: about 80 s of all
+  cores on the Mac; a project of thousands of TUs: much longer).
 - DECIDED D-234 (owner 2026-12-05: "O-105 (a)"; S28 PASS, 0160; supersedes D-212 (4)):
   references of instance methods, destructors and conversion functions answer from the
   index as stock's `findReferences` gathers them from the parse: the method's own
@@ -725,7 +733,8 @@ Known defects: none yet (nothing built).
   macro body's symbols are not). (4) References of instance methods, destructors and
   conversion functions come from the AST (overrides, which the index cannot see;
   superseded by D-234: S28 found them in the index's relations).
-  (5) A shard indexed with another compile command does not answer. (6) An answer
+  (5) A shard indexed with another compile command does not answer (amended by D-235:
+  such a TU is reindexed at startup). (6) An answer
   that locates nothing leaves the answer to the AST. Not taken: the triple SHA1 of the
   file per request (about 0.2 ms on 200 KB), the `#include` text scan (fails safe),
   header edits in the staleness check, the limit counted before duplicates, UTF-16
@@ -1416,6 +1425,38 @@ includer with a command of its own.
 - **Not taken.** A thread-safe update path in clangd's scheduler (a larger patch over its
   locking); a timer on the main thread (clangd's transport loop has none); the S27
   prototype's reparse of every open file (written fresh, D-230).
+
+### 7.5 A TU reindexed when its compile command changed (D-235, 2026-12-05)
+Patch 0017 (D-212 (5)) declines a source's shard indexed with another compile command.
+The stored command holds what clangd adds itself: `-resource-dir` (its path and LLVM
+version) and on the Mac `-isysroot` with the SDK's versioned path
+(`MacOSX27.2.sdk`); the loader reindexed only on a changed digest or an indexing error,
+so after an SDK or LLVM update, a clangd at another path or a preset switch every source
+answered from its parse until the file changed (S28 finding 1). Patch 0024 (T-212):
+- **Check.** `loadProject` compares each loaded TU shard's stored command with the
+  compile database's current one through `shardCommandMatches`, the comparison patch
+  0017 answers by, and queues a TU that differs with the stale and errored ones
+  (`markQueued`): until its reindex is served it answers from the parse (patch 0021).
+- **Rewrite.** The reindex of such a TU rewrites every shard it produces, its headers'
+  too, not only those whose digest changed, so a header's stored command follows (patch
+  0020 compares it with the includer's command).
+- **Cost.** One reindex per project after such a change (numbers in 0161).
+- **Not taken.** Leaving clangd's own additions out of the comparison (T-212 (a):
+  shards indexed against an old SDK keep answering); both (T-212 (c)).
+
+### 7.6 References of methods from the index (D-234, 2026-12-05)
+S28 (0160) answered `M-?` on methods from the index with stock's locations. Patch 0025
+(T-213) replaces patch 0016's exclusion of methods (D-212 (4)) in
+`findReferencesToIndexedSymbols`: for an instance method, destructor or conversion
+function the answer gathers what stock's `findReferences` gathers from the parse:
+- the method's own references;
+- the declaration (when it is not the definition) and the definition of each direct
+  override (`relations`, OverriddenBy);
+- the references of the methods it overrides, recursively (`reverseRelations`), without
+  declaration attributes.
+A method without relations is answered with its own references, as stock does for a
+method that is not virtual. Numbers in 0162. Not taken: the prototype's code (written
+fresh); `textDocument/implementation` (stays with the parse).
 
 ## 8. Build (CMake presets)
 - DECIDED D-005: `CMakePresets.json` is the toolchain / profile mechanism; Emacs never
@@ -5721,7 +5762,8 @@ existing `~/.emacs` shadows `~/.emacs.d/init.el`); `custom-file` lives outside t
 | D-231 | 2026-12-05 | O-102 (a): S28's criteria as proposed; T-209 runs it | 7 | O-102, owner, S28 |
 | D-232 | 2026-12-05 | O-103 (a): a mode-line word while clangd's parse of the buffer is not done, from clangd's file status (T-210) | 7 | O-103, owner |
 | D-233 | 2026-12-05 | O-104 (a): breadcrumb patch file, a scan with no Imenu index is asked again (T-211) | 7 | O-104, owner, H-46 |
-| D-234 | 2026-12-05 | O-105 (a): references of methods from the index with overrides and overridden methods (T-213); supersedes D-212 (4) | 7 | O-105, owner, S28 |
+| D-234 | 2026-12-05 | O-105 (a): references of methods from the index with overrides and overridden methods (T-213); supersedes D-212 (4) | 7, 7.6 | O-105, owner, S28 |
+| D-235 | 2026-12-05 | T-212 (b): a TU whose stored command differs from its current one is reindexed at startup, its headers' shards rewritten (patch 0024) | 7, 7.5 | T-212, owner, S28 |
 | D-228 | 2026-12-05 | O-100 (c): a header gets its includer's command once the shards load, its shard keeps the includer's command; spike S27 first | 7 | O-100, owner, S26 |
 
 ## Parity verdicts (from RESEARCH_*.md)
