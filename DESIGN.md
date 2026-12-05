@@ -139,6 +139,13 @@ magit-reviewboard, rbt; filter: "review" in the name or description, no agent).
 "emacs test runner package googletest ctest tree flymake 2026" (web, 2026-12-03, O-90's
 review); attest.el read from its repository (199d424, 2026-12-03,
 RESEARCH_test_runner 8). Tools named: attest.el, neotest-cmake (R).
+"clangd find references virtual method overrides slow index "overriddenBy"" (web,
+2026-12-05, S26); "clangd go to definition pure virtual method lists overrides index
+without AST github issue" (web, 2026-12-05, S26). Tools named: none beyond clangd; its
+own changes found: D92299 (go to definition on a pure virtual declaration lists every
+override), D95852 and D111039 (references of a method include its base methods'), D92749
+(R), clangd/clangd#2714 (go to the base method: definition on `override`) (R); no report
+of slow references on virtual methods.
 
 ## 2. Place in the ecosystem, non-goals
 For: one owner, an Arch Linux workstation and a macOS machine (D-050), C++ projects
