@@ -633,6 +633,17 @@ Known defects: none yet (nothing built).
   Built in T-033 (0042, pkgrel 7): on RMO (Mac) one session rewrote the five flagged
   shards; after a restart their first `M-.` took 5 ms - 2.7 s instead of 7.4 - 12.6 s;
   ClangdTests 1414 / 1414. pkgrel 7 on Arch, S9 run 4 unchanged (owner 2026-10-09).
+- DECIDED D-233 (owner 2026-12-05: "(a) Patch file" for O-104; T-207, H-46): a
+  breadcrumb patch file (D-069) makes a scan that leaves no Imenu index reset the
+  recorded tick, so the next idle second asks again (T-211). Case against: one more
+  patch on breadcrumb's bumps; a buffer with no Imenu entries asks its server once per
+  idle second.
+- DECIDED D-232 (owner 2026-12-05: "(a) Mode-line word" for O-103; D-230): the config
+  asks clangd for its file status (`clangdFileStatus` in the initialization options) and
+  shows a mode-line word while the buffer's state is not "idle", stock and patched clangd
+  alike (T-210). Case against: a notification handler in the config; "idle" after a
+  parse with a guessed command (about 1 s on RMO; the whole session for a header no
+  source includes).
 - DECIDED D-231 (owner 2026-12-05: "O-102 (a)"; S28 step 1, 0157): S28's criteria as
   proposed in `spikes/s28-method-refs/RUN.md` (V1, V2, V3, C1 with stock's locations;
   V1 and C1's first `M-?` from the index at most 1.5 s after the shards load; an
@@ -3040,12 +3051,12 @@ list is offered when the owner asks where things stand.
   the Mac. Nothing on Arch. Findings in; O-92 -> D-210.
 
 ## Open questions ledger (LIVING)
-- O-104 (OPEN 2026-12-05; T-207, H-46): breadcrumb's names stay away after a cancelled
-  Imenu scan. The owner's check (H-46): in `metric.h` no names above the buffer until a
-  space and `C-/`, then the names. Read in `breadcrumb.el` (`bc--ipath-alist`): the idle
-  timer records the buffer's tick before it scans with `non-essential` bound; eglot's
-  Imenu request is cancelled by any key (`:cancel-on-input`); the scan is asked again
-  only after a change.
+- O-104 (RESOLVED 2026-12-05 with D-233: (a); T-207, H-46): breadcrumb's names stay away
+  after a cancelled Imenu scan. The owner's check (H-46): in `metric.h` no names above
+  the buffer until a space and `C-/`, then the names. Read in `breadcrumb.el`
+  (`bc--ipath-alist`): the idle timer records the buffer's tick before it scans with
+  `non-essential` bound; eglot's Imenu request is cancelled by any key
+  (`:cancel-on-input`); the scan is asked again only after a change.
   (a) A breadcrumb patch file (D-069): a scan that leaves no Imenu index resets the
   recorded tick, so the next idle second asks again. Against: one more patch to carry
   on breadcrumb's bumps; a buffer with no Imenu entries asks its server once per idle
@@ -3055,15 +3066,15 @@ list is offered when the owner asks where things stand.
   (c) Nothing: a change in the buffer brings the names. Against: on RMO the names are
   missing after every header opened while clangd parses, until the first edit.
   Recommended: (a); (b) when the owner wants the patch gone one day.
-- O-103 (OPEN 2026-12-05; D-230, owner: "can there a visual indicator that parsing is
-  not complete, as in clion?"): a sign while clangd's parse of the shown file is not
-  done. Read: clangd sends `textDocument/clangd.fileStatus` (`uri`, `state`: "parsing
-  includes", "includes are queued", "file is queued", "parsing main file", "running
-  <action>", or "idle"; it leaves out the short main-file and action states once the
-  includes are done) when the client sets `clangdFileStatus` in its initialization
-  options (`ClangdLSPServer.cpp`, `TUScheduler.cpp`); Emacs's eglot neither asks for it
-  nor handles it; the mode line today shows only the background index's progress.
-  CLion's sign is the code-analysis widget at the editor's top right.
+- O-103 (RESOLVED 2026-12-05 with D-232: (a); D-230, owner: "can there a visual
+  indicator that parsing is not complete, as in clion?"): a sign while clangd's parse of
+  the shown file is not done. Read: clangd sends `textDocument/clangd.fileStatus`
+  (`uri`, `state`: "parsing includes", "includes are queued", "file is queued", "parsing
+  main file", "running <action>", or "idle"; it leaves out the short main-file and
+  action states once the includes are done) when the client sets `clangdFileStatus` in
+  its initialization options (`ClangdLSPServer.cpp`, `TUScheduler.cpp`); Emacs's eglot
+  neither asks for it nor handles it; the mode line today shows only the background
+  index's progress. CLion's sign is the code-analysis widget at the editor's top right.
   (a) The config asks clangd for file status and shows a mode-line word (e.g.
   `parsing`) on the buffer while its state is not "idle"; stock and patched clangd
   alike. Against: a notification handler in the config; "idle" also after a parse with
@@ -5630,6 +5641,8 @@ existing `~/.emacs` shadows `~/.emacs.d/init.el`); `custom-file` lives outside t
 | D-229 | 2026-12-05 | O-99 (a) by spike S28, first the `OverriddenBy` relations in RMO's shards; amends D-227 | 7 | O-99, owner, S26 |
 | D-230 | 2026-12-05 | O-101 (a): an open file parsed with a guessed command is parsed again once the includers are known (T-203); T-183 dropped | 7 | O-101, owner, S27 |
 | D-231 | 2026-12-05 | O-102 (a): S28's criteria as proposed; T-209 runs it | 7 | O-102, owner, S28 |
+| D-232 | 2026-12-05 | O-103 (a): a mode-line word while clangd's parse of the buffer is not done, from clangd's file status (T-210) | 7 | O-103, owner |
+| D-233 | 2026-12-05 | O-104 (a): breadcrumb patch file, a scan with no Imenu index is asked again (T-211) | 7 | O-104, owner, H-46 |
 | D-228 | 2026-12-05 | O-100 (c): a header gets its includer's command once the shards load, its shard keeps the includer's command; spike S27 first | 7 | O-100, owner, S26 |
 
 ## Parity verdicts (from RESEARCH_*.md)
