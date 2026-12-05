@@ -100,6 +100,10 @@ code is written for it. Each spike is a self-contained directory with its own bu
   as from a source opened first, and does a header's shard keep its recorded includer's
   command so that `M-.` in RMO's headers answers from the index (D-228, T-204)? A
   prototype on S26's copy of RMO-drafts; criteria agreed with the plan.
+- **S28 method references from the index** - can the patched clangd answer `M-?` on a
+  method from the index, adding its overrides and overridden methods through the
+  index's relations, with stock's locations and without waiting for the parse (D-229,
+  T-206)? First: do RMO's shards hold the `OverriddenBy` relations?
 - **S4 cold-header flags** - DROPPED 2026-10-08: replaced by D-028 (patched clangd
   takes an includer from its index; owner ruled tier 2, toy reproduction as evidence).
   Was: which mechanism gives a header opened first (no including
@@ -135,6 +139,7 @@ from RESULTS.md).
 | S20 | `fswatch-shown` (D-153): PASS on the Mac (0103), FAIL on Arch criterion 3 (D-166, 0115; `shipped` too), `fswatch-chunked` (D-167) PASS on Arch (0116) and the Mac (0117); `shipped` (T-128) after the rewrite (D-168) PASS on the Mac (0118) and on Arch (0119), with refresh first (D-169) on Arch (0122) and the Mac (0123); eglot's share PASS on the Mac, O-79 closed (D-161); was FAIL: Mac criterion 3, VC steps (runs 4 - 6); PASS on Arch (runs 1 - 3) | s20-fswatch-reverter/RESULTS.md |
 | S26 | FAIL 2026-12-05 on the Mac (0155): criterion 2, the patched first `M-.` 3.9 - 10.8 s (advisory, D-057); criterion 1 PASS; virtual methods cost nothing extra; a header opened first answers wrong in both clangds (O-100); `M-?` on methods waits for the parse (O-99) | s26-virtual-nav/RESULTS.md |
 | S27 | not started (T-204) | |
+| S28 | not started (T-206) | |
 | S25 | FAIL 2026-12-03 (session, the Mac; binding on Arch, H-43): criterion 1, first hover reply up to 434 ms once a session, collections 23 - 45 ms; eglot at the median none; O-98 (0150) | s25-input-lag/RESULTS.md |
 | S24 | PASS 2026-11-23 (session, the Mac): criteria 1 - 3; criterion 4 recorded: a header all 1000 TUs include reindexes them all (359.5 s); O-97 (0148) | s24-reindex-includers/RESULTS.md |
 | S23 | FAIL 2026-11-22 (index answers stale where stock clangd is right: cases 1a, 3), closure hash 3.4 - 15.1 s per request on the Mac; O-95 (0145) | s23-index-freshness/RESULTS.md |

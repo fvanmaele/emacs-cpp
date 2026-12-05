@@ -16,13 +16,15 @@ what the LLM cannot read itself. An approval another session asks the owner for 
 bench service's plan) is not an item.
 
 ## Run now
-- **H-46** (2026-12-05, unblocks T-174, D-225) The last step of the Mac hand check
-  after the bump (steps 1 - 8 passed, owner 2026-12-05): breadcrumb's separator is `>`
-  without spaces upstream, and it shows only between nested names.
-  1. In Emacs, open `include/rmo/ropt/metric.h` of RMO-drafts and put the cursor inside
-     the body of `norm` (line 26): the line above the buffer ends with
-     `rmo>MetricBase>norm`.
-  Report back: whether it shows, and whether the `>` without spaces is fine.
+- **H-46** (2026-12-05, unblocks T-174, T-207, D-225) breadcrumb's names in the line
+  above the buffer (steps 1 - 8 passed; the first try showed only the file's path,
+  likely a scan cancelled by a key while clangd still parsed the header, T-207).
+  1. In Emacs, open `include/rmo/ropt/metric.h` of RMO-drafts, put the cursor inside the
+     body of `norm` (line 26) and wait until the mode line shows no clangd progress.
+  2. Type a space, then press `C-/` to take it away, and keep the hands off for 3 s:
+     the line above the buffer ends with `rmo>MetricBase>norm`.
+  Report back: whether the names show after step 2, and whether the `>` without spaces
+  is fine.
 
 - **H-45** (2026-12-05, unblocks T-174, D-225) Every package at its branch's tip on
   Arch: rebuild the packages, run the tests, time startup (the Mac: 222 tests, 0

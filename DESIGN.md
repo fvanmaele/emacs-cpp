@@ -625,6 +625,14 @@ Known defects: none yet (nothing built).
   Built in T-033 (0042, pkgrel 7): on RMO (Mac) one session rewrote the five flagged
   shards; after a restart their first `M-.` took 5 ms - 2.7 s instead of 7.4 - 12.6 s;
   ClangdTests 1414 / 1414. pkgrel 7 on Arch, S9 run 4 unchanged (owner 2026-10-09).
+- DECIDED D-229 (owner 2026-12-05: "(a) spike, verify OverriddenBy relations for RMO
+  shards"; O-99 (a), amends D-227): references of methods answered from the index with
+  the overrides and overridden methods found through the index's relations get spike
+  S28 (T-206); its first step checks that RMO's shards hold `OverriddenBy` relations
+  (`MetricBase::inner` and its overrides); S28's criteria go to the owner before any
+  prototype. D-212 (4) stands until S28 passes and a decision supersedes it. Case
+  against: a spike and later a patch to undo a ruling two weeks old; results may differ
+  from stock's in templates.
 - DECIDED D-228 (owner 2026-12-05: "O-100 (c) + spike"; S26, 0155): a header opened
   first gets its includer's command once the index shards load (an open header parsed
   with a guessed command is given its includer's command and parsed again if it
@@ -2940,6 +2948,7 @@ list is offered when the owner asks where things stand.
 | index navigation answers from stale shards, or a freshness check costs too much | S23 (FAIL 2026-11-22: cases 1a and 3 reproduced) | LLM | D-217 |
 | typing lags in C++ buffers with eglot | S25 (FAIL 2026-12-03 on the Mac: first hover reply, garbage collection; eglot's own share none; with D-221 the Mac's three runs hold the limits, Arch on H-43) | LLM / owner | T-167 |
 | a header opened first keeps a guessed command; headers never answer from the index on RMO | S27 | LLM | D-228 |
+| method references from the index miss or add locations against the parse | S28 | LLM | D-229 |
 | own package build glue mis-orders compilation | none (tests) | - | v0.1 |
 | config fails on macOS (paths, tools, tests) | none (`make test`) | owner | D-050 |
 | clangd too slow / too large on deal.II scale | S1 numbers | owner | v0.1 |
@@ -3038,8 +3047,8 @@ list is offered when the owner asks where things stand.
   wait for `M-.` in headers; done when proposed: S26's V2 / V3 sessions answer V1's 11
   references, `M-.` from the index.
 - O-99 (RESOLVED 2026-12-05 with D-227: (c); owner: "O-99 measure patched clangd extra
-  delay"; S26, T-176, 0155): the first `M-?` on any instance method waits
-  for the file's parse (patch 0016, D-212 (4)): on RMO 7.1 - 9.5 s (patched) and 6.1 -
+  delay"; amended by D-229: (a) by spike S28; S26, T-176, 0155): the first `M-?` on
+  any instance method waits for the file's parse (patch 0016, D-212 (4)): on RMO 7.1 - 9.5 s (patched) and 6.1 -
   8.3 s (stock) after opening the file, virtual or not (S26's V1 and C1 alike); a
   repeat takes 4 - 5 ms. The patched answer came 0.15 - 2.5 s after stock's in all six
   pairs; `clangd --check` compiles the file equally fast with both, so the cause is
@@ -5520,6 +5529,7 @@ existing `~/.emacs` shadows `~/.emacs.d/init.el`); `custom-file` lives outside t
 | D-225 | 2026-12-05 | submodules at the tips of their tracked branches, patches rebased | 12 | owner, T-174 |
 | D-226 | 2026-12-05 | the standard's 2.23.0 held at 2.21.0: its checker does not compile under macOS awk; asked by handoff | Conventions | owner, T-173, T-169 |
 | D-227 | 2026-12-05 | O-99 (c): methods' references stay with the parse; the patched clangd's extra delay measured (T-202) | 7 | O-99, owner, S26 |
+| D-229 | 2026-12-05 | O-99 (a) by spike S28, first the `OverriddenBy` relations in RMO's shards; amends D-227 | 7 | O-99, owner, S26 |
 | D-228 | 2026-12-05 | O-100 (c): a header gets its includer's command once the shards load, its shard keeps the includer's command; spike S27 first | 7 | O-100, owner, S26 |
 
 ## Parity verdicts (from RESEARCH_*.md)
