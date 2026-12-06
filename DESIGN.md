@@ -642,7 +642,9 @@ Known defects: none yet (nothing built).
   from the numbers; O-109 (a), the MacPorts port, is asked again only if the scan costs.
   Case against: the copy's first round stands for the first start after each install;
   a scan cache keyed on the path rather than the file would make the copy's later rounds
-  differ from `~/opt`'s (UNVERIFIED).
+  differ from `~/opt`'s (UNVERIFIED). Measured the same day (T-218, 0165): the scan
+  costs about 0.2 s per preamble build, 30 ms per start, 1 s at the first start after an
+  install: O-110.
 - DECIDED D-238 (owner 2026-12-06: "O-108 (d)"; T-215, 0164; supersedes D-237; amends
   D-214, D-232): a header with no includer known yet waits for the stored shards without
   a time limit, as navigation does (D-236): `includerOf`'s 5 s is removed; the wait ends
@@ -3255,6 +3257,26 @@ list is offered when the owner asks where things stand.
   the Mac. Nothing on Arch. Findings in; O-92 -> D-210.
 
 ## Open questions ledger (LIVING)
+- O-110 (OPEN 2026-12-06; D-239, O-109, T-218, 0165): where the Mac's patched clangd
+  lives, now that dropping G DATA's `~/opt/clangd-index-nav` exclusion costs (0165):
+  about 0.2 s per preamble build (a one-file source, median of 20 interleaved rounds,
+  slower in 16), about 30 ms per clangd start, about 1 s at the first start after an
+  install. Options:
+  (a) as today, `~/opt` excluded. Against: one user-writable unscanned folder more,
+  beside `~/source/repos`, `~/CLionProjects` and `/Applications/deal.II.app` if added.
+  (b) `~/opt` scanned. Against: the costs above, on every preamble build on the Mac.
+  (c) the MacPorts port (O-109 (a)) in `/opt/local/libexec/clangd-index-nav`, excluded
+  (root-only through every parent). Against: a Portfile beside the PKGBUILD (D-207's one
+  place for the version and the patches, unless generated from it); the owner's `sudo`
+  per pkgrel; MacPorts' build folder scanned (the build's time UNVERIFIED); the session
+  checks from its own build.
+  (d) `build-macos.sh` installs the session's build under `packaging/clangd-index-nav/`
+  (excluded with `~/source/repos`) for its checks; a `sudo` step (a make target that
+  asks first) copies it to `/opt/clangd-index-nav`, Arch's path (`/opt` root:wheel
+  755), excluded, for daily use; `~/opt` removed. Against: the owner's `sudo` per pkgrel
+  (eight this week), the daily clangd behind the session's until then; files outside any
+  package manager (one folder); amends D-052; two exclusion edits by the owner.
+  Recommendation: (d).
 - O-109 (RESOLVED 2026-12-06 with D-239: (b); owner: "O-109 (b)"; asked 2026-12-06;
   owner: "Turn clangd-index-nav into a macport so it can be installed system-wide and we
   have one less user-writable exception for Gdata?"; D-052, D-180, D-181, D-207): G
