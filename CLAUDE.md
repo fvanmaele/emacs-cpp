@@ -116,9 +116,9 @@ focused graphical run on H-43.
 
 2026-12-03: llm_vibecoding_standard 2.17.1 -> 2.21.0 (0152): `make progress`, walkthroughs
 (none yet), leftovers measured and checked (D-222; deleted 2026-12-07); `docs-check` red
-on check 21's "Xeon W-2145" alone until the standard fixes it (D-223, T-169). `C-c l R`: an agent's
-review of the uncommitted changes (`claude -p`, read-only tools) as Flymake diagnostics,
-origin `claude-review` (D-224, T-172, 0153).
+on check 21's "Xeon W-2145" alone until the standard fixes it (D-223, T-169). `C-c l R`:
+an agent's review of the uncommitted changes (`claude -p`, read-only tools) as Flymake
+diagnostics, origin `claude-review` (D-224, T-172, 0153).
 2026-12-05: every package at its branch's tip, two patches rebased, diff-hl's rename
 followed (D-225, T-174, 0154; Arch on H-45, Mac hand check H-46); the standard's 2.23.0
 held, its checker fails under macOS awk (D-226, T-173). S26 FAIL (0155): virtual methods
