@@ -640,7 +640,8 @@ Known defects: none yet (nothing built).
   against: the guess's diagnostics show until the reparse ends (RMO on the Mac with the
   on-access scan on: from 0.3 s to 18 - 22 s; with it paused from 0.11 to 0.77 s, where
   the 5 s wait showed no guess at all); one wasted guessed parse per header opened first
-  (0.08 - 0.7 s on RMO).
+  (0.08 - 0.7 s on RMO). Asked again as O-108: the numbers with the scan on came from a
+  copy in a scanned folder; the owner's trees are excluded (0164); T-216 waits on it.
 - DECIDED D-236 (owner 2026-12-06: "(d)" for O-106, after ruling (a) and noting "A fixed
   limit is then both project dependent and machine dependent"; T-214, 0162; amends D-212
   (1)): navigation from the index waits for the stored shards with no time limit (patch
@@ -3208,6 +3209,53 @@ list is offered when the owner asks where things stand.
   the Mac. Nothing on Arch. Findings in; O-92 -> D-210.
 
 ## Open questions ledger (LIVING)
+- O-109 (OPEN 2026-12-06; owner: "Turn clangd-index-nav into a macport so it can be
+  installed system-wide and we have one less user-writable exception for Gdata?"; D-052,
+  D-180, D-181, D-207): G DATA's on-access scan excludes `~/opt/clangd-index-nav`
+  (`/etc/gdata/SOA.profile`), a folder the owner's user can write. Under it the scan
+  sees only clangd's programs at start (`clangd` 63560 KB, `clangd-indexer` 56268 KB)
+  and the compiler's own headers a parse opens (253 files); shards and project headers
+  sit under `~/source/repos`, also excluded and also user-writable, as is
+  `/Applications/deal.II.app` (the owner's user, in `/Applications`, which group admin
+  can write). Options:
+  (a) a local MacPorts port `packaging/macports/devel/clangd-index-nav` beside ty's
+  (D-180, D-181, `make macos-ports`), installing to
+  `/opt/local/libexec/clangd-index-nav` (`/opt` and `/opt/local` root:wheel 755);
+  `build-macos.sh` and `~/opt` removed; the exclusion moved there or dropped. Against:
+  the LLVM version and the patch list in two files (PKGBUILD, Portfile; D-207 wants one)
+  unless the Portfile is generated from the PKGBUILD; every pkgrel needs the owner's
+  `sudo` (pkgrel 2 - 9 in this week), the session can no longer install the Mac build
+  and checks it from its build tree; MacPorts builds under
+  `/opt/local/var/macports/build`, scanned (the build's time with the scan UNVERIFIED);
+  the gain is small while `~/source/repos` stays excluded.
+  (b) keep `~/opt`, the owner removes its exclusion, the session measures clangd's start
+  and first parse with it scanned; the exclusion stays dropped if the cost is small, else
+  (a). Against: two settings changes by the owner; a binary scanned at each clangd start
+  (cost UNVERIFIED; the profile's `ScanTimeoutSeconds` is 3).
+  (c) as it is. Against: one user-writable exclusion more.
+  Recommendation: (b), then (a) only if the scan costs.
+- O-108 (OPEN 2026-12-06; D-237, O-107, T-216, 0164): O-107 asked again. Its numbers with
+  the scan on came from the session's copy of RMO-drafts under the scratch directory
+  (`/private/tmp`), which G DATA scans; the owner's trees under `~/source/repos` are
+  excluded, and the exclusion covers every folder below it (0164: 3265 shard files of
+  `RMO-drafts/build/mac-debug` read in 0.46 - 1.99 s, 4247 in the scratch copy in 2.89 -
+  10.89 s, interleaved). The owner's sessions therefore see the numbers with the scan
+  paused: the includer known at 0.65 s, so the 5 s wait never guessed, while D-237 shows
+  the guess's 21 wrong diagnostics on every header opened first (0.11 - 0.77 s) and
+  parses it twice. Options:
+  (a) D-237 as ruled (T-216). Against: the wrong diagnostics and a wasted parse on every
+  header opened first, for nothing on the owner's trees; early answers in that window
+  may come from the guessed parse (UNVERIFIED).
+  (b) no time limit: the wait ends when the stored shards are loaded (includer known or
+  none) or clangd stops, its compile database wait in 100 ms steps (as D-236). Against:
+  a stalled load (a starved index, 0163's load-131 run; an XProtect stall, UNVERIFIED)
+  leaves a header opened first without diagnostics, hover or completion until it ends,
+  and nothing cancels it.
+  (c) keep the 5 s. Against: a fixed number that depends on the project and the machine
+  (the owner's objection, D-236).
+  (d) (b) with T-217's mode-line sign showing the wait (`waiting`) as well as the guess.
+  Against: (b)'s, plus the sign's patch and its mode-line code.
+  Recommendation: (d).
 - O-107 (RESOLVED 2026-12-06 with D-237: (a); owner: "O-107 (a)"; T-215, 0164; D-214,
   D-230, D-236): clangd's wait for a header's includer (`includerOf`, a fixed 5 s,
   patches 0006, 0018). Measured on the Mac (0164): with G DATA's on-access scan on, the
@@ -3216,7 +3264,9 @@ list is offered when the owner asks where things stand.
   29.9 s (file opens about 4 times slower on an idle machine). With the scan paused: the
   includer known at 0.65 s, 0 diagnostics at 2.7 - 2.8 s in every variant; at 0 s the
   guess's 21 diagnostics show from 0.11 to 0.77 s. Options: (a) no wait (taken); (b) no
-  limit; (c) keep the 5 s; (d) no wait with the guess's diagnostics held back.
+  limit; (c) keep the 5 s; (d) no wait with the guess's diagnostics held back. Asked
+  again as O-108: the copy measured with the scan on sat in a folder G DATA scans, the
+  owner's trees do not.
 - O-106 (RESOLVED 2026-12-06 with D-236: (d); owner: "(d)"; T-213, T-214, 0162; D-212
   (1)): the first `M-.` / `M-?` in a source of RMO answered from the index only when the
   stored shards loaded within about 4 s: patch 0014's 5 s wait, then the stale check's

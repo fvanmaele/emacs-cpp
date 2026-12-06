@@ -87,3 +87,15 @@ All on the Mac, RMO's copy indexed by pkgrel 9 (0163), load average 2 - 11.
   query, 0.08 - 0.09 s after the shards loaded (with the scan on: 3.6 - 5.7 s and about
   1 s).
 - Options: O-107 (DESIGN ledger), ruled (a) (D-237).
+- Which folders G DATA skips (the same day, 12:59, load 4 - 5): the real-time profile
+  `/etc/gdata/SOA.profile` (written 12:50) excludes `/Applications/MacPorts`,
+  `/Library/Developer/CommandLineTools`, `~/CLionProjects`, `~/opt/clangd-index-nav`,
+  `~/source/repos` and G DATA's defaults; not the session's scratch directory under
+  `/private/tmp`, where RMO's copy above sat. Reading every shard file, three rounds
+  interleaved: `~/source/repos/RMO-drafts/build/mac-debug/.cache/clangd/index` (3265
+  files) in 1.99, 0.48 and 0.46 s; the scratch copy's (4247) in 10.89, 2.89 and 4.95 s.
+  An excluded folder covers the folders below it (three levels down here), so new
+  projects and build directories under `~/source/repos` need no exception of their own.
+  The numbers above with the scan on are the scratch copy's; the owner's own trees see
+  those with the scan paused (O-108). Not measured: headers under
+  `/Applications/deal.II.app`, which is not excluded, in a deal.II source's parse.
