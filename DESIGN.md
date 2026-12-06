@@ -740,12 +740,13 @@ Known defects: none yet (nothing built).
   adversarial review of patches 0001 - 0013; T-152, 0142; pkgrel 2 of 23.1.5): navigation
   from the index (D-026, patches 0001 - 0004) gets patches 0014 - 0017. (1) It answers
   only once every project the compile database handed over is loaded into the index
-  (`BackgroundIndex::waitForLoadedShards`; no time limit since D-236), then asks once: before, the first
-  references found were the answer, a partial one at startup. (2) It waits on its own
-  thread with the request's context, not on a TUScheduler worker, whose slot the AST
-  build it races needs; a cancelled request, an answered one or a stopping server ends
-  the wait; the shard is read there, not on the main thread. (3) Only references
-  spelled at the cursor are targets (a constructor called through `make_unique`, a
+  (`BackgroundIndex::waitForLoadedShards`; no time limit since D-236), then asks once:
+  before, the first references found were the answer, a partial one at startup. (2) It
+  waits on its own thread with the request's context, not on a TUScheduler worker, whose
+  slot the AST build it races needs; a cancelled request, an answered one or a stopping
+  server ends the wait; the shard is read there, not on the main thread. (3) Only
+  references spelled at the cursor are targets (a constructor called through
+  `make_unique`, a
   macro body's symbols are not). (4) References of instance methods, destructors and
   conversion functions come from the AST (overrides, which the index cannot see;
   superseded by D-234: S28 found them in the index's relations).
@@ -1490,7 +1491,10 @@ source fell to the parse (9.9 - 12.5 s).
   condition, asked every 100 ms, also during the compile database's wait
   (`blockUntilIdle` in 100 ms steps). `ClangdServer::waitForNavigationIndex` stops it
   when the request is answered (the parse won) or cancelled, or the server stops;
-  `NavigationIndexWait` is removed. T-214, patch 0026.
+  `NavigationIndexWait` is removed. T-214, patch 0026. Built: pkgrel 9 (0163): S28's V1
+  and C1 from the index with stock's locations in all 12 sessions on the Mac, 3.9 - 5.7
+  s after the query (one past the old 5 s: 5721 ms), 1.01 - 1.29 s after the shards
+  loaded.
 - **Why no number.** The load's time depends on the project and the machine; the
   parse's answer ends the wait in either case, so it is the limit that follows both. A
   setting would hand the guess to the owner (O-106 (a), withdrawn).
@@ -1500,9 +1504,9 @@ source fell to the parse (9.9 - 12.5 s).
   inside the compile database's wait).
 - **Not taken.** A fixed 20 s (O-106 (a)) or a setting; the index answering before the
   stale check (O-106 (b)); reading the shards in parallel (unmeasured).
-- **Left.** `includerOf`'s own 5 s (patches 0006, 0018: a header's flags, D-214) is the same kind
-  of number, its compile database wait the same unstoppable one; not in T-214 (put to
-  the owner 2026-12-06).
+- **Left.** `includerOf`'s own 5 s (patches 0006, 0018: a header's flags, D-214) is the
+  same kind of number, its compile database wait the same unstoppable one; not in T-214
+  (put to the owner 2026-12-06).
 
 ## 8. Build (CMake presets)
 - DECIDED D-005: `CMakePresets.json` is the toolchain / profile mechanism; Emacs never
@@ -3124,7 +3128,7 @@ list is offered when the owner asks where things stand.
 | index navigation answers from stale shards, or a freshness check costs too much | S23 (FAIL 2026-11-22: cases 1a and 3 reproduced) | LLM | D-217 |
 | typing lags in C++ buffers with eglot | S25 (FAIL 2026-12-03 on the Mac: first hover reply, garbage collection; eglot's own share none; with D-221 the Mac's three runs hold the limits, Arch on H-43) | LLM / owner | T-167 |
 | a header opened first keeps a guessed command; headers never answer from the index on RMO | S27 | LLM | D-228 |
-| method references from the index miss or add locations against the parse | S28 (PASS 2026-12-05 on the Mac, 0160; patch 0025: as stock in 20 sessions, 0162; O-105) | LLM | D-229 |
+| method references from the index miss or add locations against the parse | S28 (PASS 2026-12-05 on the Mac, 0160; patch 0025: as stock in 20 sessions, 0162; pkgrel 9: as stock in 15, 0163; O-105) | LLM | D-229 |
 | own package build glue mis-orders compilation | none (tests) | - | v0.1 |
 | config fails on macOS (paths, tools, tests) | none (`make test`) | owner | D-050 |
 | clangd too slow / too large on deal.II scale | S1 numbers | owner | v0.1 |

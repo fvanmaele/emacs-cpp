@@ -1,0 +1,347 @@
+From 4fd7035b3b71e1e6c7a354063797e687a0c9c9ca Mon Sep 17 00:00:00 2001
+From: Ferdinand Vanmaele <info@fvanmaele.de>
+Date: Sun, 6 Dec 2026 02:50:26 +0100
+Subject: [PATCH] [clangd] Index navigation: wait for the stored shards without
+ a time limit
+
+Navigation from the index waited at most 5 s for the background index to
+load its stored shards and check them for stale files. How long that takes
+depends on the project and the machine: on RMO-drafts on a Mac the load
+and check took 3.4 - 6.5 s, so in about half the sessions the first
+go-to-definition or find-references fell to the AST path (9.9 - 12.5 s).
+
+The wait now has no time limit. It ends when the shards are loaded, or
+when the caller stops it: the AST path answered (the index lost the
+race), the request was cancelled ($/cancelRequest; the waiting thread's
+context is a copy of the request's), or the server stops. The compile
+database's wait inside it (blockUntilIdle, which takes only a deadline)
+is asked in steps of 100 ms that check the same condition; before, it
+ignored the condition and took the whole limit, and a stopping server
+waited for it.
+---
+ clang-tools-extra/clangd/ClangdServer.cpp     | 39 +++-----
+ clang-tools-extra/clangd/ClangdServer.h       |  7 +-
+ clang-tools-extra/clangd/index/Background.cpp | 21 ++---
+ clang-tools-extra/clangd/index/Background.h   | 12 +--
+ .../clangd/unittests/BackgroundIndexTests.cpp | 94 +++++++++++++++----
+ 5 files changed, 110 insertions(+), 63 deletions(-)
+
+diff --git a/clang-tools-extra/clangd/ClangdServer.cpp b/clang-tools-extra/clangd/ClangdServer.cpp
+index 22f9536..d389cab 100644
+--- a/clang-tools-extra/clangd/ClangdServer.cpp
++++ b/clang-tools-extra/clangd/ClangdServer.cpp
+@@ -935,11 +935,6 @@ private:
+   std::atomic<bool> Done{false};
+   Callback<T> CB;
+ };
+-
+-// How long navigation from the index waits for the background index to load
+-// its stored shards (at startup, after the compile database finds a project).
+-// The AST path answers meanwhile; the wait only decides whether the index may.
+-constexpr auto NavigationIndexWait = std::chrono::seconds(5);
+ } // namespace
+ 
+ void ClangdServer::runNavigationFromIndex(llvm::StringRef Name,
+@@ -955,19 +950,13 @@ void ClangdServer::runNavigationFromIndex(llvm::StringRef Name,
+       });
+ }
+ 
+-bool ClangdServer::waitForNavigationIndex(llvm::function_ref<bool()> Answered,
+-                                          llvm::StringRef What,
+-                                          PathRef File) {
+-  auto Until = std::chrono::steady_clock::now() + NavigationIndexWait;
+-  if (BackgroundIdx->waitForLoadedShards(Until, [&] {
+-        return ShuttingDown || isCancelled() || Answered();
+-      }))
+-    return true;
+-  if (!Answered() && !ShuttingDown && !isCancelled())
+-    vlog("{0} in {1} need the AST: the index's shards were not loaded within "
+-         "{2} s",
+-         What, File, NavigationIndexWait.count());
+-  return false;
++bool ClangdServer::waitForNavigationIndex(llvm::function_ref<bool()> Answered) {
++  // No time limit: the stored shards load at startup, after the compile
++  // database finds a project, in a time that depends on the project and the
++  // machine. The AST path answers meanwhile; once it has, the index has lost
++  // the race and the wait ends.
++  return BackgroundIdx->waitForLoadedShards(
++      [&] { return ShuttingDown || isCancelled() || Answered(); });
+ }
+ 
+ std::optional<ClangdServer::NavigationShard>
+@@ -996,7 +985,7 @@ ClangdServer::navigationShard(PathRef File,
+     // A file it includes may have changed since its shard was stored; the
+     // stored shards are checked for that when they load (before
+     // waitForNavigationIndex returns), so wait for that first.
+-    if (!waitForNavigationIndex(Answered, "Navigation", File))
++    if (!waitForNavigationIndex(Answered))
+       return std::nullopt;
+     llvm::StringRef Why = BackgroundIdx->reindexPending(File);
+     if (!Why.empty()) {
+@@ -1008,7 +997,7 @@ ClangdServer::navigationShard(PathRef File,
+     // its shard holds the #ifdef branches of the command it was indexed with.
+     // Its includer is recorded when the stored shards load (at startup).
+     auto Includer = BackgroundIdx->knownIncluderOf(File);
+-    if (!Includer && waitForNavigationIndex(Answered, "Navigation", File))
++    if (!Includer && waitForNavigationIndex(Answered))
+       Includer = BackgroundIdx->knownIncluderOf(File);
+     if (!Includer) {
+       vlog("Navigation in {0} needs the AST: no source file is known to "
+@@ -1065,9 +1054,8 @@ void ClangdServer::locateSymbolAt(PathRef File, Position Pos,
+         return;
+       }
+       auto Indexed = indexedSymbolsAt(Path, Pos, *Loaded);
+-      if (!Indexed || !waitForNavigationIndex(
+-                          [&] { return Answer->answered(); }, "Definitions",
+-                          Path))
++      if (!Indexed ||
++          !waitForNavigationIndex([&] { return Answer->answered(); }))
+         return;
+       auto Result =
+           clangd::locateIndexedSymbols(Indexed->second, *Indexed->first, Path,
+@@ -1298,9 +1286,8 @@ void ClangdServer::findReferences(PathRef File, Position Pos, uint32_t Limit,
+       if (!Loaded)
+         return;
+       auto Indexed = indexedSymbolsAt(Path, Pos, *Loaded);
+-      if (!Indexed || !waitForNavigationIndex(
+-                          [&] { return Answer->answered(); }, "References",
+-                          Path))
++      if (!Indexed ||
++          !waitForNavigationIndex([&] { return Answer->answered(); }))
+         return;
+       auto Result = clangd::findReferencesToIndexedSymbols(Indexed->second,
+                                                            Path, Limit, Index);
+diff --git a/clang-tools-extra/clangd/ClangdServer.h b/clang-tools-extra/clangd/ClangdServer.h
+index adc0d0c..f436b78 100644
+--- a/clang-tools-extra/clangd/ClangdServer.h
++++ b/clang-tools-extra/clangd/ClangdServer.h
+@@ -524,10 +524,9 @@ private:
+   void runNavigationFromIndex(llvm::StringRef Name,
+                               llvm::unique_function<void()> Action);
+   /// Waits until the background index has loaded its stored shards, so that
+-  /// an answer from it is not partial; false (logged) if it has not within
+-  /// the wait, or the request was answered, cancelled or the server stops.
+-  bool waitForNavigationIndex(llvm::function_ref<bool()> Answered,
+-                              llvm::StringRef What, PathRef File);
++  /// an answer from it is not partial, with no time limit; false once the
++  /// request was answered (by the AST) or cancelled, or the server stops.
++  bool waitForNavigationIndex(llvm::function_ref<bool()> Answered);
+ 
+   const GlobalCompilationDatabase &CDB;
+   const ThreadsafeFS &getHeaderFS() const {
+diff --git a/clang-tools-extra/clangd/index/Background.cpp b/clang-tools-extra/clangd/index/Background.cpp
+index c670c7f..65ff62e 100644
+--- a/clang-tools-extra/clangd/index/Background.cpp
++++ b/clang-tools-extra/clangd/index/Background.cpp
+@@ -551,25 +551,24 @@ void BackgroundIndex::projectLoadStarted() {
+   ++ShardsLoading;
+ }
+ 
+-bool BackgroundIndex::waitForLoadedShards(
+-    std::chrono::steady_clock::time_point Until,
+-    llvm::function_ref<bool()> Stop) {
++bool BackgroundIndex::waitForLoadedShards(llvm::function_ref<bool()> Stop) {
++  // No time limit: how long the stored shards take to load depends on the
++  // project and the machine. The caller ends the wait through Stop, asked
++  // every 100 ms.
++  constexpr auto Step = std::chrono::milliseconds(100);
+   // As in includerOf: a project announced but not yet handed over is not
+-  // counted yet.
+-  CDB.blockUntilIdle(Deadline(Until));
++  // counted yet. Waited for in steps, so that Stop is asked there too.
++  while (!CDB.blockUntilIdle(Deadline(std::chrono::steady_clock::now() + Step)))
++    if (Stop())
++      return false;
+   std::unique_lock<std::mutex> Lock(IncludersMu);
+   while (ShardsLoading > 0) {
+-    auto Now = std::chrono::steady_clock::now();
+-    if (Now >= Until)
+-      return false;
+     Lock.unlock();
+     bool Stopped = Stop();
+     Lock.lock();
+     if (Stopped)
+       return false;
+-    IncludersChanged.wait_until(
+-        Lock, std::min(Until, Now + std::chrono::milliseconds(100)),
+-        [&] { return ShardsLoading == 0; });
++    IncludersChanged.wait_for(Lock, Step, [&] { return ShardsLoading == 0; });
+   }
+   return true;
+ }
+diff --git a/clang-tools-extra/clangd/index/Background.h b/clang-tools-extra/clangd/index/Background.h
+index e1a71c5..46cea20 100644
+--- a/clang-tools-extra/clangd/index/Background.h
++++ b/clang-tools-extra/clangd/index/Background.h
+@@ -196,12 +196,12 @@ public:
+ 
+   /// Waits until the stored shards of every project the compile database has
+   /// handed over are loaded into the index (after includerOf's wait ends: the
+-  /// shards are read, then merged and the index rebuilt). Gives up at \p Until,
+-  /// or once \p Stop returns true (asked every 100 ms). Returns whether the
+-  /// shards are loaded; navigation from the index answers only then, so that
+-  /// it never answers from the first of several shards.
+-  bool waitForLoadedShards(std::chrono::steady_clock::time_point Until,
+-                           llvm::function_ref<bool()> Stop);
++  /// shards are read, then merged and the index rebuilt). No time limit: gives
++  /// up only once \p Stop returns true (asked every 100 ms, also while the
++  /// compile database is busy). Returns whether the shards are loaded;
++  /// navigation from the index answers only then, so that it never answers
++  /// from the first of several shards.
++  bool waitForLoadedShards(llvm::function_ref<bool()> Stop);
+ 
+   /// Boosts priority of indexing related to Path.
+   /// Typically used to index TUs when headers are opened.
+diff --git a/clang-tools-extra/clangd/unittests/BackgroundIndexTests.cpp b/clang-tools-extra/clangd/unittests/BackgroundIndexTests.cpp
+index ae49705..f0ac03b 100644
+--- a/clang-tools-extra/clangd/unittests/BackgroundIndexTests.cpp
++++ b/clang-tools-extra/clangd/unittests/BackgroundIndexTests.cpp
+@@ -12,6 +12,7 @@
+ #include "index/Background.h"
+ #include "index/BackgroundRebuild.h"
+ #include "index/MemIndex.h"
++#include "support/Cancellation.h"
+ #include "clang/Tooling/ArgumentsAdjusters.h"
+ #include "clang/Tooling/CompilationDatabase.h"
+ #include "llvm/ADT/STLExtras.h"
+@@ -19,6 +20,8 @@
+ #include "gmock/gmock.h"
+ #include "gtest/gtest.h"
+ #include <deque>
++#include <functional>
++#include <thread>
+ 
+ using ::testing::_;
+ using ::testing::AllOf;
+@@ -420,6 +423,13 @@ TEST_F(NavigationFromShardTest, HeaderShardOfOtherFlagsDoesNotAnswer) {
+   EXPECT_FALSE(headerShardCommandMatches(Old, Includer));
+ }
+ 
++// A stop condition for the tests' waits: waitForLoadedShards has no time limit
++// of its own, so a test that fails gives up instead of hanging.
++std::function<bool()> giveUpAfter(std::chrono::steady_clock::duration D) {
++  auto Until = std::chrono::steady_clock::now() + D;
++  return [Until] { return std::chrono::steady_clock::now() >= Until; };
++}
++
+ TEST(NavigationFromShard, StaleTUWaitsForItsServedReindex) {
+   // S23 case 1a: a header changed on disk while clangd was not running, the
+   // main file did not. The main file's stored shard still passes its own
+@@ -465,9 +475,7 @@ TEST(NavigationFromShard, StaleTUWaitsForItsServedReindex) {
+   OverlayCDB CDB(/*Base=*/nullptr);
+   BackgroundIndex Idx(FS, CDB, [&](llvm::StringRef) { return &MSS; }, Opts);
+   CDB.setCompileCommand(MainPath, Cmd);
+-  auto Never = [] { return false; };
+-  ASSERT_TRUE(Idx.waitForLoadedShards(
+-      std::chrono::steady_clock::now() + std::chrono::seconds(10), Never));
++  ASSERT_TRUE(Idx.waitForLoadedShards(giveUpAfter(std::chrono::seconds(10))));
+   EXPECT_EQ(Idx.reindexPending(MainPath),
+             "it is queued for reindexing or being indexed");
+   {
+@@ -1567,6 +1575,10 @@ private:
+ TEST_F(BackgroundIndexTest, WaitForLoadedShards) {
+   // Navigation from the index answers only once the stored shards are merged
+   // into the index: an answer from the first shards loaded would be partial.
++  // The wait has no time limit (how long a load takes depends on the project
++  // and the machine): it ends when the shards are loaded, or when its caller
++  // stops it (the request answered by the AST or cancelled, the server
++  // stopping).
+   MockFS FS;
+   FS.Files[testPath("root/b.h")] = "int b();";
+   std::string MainPath = testPath("root/A.cc");
+@@ -1589,29 +1601,79 @@ TEST_F(BackgroundIndexTest, WaitForLoadedShards) {
+   OverlayCDB CDB(/*Base=*/nullptr);
+   BackgroundIndex Idx(FS, CDB, [&](llvm::StringRef) { return &Gated; },
+                       /*Opts=*/{});
+-  auto Never = [] { return false; };
+   // No project handed over yet: nothing to wait for.
+-  EXPECT_TRUE(Idx.waitForLoadedShards(std::chrono::steady_clock::now(), Never));
++  EXPECT_TRUE(Idx.waitForLoadedShards([] { return false; }));
+   CDB.setCompileCommand(MainPath, Cmd); // the load starts and waits at the gate
++  // Stopped while loading (the request answered by the AST, or the server
++  // stopping): the wait ends within its step of 100 ms.
+   auto Start = std::chrono::steady_clock::now();
+-  EXPECT_FALSE(Idx.waitForLoadedShards(Start + std::chrono::milliseconds(300),
+-                                       Never));
+-  EXPECT_GE(std::chrono::steady_clock::now() - Start,
+-            std::chrono::milliseconds(300));
+-  // A stopped wait (an answered or cancelled request) ends at once.
++  EXPECT_FALSE(
++      Idx.waitForLoadedShards(giveUpAfter(std::chrono::milliseconds(300))));
++  auto Waited = std::chrono::steady_clock::now() - Start;
++  EXPECT_GE(Waited, std::chrono::milliseconds(300));
++  EXPECT_LT(Waited, std::chrono::seconds(1));
++  // Already stopped: it ends at once.
+   Start = std::chrono::steady_clock::now();
+-  EXPECT_FALSE(Idx.waitForLoadedShards(Start + std::chrono::seconds(10),
+-                                       [] { return true; }));
+-  EXPECT_LT(std::chrono::steady_clock::now() - Start, std::chrono::seconds(1));
++  EXPECT_FALSE(Idx.waitForLoadedShards([] { return true; }));
++  EXPECT_LT(std::chrono::steady_clock::now() - Start,
++            std::chrono::milliseconds(500));
++  // Cancelled: the request's context (the waiting thread holds a copy of it)
++  // is cancelled from another thread, as $/cancelRequest does.
++  {
++    auto Task = cancelableTask();
++    WithContext Cancelable(std::move(Task.first));
++    std::thread Canceller([Cancel = std::move(Task.second)] {
++      std::this_thread::sleep_for(std::chrono::milliseconds(300));
++      Cancel();
++    });
++    auto GiveUp = giveUpAfter(std::chrono::seconds(5));
++    Start = std::chrono::steady_clock::now();
++    EXPECT_FALSE(
++        Idx.waitForLoadedShards([&] { return isCancelled() || GiveUp(); }));
++    Waited = std::chrono::steady_clock::now() - Start;
++    Canceller.join();
++    EXPECT_GE(Waited, std::chrono::milliseconds(300));
++    EXPECT_LT(Waited, std::chrono::seconds(1));
++  }
+   EXPECT_THAT(runFuzzyFind(Idx, "b"), IsEmpty());
+-  Gated.open();
+-  EXPECT_TRUE(Idx.waitForLoadedShards(
+-      std::chrono::steady_clock::now() + std::chrono::seconds(10), Never));
++  // Loaded: the wait ends with the load, whenever it ends.
++  std::thread Opener([&] {
++    std::this_thread::sleep_for(std::chrono::milliseconds(300));
++    Gated.open();
++  });
++  Start = std::chrono::steady_clock::now();
++  EXPECT_TRUE(Idx.waitForLoadedShards(giveUpAfter(std::chrono::seconds(10))));
++  EXPECT_GE(std::chrono::steady_clock::now() - Start,
++            std::chrono::milliseconds(300));
++  Opener.join();
+   // Loaded means in the index, not only read.
+   EXPECT_THAT(runFuzzyFind(Idx, "b"), Contains(qName("b")));
+   ASSERT_TRUE(Idx.blockUntilIdleForTest());
+ }
+ 
++TEST_F(BackgroundIndexTest, WaitForLoadedShardsStopsWhileTheDatabaseIsBusy) {
++  // A project the compile database announced is waited for in the same
++  // steps: a stopped wait ends within one, also while the database is busy
++  // (before, the wait for it took the whole limit, and a stopping server
++  // waited for it).
++  MockFS FS;
++  llvm::StringMap<std::string> Storage;
++  size_t CacheHits = 0;
++  MemoryShardStorage MSS(Storage, CacheHits);
++  BusyCDB CDB;
++  BackgroundIndex Idx(FS, CDB, [&](llvm::StringRef) { return &MSS; },
++                      /*Opts=*/{});
++  CDB.Busy = true;
++  auto Start = std::chrono::steady_clock::now();
++  EXPECT_FALSE(
++      Idx.waitForLoadedShards(giveUpAfter(std::chrono::milliseconds(300))));
++  auto Waited = std::chrono::steady_clock::now() - Start;
++  EXPECT_GE(Waited, std::chrono::milliseconds(300));
++  EXPECT_LT(Waited, std::chrono::seconds(1));
++  CDB.Busy = false;
++  EXPECT_TRUE(Idx.waitForLoadedShards(giveUpAfter(std::chrono::seconds(10))));
++}
++
+ TEST_F(BackgroundIndexTest, ShardStorageLoad) {
+   MockFS FS;
+   FS.Files[testPath("root/A.h")] = R"cpp(
+-- 
+2.56.1
+

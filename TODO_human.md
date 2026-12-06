@@ -123,17 +123,18 @@ bench service's plan) is not an item.
   2. On Arch: `cd ~/source/repos/emacs-cpp && make test </dev/null`
   Report back: step 2's `Ran ...` line and any FAILED names.
 
-- **H-42** (2026-11-23, unblocks T-162, T-203, T-212, T-213; T-161, T-164, D-217 -
-  D-219, D-230, D-234, D-235) The clangd pkgrel 8 on Arch (patches 0020 - 0025; pkgrel 6
+- **H-42** (2026-11-23, unblocks T-162, T-203, T-212, T-213, T-214; T-161, T-164, D-217 -
+  D-219, D-230, D-234 - D-236) The clangd pkgrel 9 on Arch (patches 0020 - 0026; pkgrel 6
   since 2026-12-05, journal 0159, its install agreed 2026-12-05; pkgrels 7 and 8 since
-  2026-12-05, journals 0161 and 0162, their install named to the owner the same day),
+  2026-12-05, journals 0161 and 0162, pkgrel 9 since 2026-12-06, journal 0163, their
+  install named to the owner the same day),
   and its first `M-.` after a restart: T-162 is done when that is under 1 s on Arch
-  (D-218). Pushed: up to pkgrel 6 (2026-12-05); pkgrel 8 when the owner asks.
+  (D-218). Pushed: up to pkgrel 6 (2026-12-05); pkgrel 9 when the owner asks.
   1. On Arch: `cd ~/source/repos/emacs-cpp && git pull --ff-only` (once with H-45's
      step 1)
   2. On Arch (installs the package; compiles LLVM, about an hour; asks for your sudo
      password): `cd ~/source/repos/emacs-cpp/packaging/clangd-index-nav && makepkg -si`
-  3. On Arch: `pacman -Q clangd-index-nav` (expected: `clangd-index-nav 23.1.5-8`)
+  3. On Arch: `pacman -Q clangd-index-nav` (expected: `clangd-index-nav 23.1.5-9`)
   4. On Arch: `cd ~/source/repos/emacs-cpp/spikes/s23-index-freshness/firstnav && sh
      run3.sh /opt/clangd-index-nav/bin/clangd "$(ls
      ~/CLionProjects/build-step-1*/compile_commands.json | head -n 1)"` (a deal.II

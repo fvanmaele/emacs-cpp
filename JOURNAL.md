@@ -22,6 +22,7 @@ A teaching + decision log that runs alongside `git log`. Two jobs:
 | #    | date       | title | commits | decisions |
 |------|------------|-------|---------|-----------|
 | 0162 | 2026-12-05 | T-213: references of methods from the index with their overrides (patch 0025); the 5 s wait, O-106 | T-213 | D-234, O-106 |
+| 0163 | 2026-12-06 | T-214: the navigation wait for the stored shards without a time limit (patch 0026); T-213 done | T-214, T-213 | D-236 |
 | 0161 | 2026-12-05 | T-212: a TU indexed with another compile command is reindexed at startup (patch 0024) | T-212 | D-235 |
 | 0160 | 2026-12-05 | S28: PASS, references of methods from the index with overrides through its relations | S28, T-209 | D-229, D-231, O-105 |
 | 0159 | 2026-12-05 | T-203: a header parsed with a guessed command is parsed again once its includer is known (patch 0023) | T-203, T-157 | D-230 |
