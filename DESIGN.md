@@ -633,6 +633,14 @@ Known defects: none yet (nothing built).
   Built in T-033 (0042, pkgrel 7): on RMO (Mac) one session rewrote the five flagged
   shards; after a restart their first `M-.` took 5 ms - 2.7 s instead of 7.4 - 12.6 s;
   ClangdTests 1414 / 1414. pkgrel 7 on Arch, S9 run 4 unchanged (owner 2026-10-09).
+- DECIDED D-237 (owner 2026-12-06: "O-107 (a)"; T-215, 0164; amends D-214): a header
+  with no includer known yet in the index is parsed at once with clangd's guessed
+  command; patch 0023 (D-230) parses it again once the includer is known. `includerOf`'s
+  fixed 5 s wait and its unstoppable compile database wait are removed (T-216). Case
+  against: the guess's diagnostics show until the reparse ends (RMO on the Mac with the
+  on-access scan on: from 0.3 s to 18 - 22 s; with it paused from 0.11 to 0.77 s, where
+  the 5 s wait showed no guess at all); one wasted guessed parse per header opened first
+  (0.08 - 0.7 s on RMO).
 - DECIDED D-236 (owner 2026-12-06: "(d)" for O-106, after ruling (a) and noting "A fixed
   limit is then both project dependent and machine dependent"; T-214, 0162; amends D-212
   (1)): navigation from the index waits for the stored shards with no time limit (patch
@@ -1506,7 +1514,7 @@ source fell to the parse (9.9 - 12.5 s).
   stale check (O-106 (b)); reading the shards in parallel (unmeasured).
 - **Left.** `includerOf`'s own 5 s (patches 0006, 0018: a header's flags, D-214) is the
   same kind of number, its compile database wait the same unstoppable one; not in T-214;
-  measured (T-215, 0164), options O-107.
+  measured (T-215, 0164); removed by D-237 (O-107 (a), T-216).
 
 ## 8. Build (CMake presets)
 - DECIDED D-005: `CMakePresets.json` is the toolchain / profile mechanism; Emacs never
@@ -3200,32 +3208,15 @@ list is offered when the owner asks where things stand.
   the Mac. Nothing on Arch. Findings in; O-92 -> D-210.
 
 ## Open questions ledger (LIVING)
-- O-107 (OPEN 2026-12-06; T-215, 0164; D-214, D-230, D-236): clangd's wait for a
-  header's includer (`includerOf`, a fixed 5 s, patches 0006, 0018): keep, remove or
-  unbound it? Measured on the Mac (RMO, `metric.h` opened first, 0164): the 5 s ran out
-  in all 7 sessions; the guess (fmt's `os.cc`) then shows 21 wrong diagnostics, patch
-  0023 parses again once the includer is known, 0 diagnostics at 20.2 - 22.0 s. A wait
-  that leaves clangd idle slows its own shard load: file opens on an idle Mac are about
-  4 times slower (cause UNVERIFIED, D-160's on-access scanner suspected).
-  (a) No wait: the guessed parse at once, patch 0023's reparse once the includer is
-  known; the fixed number and its unstoppable compile database wait removed. Measured:
-  0 diagnostics at 17.7 - 21.8 s. Against: the 21 wrong diagnostics appear at 0.3 - 0.5
-  s instead of 5.5 s; on Arch, if its load ends within 5 s (UNVERIFIED), today's wait
-  gives the header its includer's command at once and (a) would show the guess first;
-  one wasted guessed parse per header opened first (0.3 - 0.7 s on RMO; more where the
-  guess finds a project's headers, UNVERIFIED).
-  (b) No limit: wait until the loads end, stopped by closing the file or shutdown. One
-  parse, no wrong diagnostics. Against: the slowest on an idle Mac (0 diagnostics at
-  25.6 - 29.9 s: the load takes 11 - 14 s while clangd waits idle); nothing shows during
-  the wait (DESIGN 7.3: no `parsing` before the file is queued); a stop condition in the
-  header's parse thread, more code.
-  (c) Keep the 5 s, its compile database wait made stoppable. Against: a fixed number
-  (D-236's reason); on the Mac it ran out every time and only delays the guess.
-  (d) (a), with the guessed parse's diagnostics held back until the includer is known or
-  the loads end without one. Against: code in two places (patch 0023 and the
-  diagnostics' publication); a header in no project shows nothing until the loads end.
-  Recommended: (a): it deletes a fixed number and an unstoppable wait, ends first on the
-  Mac, and shows the guess clangd shows today 5 s later.
+- O-107 (RESOLVED 2026-12-06 with D-237: (a); owner: "O-107 (a)"; T-215, 0164; D-214,
+  D-230, D-236): clangd's wait for a header's includer (`includerOf`, a fixed 5 s,
+  patches 0006, 0018). Measured on the Mac (0164): with G DATA's on-access scan on, the
+  5 s ran out in all 7 RMO sessions, then the guess (21 wrong diagnostics) and patch
+  0023's reparse, 0 diagnostics at 20.2 - 22.0 s; at 0 s 17.7 - 21.8 s; at 60 s 25.6 -
+  29.9 s (file opens about 4 times slower on an idle machine). With the scan paused: the
+  includer known at 0.65 s, 0 diagnostics at 2.7 - 2.8 s in every variant; at 0 s the
+  guess's 21 diagnostics show from 0.11 to 0.77 s. Options: (a) no wait (taken); (b) no
+  limit; (c) keep the 5 s; (d) no wait with the guess's diagnostics held back.
 - O-106 (RESOLVED 2026-12-06 with D-236: (d); owner: "(d)"; T-213, T-214, 0162; D-212
   (1)): the first `M-.` / `M-?` in a source of RMO answered from the index only when the
   stored shards loaded within about 4 s: patch 0014's 5 s wait, then the stale check's
@@ -5852,6 +5843,7 @@ existing `~/.emacs` shadows `~/.emacs.d/init.el`); `custom-file` lives outside t
 | D-234 | 2026-12-05 | O-105 (a): references of methods from the index with overrides and overridden methods (T-213); supersedes D-212 (4) | 7, 7.6 | O-105, owner, S28 |
 | D-235 | 2026-12-05 | T-212 (b): a TU whose stored command differs from its current one is reindexed at startup, its headers' shards rewritten (patch 0024) | 7, 7.5 | T-212, owner, S28 |
 | D-236 | 2026-12-06 | O-106 (d): navigation from the index waits for the stored shards with no time limit, ended by the load, the parse's answer, a cancel or shutdown; the compile database's wait in 100 ms steps (T-214); amends D-212 (1) | 7, 7.7 | O-106, owner, T-213 |
+| D-237 | 2026-12-06 | O-107 (a): a header with no includer known is parsed at once with the guessed command, patch 0023 reparses; `includerOf`'s fixed 5 s wait removed (T-216); amends D-214 | 7, 7.7 | O-107, owner, T-215 |
 | D-228 | 2026-12-05 | O-100 (c): a header gets its includer's command once the shards load, its shard keeps the includer's command; spike S27 first | 7 | O-100, owner, S26 |
 
 ## Parity verdicts (from RESEARCH_*.md)

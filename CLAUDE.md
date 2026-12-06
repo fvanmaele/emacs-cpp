@@ -149,7 +149,9 @@ index in all 12 sessions on the Mac, T-213 done; the Mac in `~/opt`, Arch on H-4
 598 s stall of every clangd file read during an XProtect scan (UNVERIFIED).
 2026-12-06: the header-flags wait (`includerOf`, 5 s) measured (T-215, 0164): it ran out
 in every RMO session on the Mac; an idle clangd loads slower (file opens about 4 times
-slower on an idle Mac, cause UNVERIFIED); O-107 to the owner (recommended (a), no wait).
+slower on an idle Mac); G DATA's on-access scan is the cost: paused, the header's
+diagnostics are right at 2.7 s, the first `M-?` from the index at 0.4 - 0.9 s; O-107 (a)
+(D-237): no wait, the guess at once, patch 0023's reparse (T-216).
 
 2026-10-20: review of 5a23316 folded in (0084): MIT license (D-122), the Arch clangd
 followed pacman's LLVM through `make clangd` (D-123, T-111; superseded by D-207), match

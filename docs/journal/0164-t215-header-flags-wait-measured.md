@@ -3,7 +3,7 @@
 - **Date:** 2026-12-06
 - **Commits:** the commit naming T-215 (docs only; no code shipped)
 - **Tier:** 1 (a measured result)
-- **Decisions:** none; O-107 to the owner
+- **Decisions:** O-107 to the owner, ruled (a) the same day (D-237, T-216)
 - **Done when:** (the session's; the owner asked "measure header-flags wait") on the Mac
   with pkgrel 9, `metric.h` opened first in RMO's indexed copy: from clangd's log the
   time to the includer known or the guess, whether the 5 s passed, the guessed parse's
@@ -46,9 +46,10 @@ same kind of fixed number from navigation (D-236); the owner asked to measure th
 - **Assumed:** the probe's batch Emacs, started from the session's shell, sees the same
   file-open speed as the owner's own Emacs. **Would break if:** the slow opens on an
   idle machine depend on how the process was started. UNVERIFIED.
-- **Cause UNVERIFIED:** why opens are about 4 times slower on an otherwise idle Mac (the
-  on-access scanner of D-160 is the suspect; not tested with it paused, the owner's
-  system).
+- **Cause, found the same day:** G DATA's on-access scan (D-160). With it paused by the
+  owner (10 minutes, 2026-12-06 12:40), the shard files read in 0.08 - 0.50 s (below).
+  Why it is about 4 times slower again on an idle machine than beside busy loops: not
+  known.
 - **Not measured:** Arch (no on-access scanner; its load time on RMO unknown), a project
   other than RMO (step-1 is the same codebase).
 
@@ -77,4 +78,12 @@ All on the Mac, RMO's copy indexed by pkgrel 9 (0163), load average 2 - 11.
   s against 13.3 - 17.0 s). Reading all 4247 shard files from Python: 8.5 and 9.1 s
   alone, 2.2 s beside two busy loops. A CPU-only loop: 1.9 s alone, 2.0 - 2.3 s beside
   them. File opens, not computation, are slow on an idle Mac.
-- Options: O-107 (DESIGN ledger).
+- With G DATA's on-access scan paused (owner, 12:40 - 12:43): the 4247 shard files read
+  in 0.50 s alone, 0.08 s beside two busy loops, 0.09 s alone again. Header-first
+  sessions, one per variant: the shard load 0.72 - 0.77 s, the preamble 1.9 - 2.1 s, 0
+  diagnostics at 2.66 - 2.80 s in all three; the 5 s and 60 s variants knew the includer
+  at 0.65 - 0.68 s (no guess); the 0 s variant showed the guess's 21 diagnostics from
+  0.11 to 0.77 s. S28's V1 and C1 with pkgrel 9: from the index 0.93 and 0.43 s after the
+  query, 0.08 - 0.09 s after the shards loaded (with the scan on: 3.6 - 5.7 s and about
+  1 s).
+- Options: O-107 (DESIGN ledger), ruled (a) (D-237).
