@@ -18,7 +18,7 @@ if [ "$(uname -s)" = Darwin ]; then
     project=${1:-$HOME/CLionProjects/step-1}
     preset=${2:-$project/build/mac-debug}
     opened=${3:-$project/src/main.cc}
-    baseline=${S15_BASELINE:-$HOME/opt/clangd-index-nav/bin/clangd}
+    baseline=${S15_BASELINE:-/opt/clangd-index-nav/bin/clangd}
 else
     [ $# -eq 3 ] || die "on Arch give PROJECT PRESET_DIR OPENED (got $#)"
     project=$1 preset=$2 opened=$3

@@ -65,7 +65,7 @@ if [ ! -d "$home/.emacs.d" ]; then
 fi
 # Written every time: the settings may change between runs of this script.
 if [ "$(uname -s)" = Darwin ]; then
-    clangd=$real_home/opt/clangd-index-nav/bin/clangd
+    clangd=/opt/clangd-index-nav/bin/clangd
     # The owner's font on the Mac (their custom.el): redisplay cost depends on it.
     face="(custom-set-faces '(default ((t (:height 144 :family \"Menlo\")))))"
 else

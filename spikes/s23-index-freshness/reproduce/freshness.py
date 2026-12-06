@@ -23,9 +23,9 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import lsp  # noqa: E402
 
 BINARIES = {
-    "nav": [os.path.expanduser("~/opt/clangd-index-nav/bin/clangd"),
+    "nav": ["/opt/clangd-index-nav/bin/clangd",
             "--navigation-from-index"],
-    "noflag": [os.path.expanduser("~/opt/clangd-index-nav/bin/clangd")],
+    "noflag": ["/opt/clangd-index-nav/bin/clangd"],
     "upstream": ["/opt/local/bin/clangd-mp-23"],
     # A clangd under test (T-161, T-162): its path in S23_CLANGD.
     "navdev": [os.environ.get("S23_CLANGD", "S23_CLANGD-unset"),

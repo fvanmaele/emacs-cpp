@@ -15,7 +15,7 @@ work=${S14_BUILD:-$HOME/.cache/emacs-cpp-s14}
 project=${1:-$HOME/CLionProjects/step-1}
 preset=${2:-$project/build/mac-debug}
 opened=${3:-$project/src/main.cc}
-baseline=${S14_BASELINE:-$HOME/opt/clangd-index-nav/bin/clangd}
+baseline=${S14_BASELINE:-/opt/clangd-index-nav/bin/clangd}
 spike=$work/build/bin/clangd
 die() { printf 's14 run: %s\n' "$*" >&2; exit 1; }
 [ $# -le 3 ] || die "at most 3 arguments: PROJECT PRESET_DIR OPENED (got $#: $*)"

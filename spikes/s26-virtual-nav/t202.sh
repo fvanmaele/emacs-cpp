@@ -17,7 +17,7 @@ work=$(cd "${S26_WORK:?set S26_WORK to the work dir of run.sh}" && pwd -P)
 rounds=${1:-3}
 site=${2:-V1}
 query=${3:-ref}
-patched=${S26_PATCHED:-$real_home/opt/clangd-index-nav/bin/clangd}
+patched=${S26_PATCHED:-/opt/clangd-index-nav/bin/clangd}
 stock=${S26_STOCK:-/opt/local/libexec/llvm-23/bin/clangd}
 log=$work/t202.log
 for kind in patched stock; do

@@ -17,7 +17,7 @@ clone=${1:-${TMPDIR:-/tmp}/s20-rmo}
 log=$here/eglot-share.log
 EMACS=${EMACS:-emacs}
 fsw=${S20_FSWATCH:-$HOME/opt/fswatch-no-loss/bin/fswatch}
-clangd=${S20_CLANGD:-$HOME/opt/clangd-index-nav/bin/clangd}
+clangd=${S20_CLANGD:-/opt/clangd-index-nav/bin/clangd}
 [ "$(uname -s)" = Darwin ] || { echo "s20: eglot-share runs on the Mac (preset mac-debug)" >&2; exit 1; }
 [ -x "$fsw" ] || { echo "s20: no patched fswatch at $fsw (D-109)" >&2; exit 1; }
 [ -x "$clangd" ] || { echo "s20: no patched clangd at $clangd (D-026)" >&2; exit 1; }

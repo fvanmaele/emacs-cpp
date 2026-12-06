@@ -4,7 +4,7 @@
 #   sh spikes/s26-virtual-nav/run.sh [RUNS]          (default 3)
 # Environment: S26_SOURCE (default ~/source/repos/RMO-drafts), S26_PRESET (default
 # port-debug), S26_WORK (default TMPDIR/s26-work), S26_PATCHED (default
-# ~/opt/clangd-index-nav/bin/clangd), S26_STOCK (default MacPorts'
+# /opt/clangd-index-nav/bin/clangd, D-240), S26_STOCK (default MacPorts'
 # /opt/local/libexec/llvm-23/bin/clangd).
 # Per clangd: its own copy of the project's committed files (git archive HEAD) with
 # fmt's sources, the preset's database rewritten to the copy plus sites.cc as
@@ -23,7 +23,7 @@ src=$(cd "${S26_SOURCE:-$real_home/source/repos/RMO-drafts}" && pwd -P)
 preset=${S26_PRESET:-port-debug}
 runs=${1:-3}
 work=${S26_WORK:-${TMPDIR:-/tmp}/s26-work}
-patched=${S26_PATCHED:-$real_home/opt/clangd-index-nav/bin/clangd}
+patched=${S26_PATCHED:-/opt/clangd-index-nav/bin/clangd}
 stock=${S26_STOCK:-/opt/local/libexec/llvm-23/bin/clangd}
 mkdir -p "$work"
 # The physical path: clangd and Emacs name files by it (/tmp is a link on the Mac, S13).

@@ -10,7 +10,7 @@ set -eu
 PROJECT=${1:-$HOME/source/repos/RMO-gross-pitaevskii}
 FILE=${2:-src/main.cc}
 case $(uname) in
-    Darwin) DEFAULT_CLANGD=$HOME/opt/clangd-index-nav/bin/clangd ;;  # D-052
+    Darwin) DEFAULT_CLANGD=/opt/clangd-index-nav/bin/clangd ;;  # D-052, D-240
     *) DEFAULT_CLANGD=/opt/clangd-index-nav/bin/clangd ;;
 esac
 CLANGD=${S11_CLANGD:-$DEFAULT_CLANGD}
