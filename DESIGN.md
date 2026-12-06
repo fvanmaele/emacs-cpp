@@ -633,6 +633,15 @@ Known defects: none yet (nothing built).
   Built in T-033 (0042, pkgrel 7): on RMO (Mac) one session rewrote the five flagged
   shards; after a restart their first `M-.` took 5 ms - 2.7 s instead of 7.4 - 12.6 s;
   ClangdTests 1414 / 1414. pkgrel 7 on Arch, S9 run 4 unchanged (owner 2026-10-09).
+- DECIDED D-240 (owner 2026-12-06: "O-110 (d), add some make install or similar so this
+  can be easily done"; T-218, 0165, T-219; amends D-052, D-239): the Mac's patched clangd
+  lives in `/opt/clangd-index-nav`, Arch's path (`/opt` root:wheel 755), excluded from
+  G DATA's scan; `~/opt/clangd-index-nav` and its exclusion go. `build-macos.sh` installs
+  the session's builds to `packaging/clangd-index-nav/src/install` (under the excluded
+  `~/source/repos`) for its checks; `make clangd-install` asks first, then copies that
+  build to `/opt` with `sudo`, swapped in whole. Case against: the owner's `sudo` per
+  pkgrel (eight in this week), the daily clangd behind the session's until then; files
+  outside any package manager (one folder); two exclusion edits by the owner. DESIGN 7.9.
 - DECIDED D-239 (owner 2026-12-06: "O-109 (b)"; T-218; D-052 unchanged): the patched
   clangd stays in `~/opt` on the Mac. The cost of G DATA's scan on clangd is measured
   before the owner drops the `~/opt/clangd-index-nav` exclusion: the installed clangd
@@ -654,7 +663,10 @@ Known defects: none yet (nothing built).
   guessed command in its file status; eglot's mode line shows `waiting` and `guessed`,
   the borrowed file in the tooltip (T-217). Case against: a stalled load leaves a header
   opened first without diagnostics, hover or completion until it ends, and nothing
-  cancels the wait; one more clangd patch and mode-line code. DESIGN 7.8.
+  cancels the wait; one more clangd patch and mode-line code; a waiting header holds one
+  of clangd's parse slots (the Update task runs under the scheduler's `Barrier`), so as
+  many headers opened first as slots hold back the sources too (UNVERIFIED in use).
+  DESIGN 7.8.
 - SUPERSEDED by D-238 (2026-12-06): D-237 (owner 2026-12-06: "O-107 (a)"; T-215, 0164;
   amends D-214): a header with no includer known yet in the index is parsed at once with
   clangd's guessed command; patch 0023 (D-230) parses it again once the includer is
@@ -3257,7 +3269,8 @@ list is offered when the owner asks where things stand.
   the Mac. Nothing on Arch. Findings in; O-92 -> D-210.
 
 ## Open questions ledger (LIVING)
-- O-110 (OPEN 2026-12-06; D-239, O-109, T-218, 0165): where the Mac's patched clangd
+- O-110 (RESOLVED 2026-12-06 with D-240: (d); owner: "O-110 (d)"; D-239, O-109, T-218,
+  0165): where the Mac's patched clangd
   lives, now that dropping G DATA's `~/opt/clangd-index-nav` exclusion costs (0165):
   about 0.2 s per preamble build (a one-file source, median of 20 interleaved rounds,
   slower in 16), about 30 ms per clangd start, about 1 s at the first start after an
@@ -5966,6 +5979,7 @@ existing `~/.emacs` shadows `~/.emacs.d/init.el`); `custom-file` lives outside t
 | D-237 | 2026-12-06 | O-107 (a): a header with no includer known is parsed at once with the guessed command, patch 0023 reparses; `includerOf`'s fixed 5 s wait removed (T-216); amends D-214 | 7, 7.7 | O-107, owner, T-215 |
 | D-238 | 2026-12-06 | O-108 (d): a header's includer waited for without a time limit (until the shards load or clangd stops), a `waiting` / `guessed` mode-line sign; supersedes D-237; amends D-214, D-232 | 7.3, 7.8 | O-108, owner, T-216, T-217 |
 | D-239 | 2026-12-06 | O-109 (b): the patched clangd stays in `~/opt`; the scan's cost measured from a scanned copy before the owner drops the `~/opt` exclusion; the MacPorts port only if it costs | 7 | O-109, owner, T-218 |
+| D-240 | 2026-12-06 | O-110 (d): the Mac's patched clangd in `/opt/clangd-index-nav` (root-owned, excluded), the session's builds in `packaging/clangd-index-nav/src/install`, `make clangd-install` copies with `sudo`; amends D-052, D-239 | 7, 7.9 | O-110, owner, T-219 |
 | D-228 | 2026-12-05 | O-100 (c): a header gets its includer's command once the shards load, its shard keeps the includer's command; spike S27 first | 7 | O-100, owner, S26 |
 
 ## Parity verdicts (from RESEARCH_*.md)
