@@ -633,6 +633,22 @@ Known defects: none yet (nothing built).
   Built in T-033 (0042, pkgrel 7): on RMO (Mac) one session rewrote the five flagged
   shards; after a restart their first `M-.` took 5 ms - 2.7 s instead of 7.4 - 12.6 s;
   ClangdTests 1414 / 1414. pkgrel 7 on Arch, S9 run 4 unchanged (owner 2026-10-09).
+- DECIDED D-236 (owner 2026-12-06: "(d)" for O-106, after ruling (a) and noting "A fixed
+  limit is then both project dependent and machine dependent"; T-214, 0162; amends D-212
+  (1)): navigation from the index waits for the stored shards with no time limit (patch
+  0014's `NavigationIndexWait`, 5 s, removed; no setting). The wait ends when the shards
+  are loaded and checked (the index answers), the parse has answered, the request is
+  cancelled or the server stops; the compile database's wait inside it (`blockUntilIdle`)
+  is asked in 100 ms steps that check the same conditions (it took the whole limit without
+  asking them, and shutdown waited for it). Why: any fixed limit depends on the project
+  and the machine (RMO on the Mac: load and check 3.4 - 6.5 s, parse 9.9 - 12.5 s, 0162);
+  the parse's answer is the limit that follows both; a setting hands the guess to the
+  owner. Checked (2026-12-06, Emacs 31.1's `eglot.el` and `jsonrpc.el`, clangd's
+  `Cancellation.cpp`): eglot sends `M-.` and `M-?` with no timeout (jsonrpc sets no
+  timer) and `C-g` sends `$/cancelRequest` (`eglot-advertise-cancellation`, default t);
+  the waiting thread's context is a clone of the request's and shares its cancel flag.
+  Case against: while both the load and the parse hang, a thread waits until `C-g` or
+  shutdown, as Emacs itself does; about 15 lines more than a constant. DESIGN 7.7.
 - DECIDED D-235 (owner 2026-12-05: "(b) Reindex" for T-212; S28 finding 1, 0160;
   amends D-212 (5)): at startup the background index reindexes every TU whose stored
   compile command differs from its current one (patch 0017's comparison) and rewrites
@@ -724,7 +740,7 @@ Known defects: none yet (nothing built).
   adversarial review of patches 0001 - 0013; T-152, 0142; pkgrel 2 of 23.1.5): navigation
   from the index (D-026, patches 0001 - 0004) gets patches 0014 - 0017. (1) It answers
   only once every project the compile database handed over is loaded into the index
-  (`BackgroundIndex::waitForLoadedShards`), then asks once: before, the first
+  (`BackgroundIndex::waitForLoadedShards`; no time limit since D-236), then asks once: before, the first
   references found were the answer, a partial one at startup. (2) It waits on its own
   thread with the request's context, not on a TUScheduler worker, whose slot the AST
   build it races needs; a cancelled request, an answered one or a stopping server ends
@@ -1461,8 +1477,32 @@ A method without relations is answered with its own references, as stock does fo
 method that is not virtual. Built: patch 0025, pkgrel 8 (0162): stock's locations at
 S28's five sites in all 20 sessions on the Mac; V1 and C1 from the index 0.97 - 1.08 s
 after the shards loaded when they load within about 4 s, else from the parse, the
-5 s navigation wait having passed (O-106, T-214). Not taken: the prototype's code
-(written fresh); `textDocument/implementation` (stays with the parse).
+5 s navigation wait having passed (O-106; removed by D-236, T-214, DESIGN 7.7). Not
+taken: the prototype's code (written fresh); `textDocument/implementation` (stays with
+the parse).
+
+### 7.7 The navigation wait without a time limit (D-236, 2026-12-06)
+Navigation from the index answers only once the stored shards are loaded and their stale
+check is done (D-212 (1), patch 0021). Patch 0014 bounded that wait at 5 s; on RMO the
+Mac needs 3.4 - 6.5 s (0162), so in about half the sessions the first `M-.` / `M-?` in a
+source fell to the parse (9.9 - 12.5 s).
+- **What.** `BackgroundIndex::waitForLoadedShards` takes only the caller's stop
+  condition, asked every 100 ms, also during the compile database's wait
+  (`blockUntilIdle` in 100 ms steps). `ClangdServer::waitForNavigationIndex` stops it
+  when the request is answered (the parse won) or cancelled, or the server stops;
+  `NavigationIndexWait` is removed. T-214, patch 0026.
+- **Why no number.** The load's time depends on the project and the machine; the
+  parse's answer ends the wait in either case, so it is the limit that follows both. A
+  setting would hand the guess to the owner (O-106 (a), withdrawn).
+- **Both hang.** eglot asks with no timeout and sends `$/cancelRequest` on `C-g`; the
+  waiting thread shares the request's cancel flag, so it waits as long as Emacs does.
+  At shutdown each waiting thread sees the flag within 100 ms (before: up to the limit
+  inside the compile database's wait).
+- **Not taken.** A fixed 20 s (O-106 (a)) or a setting; the index answering before the
+  stale check (O-106 (b)); reading the shards in parallel (unmeasured).
+- **Left.** `includerOf`'s own 5 s (patches 0006, 0018: a header's flags, D-214) is the same kind
+  of number, its compile database wait the same unstoppable one; not in T-214 (put to
+  the owner 2026-12-06).
 
 ## 8. Build (CMake presets)
 - DECIDED D-005: `CMakePresets.json` is the toolchain / profile mechanism; Emacs never
@@ -3156,27 +3196,17 @@ list is offered when the owner asks where things stand.
   the Mac. Nothing on Arch. Findings in; O-92 -> D-210.
 
 ## Open questions ledger (LIVING)
-- O-106 (OPEN 2026-12-05; T-213, T-214, 0162; D-212 (1)): the first `M-.` / `M-?` in a
-  source of RMO answers from the index only when the stored shards load within about
-  4 s. Navigation from the index waits at most 5 s (`NavigationIndexWait`, patch 0014)
-  for every loaded project, and after "serving version 1" the loader's stale check (patch
-  0021) needs another 0.97 - 1.08 s. With pkgrel 8 on the Mac (S28's sites, 0162) the
-  shards loaded in 2.40 - 3.82 s in five runs (V1 and C1 from the index, 3.5 - 4.8 s
-  after the query) and in 4.22 - 5.50 s in eight (from the parse, 9.9 - 12.5 s). The
-  index path races the parse (the first answer wins), so a longer wait delays no
-  answer.
-  (a) Raise the wait to 20 s (one constant in patch 0014's code, a new pkgrel).
-  Expected: the index answers whenever the load and check end before the parse (RMO:
-  8 - 12 s). Against: each waiting request holds a thread up to 20 s (requests the
-  owner types, a few at a time); on a project whose parse is faster than its load
-  nothing changes.
-  (b) Release a loaded project before the stale check, and have the check mark only the
-  TUs it finds stale. Against: patch 0021's guarantee (a stale TU never answers from the
-  index) would rest on a race between the check and the query; tier 3, a spike first.
-  (c) Leave as is. Against: on the Mac RMO's first `M-?` on a method answers from the
-  index in about half the sessions; budgets bind on Arch (D-057), where the load time
-  on RMO is UNVERIFIED (H-42 shows it).
-  Recommended: (a): smallest change, no answer waits on it, and it keeps 0021's order.
+- O-106 (RESOLVED 2026-12-06 with D-236: (d); owner: "(d)"; T-213, T-214, 0162; D-212
+  (1)): the first `M-.` / `M-?` in a source of RMO answered from the index only when the
+  stored shards loaded within about 4 s: patch 0014's 5 s wait, then the stale check's
+  0.97 - 1.08 s (pkgrel 8 on the Mac: 5 of 13 runs from the index, 3.5 - 4.8 s after the
+  query; 8 from the parse, 9.9 - 12.5 s). Options: (a) a fixed 20 s (ruled first, then
+  withdrawn: any fixed limit depends on the project and the machine; its first case
+  against, a thread held up to 20 s, was overstated: the wait ends within 100 ms of the
+  parse's answer); (b) the index answering before the stale check (a spike first); (c)
+  leave as is; (d) no time limit, ended by the load, the parse's answer, a cancel or
+  shutdown (taken); (e) the shards read in parallel (unmeasured); (f) a ruling after
+  Arch's numbers (H-42).
 - O-105 (RESOLVED 2026-12-05 with D-234: (a); owner: "O-105 (a)"; S28 PASS, T-209,
   0160; D-229, D-212 (4)): references of methods from the index, as a patch? S28's
   prototype answered `M-?` on instance methods
@@ -5791,6 +5821,7 @@ existing `~/.emacs` shadows `~/.emacs.d/init.el`); `custom-file` lives outside t
 | D-233 | 2026-12-05 | O-104 (a): breadcrumb patch file, a scan with no Imenu index is asked again (T-211) | 7 | O-104, owner, H-46 |
 | D-234 | 2026-12-05 | O-105 (a): references of methods from the index with overrides and overridden methods (T-213); supersedes D-212 (4) | 7, 7.6 | O-105, owner, S28 |
 | D-235 | 2026-12-05 | T-212 (b): a TU whose stored command differs from its current one is reindexed at startup, its headers' shards rewritten (patch 0024) | 7, 7.5 | T-212, owner, S28 |
+| D-236 | 2026-12-06 | O-106 (d): navigation from the index waits for the stored shards with no time limit, ended by the load, the parse's answer, a cancel or shutdown; the compile database's wait in 100 ms steps (T-214); amends D-212 (1) | 7, 7.7 | O-106, owner, T-213 |
 | D-228 | 2026-12-05 | O-100 (c): a header gets its includer's command once the shards load, its shard keeps the includer's command; spike S27 first | 7 | O-100, owner, S26 |
 
 ## Parity verdicts (from RESEARCH_*.md)
