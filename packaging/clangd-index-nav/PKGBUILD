@@ -34,7 +34,8 @@
 # stored shards with no time limit, ended by the load, the AST's answer, a cancel or
 # shutdown, the compile database's wait in 100 ms steps (0026, D-236, T-214); a header's
 # wait for its includer with no time limit, ended by the load or shutdown (0027, D-238,
-# T-216). Also
+# T-216); the file status notes that wait and a guessed command (0028, D-238, T-217).
+# Also
 # clangd-indexer, from the same tree, so that a library's offline index is written in
 # the format this clangd reads (D-133, T-118; `make library-index`).
 # Self-contained (D-207): LLVM and clang are compiled from the release and linked in,
@@ -47,11 +48,12 @@
 # format-patch --start-number 20` on a copy of that tree (T-161); 0021: likewise with
 # --start-number 21 (T-162); 0022: --start-number 22 (T-164); 0023: --start-number 23
 # (T-203); 0024: --start-number 24 (T-212); 0025: --start-number 25 (T-213); 0026:
-# --start-number 26 (T-214); 0027: --start-number 27 (T-216).
+# --start-number 26 (T-214); 0027: --start-number 27 (T-216);
+# 0028: --start-number 28 (T-217).
 
 pkgname=clangd-index-nav
 pkgver=23.1.5
-pkgrel=10
+pkgrel=11
 pkgdesc="clangd $pkgver answering navigation from its index before parsing (emacs-cpp patches)"
 arch=(x86_64)
 url="https://github.com/llvm/llvm-project"
@@ -87,7 +89,8 @@ source=("https://github.com/llvm/llvm-project/releases/download/llvmorg-$pkgver/
         0024-clangd-Index-reindex-a-TU-whose-stored-command-diffe.patch
         0025-clangd-Index-navigation-references-of-methods-with-t.patch
         0026-clangd-Index-navigation-wait-for-the-stored-shards-w.patch
-        0027-clangd-Header-flags-wait-for-a-header-s-includer-wit.patch)
+        0027-clangd-Header-flags-wait-for-a-header-s-includer-wit.patch
+        0028-clangd-Header-flags-show-a-header-s-wait-for-its-inc.patch)
 sha256sums=('fb50b1eac93ddeb3aa8dab4cfe324dff74f4a9c2bdee6160c9e36188f8d06a6e'
             'a8c5acda8b7e43611f22297cb9ba6f95e62c464a6ac78f8027c267973d4702bb'
             '3b3cce804554ab484a2f5396f28cb87f66b87ad4ccd4d6e8e65f4bc7e89feab1'
@@ -115,7 +118,8 @@ sha256sums=('fb50b1eac93ddeb3aa8dab4cfe324dff74f4a9c2bdee6160c9e36188f8d06a6e'
             '15ef699457ff91aca660413456c2b13e8d5162d9069f25aeda787905e27f659a'
             '4e80f4c0bd51999b258bfb3def753987ed0a664fcf31c646ac9dcf2cf88f8e68'
             'd12e6b6c35863be856603ac6f82b93f5373ccb44e939d1099972ff7bc60de0af'
-            'ade302107bae51dc7e7c4e807c34bad1dbd4928670f0e906ef33e7f9741e1893')
+            'ade302107bae51dc7e7c4e807c34bad1dbd4928670f0e906ef33e7f9741e1893'
+            '5ddebb9a81d8cfe0401ebeab376f940c02b3ebce41f554b7146cead6b06f60a6')
 
 prepare() {
   cd llvm-project-$pkgver.src

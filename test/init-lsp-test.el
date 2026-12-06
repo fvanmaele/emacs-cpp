@@ -330,5 +330,30 @@ changes nothing."
               (kill-buffer))))
       (delete-directory dir t))))
 
+(ert-deftest init-lsp-parse-sign-waiting-and-guessed ()
+  "D-238, T-217: the patched clangd's note on the compile command (patch 0028) shows
+`waiting' while a header waits for its includer, `guessed' after a parse with a
+guessed command, `parsing' while a parse runs whatever the note; clangd's whole state
+in the tooltip, the guess's file included."
+  (init-test--load)
+  (require 'eglot)
+  (let ((guess "guessed command: inferred from /p/fmt, v1/src/os.cc"))
+    (pcase-dolist (`(,state ,word)
+                   `(("waiting for the index" "waiting")
+                     ("running Update, waiting for the index" "waiting")
+                     (,guess "guessed")
+                     (,(concat "parsing includes, " guess) "parsing")
+                     (,(concat "file is queued, " guess) "parsing")
+                     ("parsing main file" "parsing")
+                     ("idle" nil)))
+      (with-temp-buffer
+        (setq emacs-cpp-lsp-file-state state)
+        (let ((sign (emacs-cpp-lsp-parse-sign)))
+          (should (equal (and sign (substring-no-properties sign)) word))
+          (when sign
+            (should (eq (get-text-property 0 'face sign) 'warning))
+            (should (equal (get-text-property 0 'help-echo sign)
+                           (concat "clangd: " state)))))))))
+
 (provide 'init-lsp-test)
 ;;; init-lsp-test.el ends here

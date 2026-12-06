@@ -64,15 +64,29 @@ makepkg -si; macOS: sh packaging/fswatch-no-loss/build-macos.sh), D-109, D-127" 
 \"idle\" once its parse is done; nil before clangd has sent one (D-232).")
 
 (defun emacs-cpp-lsp-parse-sign ()
-  "Return `parsing' while clangd's parse of the buffer is not done, else nil.
-Its tooltip gives clangd's state, such as \"parsing includes\" (D-232)."
-  (when (and emacs-cpp-lsp-file-state
-             (not (equal emacs-cpp-lsp-file-state "idle")))
-    (propertize "parsing" 'face 'warning
-                'help-echo (concat "clangd: " emacs-cpp-lsp-file-state))))
+  "Return the mode line's word for clangd's state of the buffer's file, or nil.
+`waiting' while the patched clangd waits for its stored index to know a header's
+includer, `parsing' while the parse is not done, `guessed' while the file is
+parsed with a command clangd guessed (no source file known to include it).  Its
+tooltip gives clangd's state, such as \"parsing includes\" (D-232, D-238)."
+  (let ((state emacs-cpp-lsp-file-state))
+    (when (and state (not (equal state "idle")))
+      ;; The patched clangd puts the command's note last (patch 0028): its
+      ;; heuristic names a file, whose path may hold commas.
+      (let* ((guess (string-search "guessed command: " state))
+             (actions (if guess
+                          (string-trim-right (substring state 0 guess) "[, ]+")
+                        state))
+             (word (cond ((string-search "waiting for the index" state) "waiting")
+                         ((not (string-empty-p actions)) "parsing")
+                         (guess "guessed"))))
+        (when word
+          (propertize word 'face 'warning
+                      'help-echo (concat "clangd: " state)))))))
 
 (defvar emacs-cpp-lsp-mode-line-parse '(:eval (emacs-cpp-lsp-parse-sign))
-  "Part of eglot's mode line (`eglot-mode-line-format'): the parse sign (D-232).")
+  "Part of eglot's mode line (`eglot-mode-line-format'): the parse sign.
+D-232, D-238.")
 (put 'emacs-cpp-lsp-mode-line-parse 'risky-local-variable t)
 
 (declare-function eglot-uri-to-path "eglot" (uri))

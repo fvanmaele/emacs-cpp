@@ -18,7 +18,7 @@ bench service's plan) is not an item.
 ## Run now
 - **H-48** (2026-12-06, unblocks T-219, D-240) The Mac's patched clangd in
   `/opt/clangd-index-nav`, root's, instead of `~/opt` (G DATA's exclusion moves with it);
-  the build in `packaging/clangd-index-nav/src/install` is pkgrel 10 (journal 0167).
+  the build in `packaging/clangd-index-nav/src/install` is pkgrel 11 (journal 0168).
   The copy into `/opt` is an install (sudo, your password), to be agreed in chat first.
   1. On the Mac, in a terminal, run:
      `cd ~/source/repos/emacs-cpp && make clangd-install`
@@ -154,19 +154,20 @@ bench service's plan) is not an item.
   2. On Arch: `cd ~/source/repos/emacs-cpp && make test </dev/null`
   Report back: step 2's `Ran ...` line and any FAILED names.
 
-- **H-42** (2026-11-23, unblocks T-162, T-203, T-212, T-213, T-214, T-216; T-161, T-164,
-  D-217 - D-219, D-230, D-234 - D-236, D-238) The clangd pkgrel 10 on Arch (patches 0020 -
-  0027; pkgrel 6
+- **H-42** (2026-11-23, unblocks T-162, T-203, T-212 - T-214, T-216, T-217; T-161, T-164,
+  D-217 - D-219, D-230, D-234 - D-236, D-238) The clangd pkgrel 11 on Arch (patches 0020 -
+  0028; pkgrel 6
   since 2026-12-05, journal 0159, its install agreed 2026-12-05; pkgrels 7 and 8 since
-  2026-12-05, journals 0161 and 0162, pkgrel 9 since 2026-12-06, journal 0163, pkgrel 10
-  since 2026-12-06, journal 0167, their install named to the owner the same day),
+  2026-12-05, journals 0161 and 0162, pkgrel 9 since 2026-12-06, journal 0163, pkgrels 10
+  and 11 since 2026-12-06, journals 0167 and 0168, their install named to the owner the
+  same day),
   and its first `M-.` after a restart: T-162 is done when that is under 1 s on Arch
-  (D-218). Pushed: pkgrel 9 (2026-12-06, with e9eea99); pkgrel 10 when the owner asks.
+  (D-218). Pushed: pkgrel 9 (2026-12-06, with e9eea99); pkgrel 11 when the owner asks.
   1. On Arch: `cd ~/source/repos/emacs-cpp && git pull --ff-only` (once with H-45's
      step 1)
   2. On Arch (installs the package; compiles LLVM, about an hour; asks for your sudo
      password): `cd ~/source/repos/emacs-cpp/packaging/clangd-index-nav && makepkg -si`
-  3. On Arch: `pacman -Q clangd-index-nav` (expected: `clangd-index-nav 23.1.5-10`)
+  3. On Arch: `pacman -Q clangd-index-nav` (expected: `clangd-index-nav 23.1.5-11`)
   4. On Arch: `cd ~/source/repos/emacs-cpp/spikes/s23-index-freshness/firstnav && sh
      run3.sh /opt/clangd-index-nav/bin/clangd "$(ls
      ~/CLionProjects/build-step-1*/compile_commands.json | head -n 1)"` (a deal.II

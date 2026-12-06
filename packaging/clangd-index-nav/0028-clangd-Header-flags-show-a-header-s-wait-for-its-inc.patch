@@ -1,0 +1,470 @@
+From 7fd285ae01af9255f9aa9c32f3e92c10067242f7 Mon Sep 17 00:00:00 2001
+From: Ferdinand Vanmaele <ferdinand-joseph.vanmaele@uni-a.de>
+Date: Sun, 6 Dec 2026 14:16:34 +0100
+Subject: [PATCH] [clangd] Header flags: show a header's wait for its includer
+ and a guessed command
+
+The file status (textDocument/clangd.fileStatus) gains a note on the compile
+command: "waiting for the index" while the compile database waits for a
+header's includer from the stored index, and "guessed command: <heuristic>"
+while the file is parsed with a command the database guessed (no source file
+known to include it). A database reports both through a CompileCommandReport
+that TUScheduler puts into the context around getCompileCommand;
+IncluderFromIndexCDB fills it in, and includerOf calls its OnWait once,
+only when it really waits (stored shards being read, or the compile database
+still busy after 100 ms). The note goes last in the state, after the actions.
+ClangdLSPServer sends the waiting state although an action runs: the wait
+lasts as long as the stored index takes to load.
+---
+ clang-tools-extra/clangd/ClangdLSPServer.cpp  |  5 +-
+ clang-tools-extra/clangd/ClangdServer.cpp     | 17 ++++-
+ .../clangd/GlobalCompilationDatabase.cpp      |  2 +
+ .../clangd/GlobalCompilationDatabase.h        | 15 ++++
+ clang-tools-extra/clangd/TUScheduler.cpp      | 30 +++++++-
+ clang-tools-extra/clangd/TUScheduler.h        |  8 +++
+ clang-tools-extra/clangd/index/Background.cpp | 15 +++-
+ clang-tools-extra/clangd/index/Background.h   |  9 ++-
+ .../clangd/unittests/BackgroundIndexTests.cpp | 68 ++++++++++++++++++-
+ .../clangd/unittests/TUSchedulerTests.cpp     | 64 +++++++++++++++++
+ 10 files changed, 218 insertions(+), 15 deletions(-)
+
+diff --git a/clang-tools-extra/clangd/ClangdLSPServer.cpp b/clang-tools-extra/clangd/ClangdLSPServer.cpp
+index a80ad19..a5d7bf7 100644
+--- a/clang-tools-extra/clangd/ClangdLSPServer.cpp
++++ b/clang-tools-extra/clangd/ClangdLSPServer.cpp
+@@ -1943,9 +1943,12 @@ void ClangdLSPServer::onFileUpdated(PathRef File, const TUStatus &Status) {
+   // two statuses are running faster in practice, which leads the UI constantly
+   // changing, and doesn't provide much value. We may want to emit status at a
+   // reasonable time interval (e.g. 0.5s).
++  // A header waiting for its includer (HeaderFlagsFromIndex) is shown: the
++  // wait lasts as long as the stored index takes to load.
+   if (Status.PreambleActivity == PreambleAction::Idle &&
+       (Status.ASTActivity.K == ASTAction::Building ||
+-       Status.ASTActivity.K == ASTAction::RunningAction))
++       Status.ASTActivity.K == ASTAction::RunningAction) &&
++      Status.Command != CommandWaitingNote)
+     return;
+   NotifyFileStatus(Status.render(File));
+ }
+diff --git a/clang-tools-extra/clangd/ClangdServer.cpp b/clang-tools-extra/clangd/ClangdServer.cpp
+index 032f2f1..aa0035c 100644
+--- a/clang-tools-extra/clangd/ClangdServer.cpp
++++ b/clang-tools-extra/clangd/ClangdServer.cpp
+@@ -78,12 +78,23 @@ IncluderFromIndexCDB::getCompileCommand(PathRef File) const {
+   auto Cmd = DelegatingCDB::getCompileCommand(File);
+   if ((Cmd && Cmd->Heuristic.empty()) || !Index)
+     return Cmd;
++  // TUScheduler's report: the wait and the guess show in the file's status.
++  CompileCommandReport *const *Reported =
++      Context::current().get(kCompileCommandReport);
++  CompileCommandReport *Report = Reported ? *Reported : nullptr;
+   auto Guess = [&] {
+-    std::lock_guard<std::mutex> Lock(GuessedMu);
+-    Guessed.insert(File);
++    {
++      std::lock_guard<std::mutex> Lock(GuessedMu);
++      Guessed.insert(File);
++    }
++    if (Report)
++      Report->Guessed = true;
+     return Cmd;
+   };
+-  auto Includer = Index->includerOf(File, Stop);
++  auto Includer = Index->includerOf(File, Stop, [&] {
++    if (Report && Report->Waiting)
++      Report->Waiting();
++  });
+   if (!Includer) {
+     vlog("Compile command for {0}: no source file includes it in the index",
+          File);
+diff --git a/clang-tools-extra/clangd/GlobalCompilationDatabase.cpp b/clang-tools-extra/clangd/GlobalCompilationDatabase.cpp
+index adb771e..8184446 100644
+--- a/clang-tools-extra/clangd/GlobalCompilationDatabase.cpp
++++ b/clang-tools-extra/clangd/GlobalCompilationDatabase.cpp
+@@ -40,6 +40,8 @@
+ 
+ namespace clang {
+ namespace clangd {
++
++Key<CompileCommandReport *> kCompileCommandReport;
+ namespace {
+ 
+ // Runs the given action on all parent directories of filename, starting from
+diff --git a/clang-tools-extra/clangd/GlobalCompilationDatabase.h b/clang-tools-extra/clangd/GlobalCompilationDatabase.h
+index 415c7f5..99933a4 100644
+--- a/clang-tools-extra/clangd/GlobalCompilationDatabase.h
++++ b/clang-tools-extra/clangd/GlobalCompilationDatabase.h
+@@ -10,6 +10,7 @@
+ #define LLVM_CLANG_TOOLS_EXTRA_CLANGD_GLOBALCOMPILATIONDATABASE_H
+ 
+ #include "ProjectModules.h"
++#include "support/Context.h"
+ #include "support/Function.h"
+ #include "support/Path.h"
+ #include "support/Threading.h"
+@@ -18,6 +19,7 @@
+ #include "clang/Tooling/CompilationDatabase.h"
+ #include "llvm/ADT/FunctionExtras.h"
+ #include "llvm/ADT/StringMap.h"
++#include <functional>
+ #include <memory>
+ #include <mutex>
+ #include <optional>
+@@ -26,6 +28,19 @@
+ namespace clang {
+ namespace clangd {
+ 
++/// What a compile database tells the caller of getCompileCommand besides the
++/// command (HeaderFlagsFromIndex): TUScheduler puts one into the current
++/// context (kCompileCommandReport) around its call; a database that waits or
++/// guesses fills it in.
++struct CompileCommandReport {
++  /// Called before the database waits for its answer (a header's includer
++  /// from the index), at most once per call.
++  std::function<void()> Waiting;
++  /// Set when the command returned, or its absence, is a guess.
++  bool Guessed = false;
++};
++extern Key<CompileCommandReport *> kCompileCommandReport;
++
+ struct ProjectInfo {
+   // The directory in which the compilation database was discovered.
+   // Empty if directory-based compilation database discovery was not used.
+diff --git a/clang-tools-extra/clangd/TUScheduler.cpp b/clang-tools-extra/clangd/TUScheduler.cpp
+index 0661ecb..ff6a8e5 100644
+--- a/clang-tools-extra/clangd/TUScheduler.cpp
++++ b/clang-tools-extra/clangd/TUScheduler.cpp
+@@ -869,7 +869,21 @@ void ASTWorker::update(ParseInputs Inputs, WantDiagnostics WantDiags,
+     // environment to build the file, it would be nice if we could emit a
+     // "PreparingBuild" status to inform users, it is non-trivial given the
+     // current implementation.
+-    auto Cmd = CDB.getCompileCommand(FileName);
++    // A database that waits before it answers (a header's includer from the
++    // index) says so first, and whether its answer is a guess: the file's
++    // status shows both.
++    CompileCommandReport Report;
++    Report.Waiting = [this] {
++      Status.update([](TUStatus &Status) {
++        Status.Command = CommandWaitingNote.str();
++      });
++    };
++    std::optional<tooling::CompileCommand> Cmd;
++    {
++      WithContextValue Reporting(kCompileCommandReport, &Report);
++      Cmd = CDB.getCompileCommand(FileName);
++    }
++    bool Guessed = Report.Guessed;
+     // If we don't have a reliable command for this file, it may be a header.
+     // Try to find a file that includes it, to borrow its command.
+     if (!Cmd || !isReliable(*Cmd)) {
+@@ -882,6 +896,7 @@ void ASTWorker::update(ParseInputs Inputs, WantDiagnostics WantDiags,
+         } else {
+           // We have a reliable command for an including file, use it.
+           Cmd = tooling::transferCompileCommand(std::move(*ProxyCmd), FileName);
++          Guessed = false;
+         }
+       }
+     }
+@@ -889,6 +904,10 @@ void ASTWorker::update(ParseInputs Inputs, WantDiagnostics WantDiags,
+       Inputs.CompileCommand = std::move(*Cmd);
+     else
+       Inputs.CompileCommand = CDB.getFallbackCommand(FileName);
++    std::string CommandNote;
++    if (Guessed)
++      CommandNote = "guessed command: " + Inputs.CompileCommand.Heuristic;
++    Status.update([&](TUStatus &Status) { Status.Command = CommandNote; });
+ 
+     bool InputsAreTheSame =
+         std::tie(FileInputs.CompileCommand, FileInputs.Contents) ==
+@@ -1576,7 +1595,8 @@ bool ASTWorker::blockUntilIdle(Deadline Timeout) const {
+ // TUAction represents clangd-internal states, we don't intend to expose them
+ // to users (say C++ programmers) directly to avoid confusion, we use terms that
+ // are familiar by C++ programmers.
+-std::string renderTUAction(const PreambleAction PA, const ASTAction &AA) {
++std::string renderTUAction(const PreambleAction PA, const ASTAction &AA,
++                           llvm::StringRef Command) {
+   llvm::SmallVector<std::string, 2> Result;
+   switch (PA) {
+   case PreambleAction::Building:
+@@ -1603,6 +1623,10 @@ std::string renderTUAction(const PreambleAction PA, const ASTAction &AA) {
+     // We handle idle specially below.
+     break;
+   }
++  // The compile command's note (HeaderFlagsFromIndex) goes last: a guessed
++  // command's heuristic may name a path with commas.
++  if (!Command.empty())
++    Result.push_back(Command.str());
+   if (Result.empty())
+     return "idle";
+   return llvm::join(Result, ", ");
+@@ -1617,7 +1641,7 @@ unsigned getDefaultAsyncThreadsCount() {
+ FileStatus TUStatus::render(PathRef File) const {
+   FileStatus FStatus;
+   FStatus.uri = URIForFile::canonicalize(File, /*TUPath=*/File);
+-  FStatus.state = renderTUAction(PreambleActivity, ASTActivity);
++  FStatus.state = renderTUAction(PreambleActivity, ASTActivity, Command);
+   return FStatus;
+ }
+ 
+diff --git a/clang-tools-extra/clangd/TUScheduler.h b/clang-tools-extra/clangd/TUScheduler.h
+index d0da203..71e9288 100644
+--- a/clang-tools-extra/clangd/TUScheduler.h
++++ b/clang-tools-extra/clangd/TUScheduler.h
+@@ -153,8 +153,16 @@ struct TUStatus {
+   ASTAction ASTActivity;
+   /// Stores status of the last build for the translation unit.
+   BuildDetails Details;
++  /// Why the file's compile command is not yet its own, shown after the
++  /// actions: CommandWaitingNote while the compile database waits for a
++  /// header's includer, "guessed command: <heuristic>" while the file is
++  /// parsed with a command the database guessed; empty otherwise.
++  std::string Command;
+ };
+ 
++/// TUStatus::Command while the compile database waits for its answer.
++constexpr llvm::StringLiteral CommandWaitingNote = "waiting for the index";
++
+ class ParsingCallbacks {
+ public:
+   virtual ~ParsingCallbacks() = default;
+diff --git a/clang-tools-extra/clangd/index/Background.cpp b/clang-tools-extra/clangd/index/Background.cpp
+index e58453c..34f3037 100644
+--- a/clang-tools-extra/clangd/index/Background.cpp
++++ b/clang-tools-extra/clangd/index/Background.cpp
+@@ -325,7 +325,8 @@ std::optional<std::string> BackgroundIndex::knownIncluderOf(PathRef Header) {
+ }
+ 
+ std::optional<std::string>
+-BackgroundIndex::includerOf(PathRef Header, llvm::function_ref<bool()> Stop) {
++BackgroundIndex::includerOf(PathRef Header, llvm::function_ref<bool()> Stop,
++                            llvm::function_ref<void()> OnWait) {
+   std::string RealHeader = realDirectoryPath(Header);
+   auto Known = [&] { return recordedIncluder(Header, RealHeader); };
+   {
+@@ -345,16 +346,26 @@ BackgroundIndex::includerOf(PathRef Header, llvm::function_ref<bool()> Stop) {
+   // through Stop, asked every 100 ms.
+   constexpr auto Step = std::chrono::milliseconds(100);
+   bool Stopped = false;
++  bool Announced = false;
++  // Not under IncludersMu: the caller may publish a status.
++  auto Announce = [&] {
++    if (!Announced && OnWait)
++      OnWait();
++    Announced = true;
++  };
+   // The compile database hands a newly found project to the index on its own
+   // thread (enqueue() then counts the load). A header that asks before that
+   // would see no load and not wait, so let pending announcements run first.
+   // Not under IncludersMu: an announcement calls enqueue().
+-  while (!CDB.blockUntilIdle(Deadline(std::chrono::steady_clock::now() + Step)))
++  while (!CDB.blockUntilIdle(Deadline(std::chrono::steady_clock::now() + Step))) {
++    Announce();
+     if ((Stopped = Stop()))
+       break;
++  }
+   std::unique_lock<std::mutex> Lock(IncludersMu);
+   while (!Stopped && ProjectsLoading > 0) {
+     Lock.unlock();
++    Announce();
+     Stopped = Stop();
+     Lock.lock();
+     if (!Stopped)
+diff --git a/clang-tools-extra/clangd/index/Background.h b/clang-tools-extra/clangd/index/Background.h
+index e6bce70..75d06dc 100644
+--- a/clang-tools-extra/clangd/index/Background.h
++++ b/clang-tools-extra/clangd/index/Background.h
+@@ -179,10 +179,13 @@ public:
+   /// it has found (blockUntilIdle, in steps of 100 ms), then for their stored
+   /// shards to be read (not for the index built from them); only the first
+   /// time a header asks. Gives up once \p Stop returns true (asked every
+-  /// 100 ms). \p Header may be named through a symbolic link above it.
++  /// 100 ms). Calls \p OnWait once before it waits: when stored shards are
++  /// being read, or the compile database is still busy after 100 ms.
++  /// \p Header may be named through a symbolic link above it.
+   /// std::nullopt if no source file is known to include \p Header.
+-  std::optional<std::string> includerOf(PathRef Header,
+-                                        llvm::function_ref<bool()> Stop);
++  std::optional<std::string>
++  includerOf(PathRef Header, llvm::function_ref<bool()> Stop,
++             llvm::function_ref<void()> OnWait = nullptr);
+ 
+   /// The includer includerOf() would return at once for \p Header, without
+   /// waiting for the compile database or the stored shards.
+diff --git a/clang-tools-extra/clangd/unittests/BackgroundIndexTests.cpp b/clang-tools-extra/clangd/unittests/BackgroundIndexTests.cpp
+index f964707..ffc5b38 100644
+--- a/clang-tools-extra/clangd/unittests/BackgroundIndexTests.cpp
++++ b/clang-tools-extra/clangd/unittests/BackgroundIndexTests.cpp
+@@ -1408,8 +1408,14 @@ TEST_F(BackgroundIndexTest, HeaderGuessedBeforeTheLoadGetsItsIncluderCommand) {
+   Idx = std::make_unique<BackgroundIndex>(
+       FS, CDB, [&](llvm::StringRef) { return &MSS; }, std::move(Opts));
+ 
+-  // Opened before the project is handed to the index: no includer, a guess.
+-  EXPECT_FALSE(HeaderCDB.getCompileCommand(Header));
++  // Opened before the project is handed to the index: no includer, a guess,
++  // reported as one to the caller (TUScheduler shows it in the file status).
++  {
++    CompileCommandReport Report;
++    WithContextValue Reporting(kCompileCommandReport, &Report);
++    EXPECT_FALSE(HeaderCDB.getCompileCommand(Header));
++    EXPECT_TRUE(Report.Guessed);
++  }
+   EXPECT_FALSE(HeaderCDB.getCompileCommand(Unused));
+   EXPECT_FALSE(HeaderCDB.wouldGetIncluderCommand(Header));
+ 
+@@ -1430,7 +1436,13 @@ TEST_F(BackgroundIndexTest, HeaderGuessedBeforeTheLoadGetsItsIncluderCommand) {
+   // Forgotten (closed, or selected for a new parse): not reported again.
+   HeaderCDB.forget(Header);
+   EXPECT_FALSE(HeaderCDB.wouldGetIncluderCommand(Header));
+-  auto HeaderCmd = HeaderCDB.getCompileCommand(Header);
++  CompileCommandReport Report;
++  std::optional<tooling::CompileCommand> HeaderCmd;
++  {
++    WithContextValue Reporting(kCompileCommandReport, &Report);
++    HeaderCmd = HeaderCDB.getCompileCommand(Header);
++  }
++  EXPECT_FALSE(Report.Guessed); // the includer's command, not a guess
+   ASSERT_TRUE(HeaderCmd);
+   EXPECT_EQ(HeaderCmd->Filename, Header);
+   EXPECT_THAT(HeaderCmd->CommandLine, Contains("-I" + testPath("root/inc")));
+@@ -1749,6 +1761,56 @@ TEST_F(BackgroundIndexTest, IncluderOfWaitsForTheLoadWithoutATimeLimit) {
+   ASSERT_TRUE(Idx.blockUntilIdleForTest());
+ }
+ 
++TEST_F(BackgroundIndexTest, IncluderOfSaysWhenItWaits) {
++  // The file status shows a header's wait for its includer: includerOf calls
++  // OnWait once when it waits for stored shards, never when it answers at once
++  // (an includer known, or nothing being read).
++  MockFS FS;
++  FS.Files[testPath("root/inc/b.h")] = "int b();";
++  FS.Files[testPath("root/inc/unused.h")] = "int u();";
++  std::string MainPath = testPath("root/src/A.cc");
++  FS.Files[MainPath] = "#include <b.h>\nint main() { return b(); }";
++  llvm::StringMap<std::string> Storage;
++  size_t CacheHits = 0;
++  tooling::CompileCommand Cmd;
++  Cmd.Filename = MainPath;
++  Cmd.Directory = testPath("root");
++  Cmd.CommandLine = {"clang++", "-I" + testPath("root/inc"), MainPath};
++  {
++    MemoryShardStorage MSS(Storage, CacheHits);
++    OverlayCDB CDB(/*Base=*/nullptr);
++    BackgroundIndex Idx(FS, CDB, [&](llvm::StringRef) { return &MSS; },
++                        /*Opts=*/{});
++    CDB.setCompileCommand(MainPath, Cmd);
++    ASSERT_TRUE(Idx.blockUntilIdleForTest());
++  }
++  GatedShardStorage Gated(Storage, CacheHits);
++  OverlayCDB CDB(/*Base=*/nullptr);
++  BackgroundIndex Idx(FS, CDB, [&](llvm::StringRef) { return &Gated; },
++                      /*Opts=*/{});
++  int Waits = 0;
++  auto CountWait = [&] { ++Waits; };
++  CDB.setCompileCommand(MainPath, Cmd); // the load starts and waits at the gate
++  std::thread Opener([&] {
++    std::this_thread::sleep_for(std::chrono::milliseconds(300));
++    Gated.open();
++  });
++  EXPECT_EQ(Idx.includerOf(testPath("root/inc/b.h"),
++                           giveUpAfter(std::chrono::seconds(10)), CountWait),
++            MainPath);
++  Opener.join();
++  EXPECT_EQ(Waits, 1);
++  // Known now: answered at once.
++  EXPECT_EQ(Idx.includerOf(testPath("root/inc/b.h"),
++                           giveUpAfter(std::chrono::seconds(10)), CountWait),
++            MainPath);
++  // Nothing being read: a header no source file includes is answered at once.
++  EXPECT_FALSE(Idx.includerOf(testPath("root/inc/unused.h"),
++                              giveUpAfter(std::chrono::seconds(10)), CountWait));
++  EXPECT_EQ(Waits, 1);
++  ASSERT_TRUE(Idx.blockUntilIdleForTest());
++}
++
+ TEST_F(BackgroundIndexTest, ShardStorageLoad) {
+   MockFS FS;
+   FS.Files[testPath("root/A.h")] = R"cpp(
+diff --git a/clang-tools-extra/clangd/unittests/TUSchedulerTests.cpp b/clang-tools-extra/clangd/unittests/TUSchedulerTests.cpp
+index c6862b5..7c74bc2 100644
+--- a/clang-tools-extra/clangd/unittests/TUSchedulerTests.cpp
++++ b/clang-tools-extra/clangd/unittests/TUSchedulerTests.cpp
+@@ -53,6 +53,7 @@ using ::testing::AllOf;
+ using ::testing::AnyOf;
+ using ::testing::Contains;
+ using ::testing::Each;
++using ::testing::HasSubstr;
+ using ::testing::ElementsAre;
+ using ::testing::Eq;
+ using ::testing::Field;
+@@ -1057,6 +1058,69 @@ TEST_F(TUSchedulerTests, TUStatus) {
+                   ASTAction::Idle));
+ }
+ 
++TEST_F(TUSchedulerTests, CompileCommandNoteInStatus) {
++  // A compile database that waits and guesses (HeaderFlagsFromIndex's) reports
++  // both through kCompileCommandReport; the file's status shows the wait while
++  // it lasts and the guessed command, with its heuristic, afterwards. A file
++  // with a command of its own shows neither.
++  class ReportingCDB : public GlobalCompilationDatabase {
++  public:
++    std::optional<tooling::CompileCommand>
++    getCompileCommand(PathRef File) const override {
++      CompileCommandReport *const *Report =
++          Context::current().get(kCompileCommandReport);
++      if (!Report || !*Report) {
++        ADD_FAILURE() << "no report in the context";
++        return std::nullopt;
++      }
++      auto Cmd = getFallbackCommand(File);
++      if (llvm::StringRef(File).ends_with("guessed.h")) {
++        (*Report)->Waiting();
++        (*Report)->Guessed = true;
++        Cmd.Heuristic = "inferred from " + testPath("other.cc");
++      } else {
++        Cmd.Heuristic.clear();
++      }
++      return Cmd;
++    }
++  } ReportingCDB;
++  class CaptureStates : public ParsingCallbacks {
++  public:
++    CaptureStates(std::mutex &Mu, llvm::StringMap<std::vector<std::string>> &States)
++        : Mu(Mu), States(States) {}
++    void onFileUpdated(PathRef File, const TUStatus &Status) override {
++      std::lock_guard<std::mutex> Lock(Mu);
++      States[File].push_back(Status.render(File).state);
++    }
++
++  private:
++    std::mutex &Mu;
++    llvm::StringMap<std::vector<std::string>> &States;
++  };
++  std::mutex Mu;
++  llvm::StringMap<std::vector<std::string>> States;
++  {
++    TUScheduler S(ReportingCDB, optsForTest(),
++                  std::make_unique<CaptureStates>(Mu, States));
++    S.update(testPath("guessed.h"), getInputs(testPath("guessed.h"), "int g();"),
++             WantDiagnostics::Yes);
++    S.update(testPath("own.cpp"), getInputs(testPath("own.cpp"), "int o();"),
++             WantDiagnostics::Yes);
++    ASSERT_TRUE(S.blockUntilIdle(timeoutSeconds(60)));
++  }
++  std::lock_guard<std::mutex> Lock(Mu);
++  std::string Guess = "guessed command: inferred from " + testPath("other.cc");
++  EXPECT_THAT(States[testPath("guessed.h")],
++              Contains(HasSubstr(CommandWaitingNote.str())));
++  ASSERT_FALSE(States[testPath("guessed.h")].empty());
++  EXPECT_EQ(States[testPath("guessed.h")].back(), Guess);
++  EXPECT_THAT(States[testPath("own.cpp")],
++              Each(AllOf(Not(HasSubstr("guessed")),
++                         Not(HasSubstr(CommandWaitingNote.str())))));
++  ASSERT_FALSE(States[testPath("own.cpp")].empty());
++  EXPECT_EQ(States[testPath("own.cpp")].back(), "idle");
++}
++
+ TEST_F(TUSchedulerTests, CommandLineErrors) {
+   // We should see errors from command-line parsing inside the main file.
+   CDB.ExtraClangFlags = {"-fsome-unknown-flag"};
+-- 
+2.56.1
+

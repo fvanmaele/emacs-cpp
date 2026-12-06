@@ -27,6 +27,7 @@ A teaching + decision log that runs alongside `git log`. Two jobs:
 | 0165 | 2026-12-06 | T-218: what G DATA's on-access scan costs the patched clangd | T-218 | D-239, O-110 |
 | 0166 | 2026-12-06 | T-219: the Mac's patched clangd copied to /opt by `make clangd-install` | T-219 | D-240 |
 | 0167 | 2026-12-06 | T-216: a header's wait for its includer without a time limit (patch 0027) | T-216 | D-238 |
+| 0168 | 2026-12-06 | T-217: a header's wait and its guessed command in the mode line (patch 0028) | T-217 | D-238 |
 | 0161 | 2026-12-05 | T-212: a TU indexed with another compile command is reindexed at startup (patch 0024) | T-212 | D-235 |
 | 0160 | 2026-12-05 | S28: PASS, references of methods from the index with overrides through its relations | S28, T-209 | D-229, D-231, O-105 |
 | 0159 | 2026-12-05 | T-203: a header parsed with a guessed command is parsed again once its includer is known (patch 0023) | T-203, T-157 | D-230 |

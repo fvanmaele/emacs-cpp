@@ -1454,7 +1454,8 @@ a header answers from an older parse while clangd builds the new one (8 - 20 s o
   leaves out the short main-file and action states once the includes are done.
 - **Gaps (measured on S27's copy, 2026-12-05).** Nothing shows while clangd waits up to
   5 s for a header's includer (patch 0006): it sends no state before the file is queued.
-  D-238 adds `waiting` for that wait and `guessed` for a guessed command (T-217, 7.8).
+  D-238 adds `waiting` for that wait and `guessed` for a guessed command (T-217, 7.8;
+  built in pkgrel 11, 0168).
   A parse with a guessed command ends "idle" like any other (about 1 s on RMO before
   T-203's reparse starts; D-232's case against).
 - **Not taken.** The header line (breadcrumb's), the fringe (D-232); a "guessed command"
@@ -1569,8 +1570,13 @@ from the stored index (patches 0006, 0018) and waits for the shards to load unti
   guess and reparse: 19 - 21 s).
 - **Sign.** The file status says while the header waits and when its parse used a
   guessed command, naming the borrowed file; D-232's part of eglot's mode line shows
-  `waiting` or `guessed`, clangd's state in the tooltip (T-217). Today nothing shows
-  during the wait (7.3, Gaps).
+  `waiting` or `guessed`, clangd's state in the tooltip (T-217). Built: patch 0028,
+  pkgrel 11 (0168): the scheduler puts a report into the request's context around
+  `getCompileCommand`, the includer database fills it in, `includerOf` says when it
+  really waits; the note goes last in the state (`running Update, waiting for the
+  index`; `guessed command: inferred from <file>`), and clangd sends the waiting state
+  although an action runs. On RMO's copy `metric.h` showed `waiting` for 11.3 s, a
+  header no source includes `waiting`, then `guessed` naming `fmt/src/os.cc`.
 - **Why no number.** As D-236: the load's time depends on the project and the machine;
   the end of the load is the event that answers the question.
 - **Stall.** A load that stalls (a starved index, 0163; an XProtect stall, UNVERIFIED)
