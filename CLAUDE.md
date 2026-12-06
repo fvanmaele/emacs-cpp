@@ -147,6 +147,9 @@ shards load within about 4 s (the 5 s wait): O-106 ruled (d) (D-236, DESIGN 7.7)
 wait without a time limit, clangd patch 0026, pkgrel 9 (T-214, 0163): V1 and C1 from the
 index in all 12 sessions on the Mac, T-213 done; the Mac in `~/opt`, Arch on H-42; a
 598 s stall of every clangd file read during an XProtect scan (UNVERIFIED).
+2026-12-06: the header-flags wait (`includerOf`, 5 s) measured (T-215, 0164): it ran out
+in every RMO session on the Mac; an idle clangd loads slower (file opens about 4 times
+slower on an idle Mac, cause UNVERIFIED); O-107 to the owner (recommended (a), no wait).
 
 2026-10-20: review of 5a23316 folded in (0084): MIT license (D-122), the Arch clangd
 followed pacman's LLVM through `make clangd` (D-123, T-111; superseded by D-207), match

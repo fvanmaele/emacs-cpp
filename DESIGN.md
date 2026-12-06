@@ -1505,8 +1505,8 @@ source fell to the parse (9.9 - 12.5 s).
 - **Not taken.** A fixed 20 s (O-106 (a)) or a setting; the index answering before the
   stale check (O-106 (b)); reading the shards in parallel (unmeasured).
 - **Left.** `includerOf`'s own 5 s (patches 0006, 0018: a header's flags, D-214) is the
-  same kind of number, its compile database wait the same unstoppable one; not in T-214
-  (put to the owner 2026-12-06).
+  same kind of number, its compile database wait the same unstoppable one; not in T-214;
+  measured (T-215, 0164), options O-107.
 
 ## 8. Build (CMake presets)
 - DECIDED D-005: `CMakePresets.json` is the toolchain / profile mechanism; Emacs never
@@ -3200,6 +3200,32 @@ list is offered when the owner asks where things stand.
   the Mac. Nothing on Arch. Findings in; O-92 -> D-210.
 
 ## Open questions ledger (LIVING)
+- O-107 (OPEN 2026-12-06; T-215, 0164; D-214, D-230, D-236): clangd's wait for a
+  header's includer (`includerOf`, a fixed 5 s, patches 0006, 0018): keep, remove or
+  unbound it? Measured on the Mac (RMO, `metric.h` opened first, 0164): the 5 s ran out
+  in all 7 sessions; the guess (fmt's `os.cc`) then shows 21 wrong diagnostics, patch
+  0023 parses again once the includer is known, 0 diagnostics at 20.2 - 22.0 s. A wait
+  that leaves clangd idle slows its own shard load: file opens on an idle Mac are about
+  4 times slower (cause UNVERIFIED, D-160's on-access scanner suspected).
+  (a) No wait: the guessed parse at once, patch 0023's reparse once the includer is
+  known; the fixed number and its unstoppable compile database wait removed. Measured:
+  0 diagnostics at 17.7 - 21.8 s. Against: the 21 wrong diagnostics appear at 0.3 - 0.5
+  s instead of 5.5 s; on Arch, if its load ends within 5 s (UNVERIFIED), today's wait
+  gives the header its includer's command at once and (a) would show the guess first;
+  one wasted guessed parse per header opened first (0.3 - 0.7 s on RMO; more where the
+  guess finds a project's headers, UNVERIFIED).
+  (b) No limit: wait until the loads end, stopped by closing the file or shutdown. One
+  parse, no wrong diagnostics. Against: the slowest on an idle Mac (0 diagnostics at
+  25.6 - 29.9 s: the load takes 11 - 14 s while clangd waits idle); nothing shows during
+  the wait (DESIGN 7.3: no `parsing` before the file is queued); a stop condition in the
+  header's parse thread, more code.
+  (c) Keep the 5 s, its compile database wait made stoppable. Against: a fixed number
+  (D-236's reason); on the Mac it ran out every time and only delays the guess.
+  (d) (a), with the guessed parse's diagnostics held back until the includer is known or
+  the loads end without one. Against: code in two places (patch 0023 and the
+  diagnostics' publication); a header in no project shows nothing until the loads end.
+  Recommended: (a): it deletes a fixed number and an unstoppable wait, ends first on the
+  Mac, and shows the guess clangd shows today 5 s later.
 - O-106 (RESOLVED 2026-12-06 with D-236: (d); owner: "(d)"; T-213, T-214, 0162; D-212
   (1)): the first `M-.` / `M-?` in a source of RMO answered from the index only when the
   stored shards loaded within about 4 s: patch 0014's 5 s wait, then the stale check's
