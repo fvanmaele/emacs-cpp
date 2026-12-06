@@ -115,8 +115,8 @@ the limits (p99 26 - 30 ms, no key over 68 ms; 209 tests, 2 skipped); Arch and a
 focused graphical run on H-43.
 
 2026-12-03: llm_vibecoding_standard 2.17.1 -> 2.21.0 (0152): `make progress`, walkthroughs
-(none yet), leftovers measured and checked (D-222, H-44); `docs-check` red on check 21's
-"Xeon W-2145" alone until the standard fixes it (D-223, T-169). `C-c l R`: an agent's
+(none yet), leftovers measured and checked (D-222; deleted 2026-12-07); `docs-check` red
+on check 21's "Xeon W-2145" alone until the standard fixes it (D-223, T-169). `C-c l R`: an agent's
 review of the uncommitted changes (`claude -p`, read-only tools) as Flymake diagnostics,
 origin `claude-review` (D-224, T-172, 0153).
 2026-12-05: every package at its branch's tip, two patches rebased, diff-hl's rename
@@ -128,7 +128,7 @@ parse (O-99, T-202). Six-agent review folded in (0156): six fixes, rows T-178 ..
 S27 FAIL (0157): a header opened first gets its includer's command (patch 0006's wait,
 else the prototype's reparse) but never answers from the index; O-101 to the owner. S28
 step 1: RMO's shards hold the override relations; criteria O-102. ty 1.2.0 port (T-208,
-install H-47). O-101 (a): the reparse alone (D-230, T-203; T-183 dropped); a parse
+installed 2026-12-07). O-101 (a): the reparse alone (D-230, T-203; T-183 dropped); a parse
 sign asked (O-103, T-210); O-102 (a): S28 next (D-231, T-209); breadcrumb O-104.
 `parsing` in eglot's mode line from clangd's file status (D-232, T-210, 0158, DESIGN 7.3);
 breadcrumb asks again after a cancelled scan (D-233, T-211, patch file).

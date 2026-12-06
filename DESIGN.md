@@ -6035,7 +6035,11 @@ cite D-nnn; Makefile/justfile default target = help.
   `packaging/clangd-index-nav` (LLVM 23.1.1 and 23.1.3 trees and tarballs, the pin is
   23.1.5) and 5.3 GB of clangd preambles in TMPDIR (44 files, mostly S25's runs of
   2026-12-03), go to the owner (H-44); the causes are T-170 (`build-macos.sh` keeps the
-  tree of a version it replaced) and T-171 (spike runs kill clangd with its Emacs).
+  tree of a version it replaced) and T-171 (spike runs kill clangd with its Emacs). H-44
+  done 2026-12-07 (owner): on the Mac the trees, tarballs and 44 files are gone (`make
+  leftovers-check`: none); Arch's numbers not reported. Since 2026-12-04 clangds that
+  ended without removing their files left 31 more (2449 MB, no process holding them):
+  the owner's H-49.
 - DECIDED D-223 (owner 2026-12-03: "Commit, ask standard"): the standard's check 21 (rule
   38, 2.21.0) reads the Arch workstation's CPU model, "Xeon W-2145", as a walkthrough id;
   `docs-check` fails on that id alone until the standard fixes the check (handoff

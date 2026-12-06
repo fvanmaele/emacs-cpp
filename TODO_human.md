@@ -16,16 +16,18 @@ what the LLM cannot read itself. An approval another session asks the owner for 
 bench service's plan) is not an item.
 
 ## Run now
-- **H-47** (2026-12-05, unblocks T-208, D-180) ty 1.2.0 on the Mac: install the bumped
-  local port (it replaces ty 0.0.97 in `/opt/local/bin`; sudo, your password).
-  1. On the Mac, in a terminal, run:
-     `cd ~/source/repos/emacs-cpp && make macos-ports`
-     Then `Enter`.
-  2. Above the question `Go on? [y/N]` it shows ty's Portfile changing from 0.0.97 to
-     1.2.0; type:
-     `y`
-     Then `Enter`. sudo asks for your password once; the last line names `ty @1.2.0_0`.
-  Report back: done (the session checks the version and runs the tests).
+- **H-49** (2026-12-07, D-222, T-171) Delete 31 clangd preamble files (2449 MB) in the
+  Mac's temporary directory, dated 2026-12-04 - 2026-12-07: clangds that ended without
+  removing them (probe runs, T-171's cause); no process held them on 2026-12-07, and the
+  list names only those, so Emacs may stay open.
+  1. On the Mac, run:
+     `cd /private/var/folders/97/_w6hwfk17v7dlzb35nklbm9h0000gn/T && cat /private/tmp/claude-501/*/22ff9c4b-55df-4b75-af41-301713d5bab7/scratchpad/unheld-preambles.txt | xargs rm -f`
+     Then `Enter`. If `cat` says there is no such file, a restart cleared the list; tell
+     the session.
+  2. In the same terminal, run:
+     `ls | grep -c preamble-`
+     Then `Enter` (expected: about 8, the files of clangds still running).
+  Report back: step 2's number.
 
 - **H-45** (2026-12-05, unblocks T-174, D-225) Every package at its branch's tip
   on Arch: upgrade the system (ty 1.2.0, agreed 2026-12-05), rebuild the packages, run
@@ -57,37 +59,6 @@ bench service's plan) is not an item.
      Then `Enter`.
   Report back: step 3's line (expected `ty 1.2.0`), step 5's last line, step 6's
   `Ran ...` line and any FAILED names, step 7's `median` line.
-
-- **H-44** (2026-12-03, unblocks D-222, T-170, T-171) Delete the leftovers found at the
-  standard's 2.21.0 upgrade, about 11 GB on the Mac: 44 clangd preamble files (5.3 GB) in
-  the Mac's temporary directory, and the LLVM 23.1.1 and 23.1.3 sources (5.6 GB; the pin
-  is 23.1.5) in `packaging/`. Then check Arch for the same.
-  1. On the Mac, quit every Emacs: a running clangd holds 5 of the preamble files, and
-     deletes its own when its Emacs quits.
-  2. On the Mac, run:
-     `cd /var/folders/97/_w6hwfk17v7dlzb35nklbm9h0000gn/T && rm -f preamble-*.pch*`
-     Then `Enter`.
-  3. On the Mac, in one terminal, run:
-     `cd ~/source/repos/emacs-cpp/packaging/clangd-index-nav`
-     Then `Enter`, then run:
-     `rm -rf src/llvm-project-23.1.1.src src/llvm-project-23.1.3.src`
-     Then `Enter`.
-  4. In the same terminal, run:
-     `rm -f llvm-project-23.1.3.src.tar.xz ../llvm-project-23.1.1.src.tar.xz`
-     Then `Enter`.
-  5. In the same terminal, run:
-     `cd ../.. && make leftovers-check`
-     Then `Enter` (expected: `leftovers-check: none`).
-  6. On the Mac, run:
-     `cd ~/source/repos/emacs-cpp && git push`
-     Then `Enter`.
-  7. On Arch, run:
-     `cd ~/source/repos/emacs-cpp && git pull --ff-only && make leftovers-check`
-     Then `Enter`.
-  8. On Arch, run:
-     `ls /tmp/preamble-* | wc -l`
-     Then `Enter`.
-  Report back: the output of steps 5 and 7, and step 8's number.
 
 - **H-43** (2026-12-03, unblocks T-166, T-167, S25, D-221) Input lag on Arch (the
   binding machine, D-057) with D-221 in (32 MB collection threshold, hover's packages
