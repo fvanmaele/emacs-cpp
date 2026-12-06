@@ -129,7 +129,7 @@ bench service's plan) is not an item.
   2026-12-05, journals 0161 and 0162, pkgrel 9 since 2026-12-06, journal 0163, their
   install named to the owner the same day),
   and its first `M-.` after a restart: T-162 is done when that is under 1 s on Arch
-  (D-218). Pushed: up to pkgrel 6 (2026-12-05); pkgrel 9 when the owner asks.
+  (D-218). Pushed: pkgrel 9 (2026-12-06, with e9eea99).
   1. On Arch: `cd ~/source/repos/emacs-cpp && git pull --ff-only` (once with H-45's
      step 1)
   2. On Arch (installs the package; compiles LLVM, about an hour; asks for your sudo
