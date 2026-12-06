@@ -304,11 +304,12 @@ macOS is supported since 2026-10-09 (D-050), with tools from MacPorts only (D-05
 6. Patched clangd (D-052): `make clangd` runs
    `packaging/clangd-index-nav/build-macos.sh`, which builds the LLVM release the
    PKGBUILD pins (D-207) with the same patches as the Arch package,
-   checks them against the PKGBUILD, and installs to `~/opt/clangd-index-nav`
-   (about 15 min on the owner's Mac; `--help` lists the options). Then set
-   `emacs-cpp-clangd-program` to
-   `~/opt/clangd-index-nav/bin/clangd` (expanded path). clangd finds its builtin
-   headers in `../lib/clang` next to the binary.
+   checks them against the PKGBUILD, and installs to
+   `packaging/clangd-index-nav/src/install` (about 15 min on the owner's Mac; `--help`
+   lists the options). `make clangd-install` then copies that build to
+   `/opt/clangd-index-nav`, root's (it asks first, then uses `sudo`; D-240). Set
+   `emacs-cpp-clangd-program` to `/opt/clangd-index-nav/bin/clangd`. clangd finds its
+   builtin headers in `../lib/clang` next to the binary.
 7. Untested: if clangd reports standard headers (`<vector>`) as not found, let it ask
    Apple's compiler for its include paths, e.g. in `custom.el`:
    ```

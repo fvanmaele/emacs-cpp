@@ -16,37 +16,6 @@ what the LLM cannot read itself. An approval another session asks the owner for 
 bench service's plan) is not an item.
 
 ## Run now
-- **H-48** (2026-12-06, unblocks T-219, D-240) The Mac's patched clangd in
-  `/opt/clangd-index-nav`, root's, instead of `~/opt` (G DATA's exclusion moves with it);
-  the build in `packaging/clangd-index-nav/src/install` is pkgrel 11 (journal 0168).
-  The copy into `/opt` is an install (sudo, your password), to be agreed in chat first.
-  1. On the Mac, in a terminal, run:
-     `cd ~/source/repos/emacs-cpp && make clangd-install`
-     Then `Enter`.
-  2. It names the build (`clangd version 23.1.5`) and `/opt/clangd-index-nav` (now:
-     nothing installed) and asks `Go on? [y/N]`; type:
-     `y`
-     Then `Enter`. sudo asks for your password; the last line reads `clangd-install:
-     /opt/clangd-index-nav holds clangd version 23.1.5`.
-  3. In Emacs: `M-x customize-variable`, `Enter`, type:
-     `emacs-cpp-clangd-program`
-     Then `Enter`; set the value to `/opt/clangd-index-nav/bin/clangd`, press "Apply and
-     Save", then quit Emacs and start it again.
-  4. In G DATA's real-time protection exceptions (where you added the other folders): add
-     the folder `/opt/clangd-index-nav` (in the folder dialog `Cmd+Shift+G`, then the
-     path), remove the entry ending in `opt/clangd-index-nav` under your home folder.
-  5. In a terminal, check the exceptions:
-     `grep ExcludePaths /etc/gdata/SOA.profile`
-     Then `Enter`. Expected: `/opt/clangd-index-nav` in the list, no
-     `/Users/.../opt/clangd-index-nav`.
-  6. Open any C++ source of a project in Emacs, then in a terminal run:
-     `ps -axo command | grep '[c]langd-index-nav/bin/clangd'`
-     Then `Enter`. Expected: lines starting `/opt/clangd-index-nav/bin/clangd`.
-  7. Remove the old copy (135 MB; nothing uses it after step 6):
-     `rm -rf ~/opt/clangd-index-nav`
-     Then `Enter`.
-  Report back: step 5's line and step 6's first line.
-
 - **H-47** (2026-12-05, unblocks T-208, D-180) ty 1.2.0 on the Mac: install the bumped
   local port (it replaces ty 0.0.97 in `/opt/local/bin`; sudo, your password).
   1. On the Mac, in a terminal, run:

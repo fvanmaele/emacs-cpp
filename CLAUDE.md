@@ -159,7 +159,8 @@ time limit (T-216: patch 0027, pkgrel 10, 0167), a `waiting` / `guessed` mode-li
 (D-239): clangd stays in `~/opt`, the scan's cost measured from a scanned copy (T-218,
 0165): about 0.2 s per preamble build; O-110 ruled (d) (D-240, DESIGN 7.9): the Mac's
 clangd in `/opt/clangd-index-nav` through `make clangd-install` (T-219, 0166), the
-session's builds in `packaging/clangd-index-nav/src/install`; the owner's part on H-48.
+session's builds in `packaging/clangd-index-nav/src/install`; installed by the owner
+2026-12-07 (H-48: pkgrel 11, G DATA's exclusion moved, the `~/opt` copy removed).
 
 2026-10-20: review of 5a23316 folded in (0084): MIT license (D-122), the Arch clangd
 followed pacman's LLVM through `make clangd` (D-123, T-111; superseded by D-207), match

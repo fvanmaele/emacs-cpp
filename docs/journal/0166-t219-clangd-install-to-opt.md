@@ -15,10 +15,10 @@
   `/opt/clangd-index-nav` the default on both systems in `build-library-index.sh` and
   `init-cpp-test--patched-clangd`; tests in `test/build-clangd-test.el`; README
   updated; `make test` passes; owner item H-48. **Status:** met; the copy into `/opt`
-  itself is the owner's (H-48).
+  itself was the owner's, done 2026-12-07 (H-48).
 - **Disk:** `packaging/clangd-index-nav/src` 4477144 -> 4615204 KB (`du -sk`; the new
   `src/install`, 135344 KB, from the existing build tree, nothing recompiled);
-  `~/opt/clangd-index-nav` 135344 KB stays until H-48's step 7 removes it.
+  `~/opt/clangd-index-nav` 135344 KB removed by the owner on 2026-12-07 (H-48).
 
 > Plain English for a reader who does not read shell fluently: where the Mac keeps the
 > patched clangd now, and how one command moves a new build there.
@@ -73,4 +73,9 @@ daily one.
   the new default; with `EMACS_CPP_PATCHED_CLANGD` at `src/install`: 0 unexpected, 2
   skipped (`init-cpp-patched-clangd-navigates` ran).
 - `make leftovers-check`: none.
-- The owner's part: H-48 (the copy, `emacs-cpp-clangd-program`, G DATA, `~/opt` removed).
+- The owner's part, H-48, done 2026-12-07: `make clangd-install` put pkgrel 11 into
+  `/opt/clangd-index-nav` (root:wheel; `cmp` with `src/install`: the same `clangd` and
+  `clangd-indexer`); `custom.el` names `/opt/clangd-index-nav/bin/clangd`; G DATA's
+  `common.ExcludePaths` holds `/opt/clangd-index-nav` and no home-folder `opt` entry;
+  `ps` shows clangd running from `/opt` with `--navigation-from-index
+  --header-flags-from-index`; `~/opt/clangd-index-nav` is gone.

@@ -1600,6 +1600,10 @@ from the stored index (patches 0006, 0018) and waits for the shards to load unti
   costs about 0.2 s per preamble build (0165). `/opt` and `/opt/clangd-index-nav` are
   root's through every parent, so their exclusion opens nothing to the owner's processes.
 - **Not taken.** The MacPorts port (O-110 (c)); `~/opt` scanned (b); as it was (a).
+- **Installed.** 2026-12-07 by the owner (H-48): `/opt/clangd-index-nav` root:wheel,
+  its `clangd` and `clangd-indexer` byte for byte pkgrel 11 in `src/install`; G DATA's
+  exclusions list `/opt/clangd-index-nav` and no `opt` folder under the home folder;
+  Emacs runs clangd from `/opt`; `~/opt/clangd-index-nav` removed.
 
 ## 8. Build (CMake presets)
 - DECIDED D-005: `CMakePresets.json` is the toolchain / profile mechanism; Emacs never
