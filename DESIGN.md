@@ -1577,6 +1577,21 @@ from the stored index (patches 0006, 0018) and waits for the shards to load unti
   wasted parse on every header opened first); the 5 s kept (a fixed number); the
   guess's diagnostics held back (O-107 (d)).
 
+### 7.9 The Mac's patched clangd in /opt (D-240, 2026-12-06)
+- **What.** `build-macos.sh` installs to `packaging/clangd-index-nav/src/install`
+  (git-ignored, under `~/source/repos`, which G DATA does not scan) for the session's
+  checks. `make clangd-install` runs `install-macos.sh --check` (the build, the
+  destination, what is installed there), asks, then runs it with `sudo`: the build is
+  copied to `/opt/clangd-index-nav.new`, owned by root:wheel, swapped with the old
+  installation, the old one removed. A build without `bin/clangd`, `bin/clangd-indexer`,
+  the builtin headers or the patched flags is refused and the installed one stays.
+  `/opt/clangd-index-nav` is the default of `init-cpp-test--patched-clangd` and
+  `build-library-index.sh` on both machines. T-219, 0166.
+- **Why.** `~/opt` is the owner's to write and was excluded from the scan; scanned it
+  costs about 0.2 s per preamble build (0165). `/opt` and `/opt/clangd-index-nav` are
+  root's through every parent, so their exclusion opens nothing to the owner's processes.
+- **Not taken.** The MacPorts port (O-110 (c)); `~/opt` scanned (b); as it was (a).
+
 ## 8. Build (CMake presets)
 - DECIDED D-005: `CMakePresets.json` is the toolchain / profile mechanism; Emacs never
   stores its own per-project build settings while a preset exists.

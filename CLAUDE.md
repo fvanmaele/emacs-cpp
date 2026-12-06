@@ -156,7 +156,9 @@ in the scratch directory; `~/source/repos` is excluded, subfolders included (016
 asked again as O-108, ruled (d) (D-238, DESIGN 7.8): the includer waited for without a
 time limit (T-216), a `waiting` / `guessed` mode-line sign (T-217); O-109 ruled (b)
 (D-239): clangd stays in `~/opt`, the scan's cost measured from a scanned copy (T-218,
-0165): about 0.2 s per preamble build; where clangd lives on the Mac: O-110.
+0165): about 0.2 s per preamble build; O-110 ruled (d) (D-240, DESIGN 7.9): the Mac's
+clangd in `/opt/clangd-index-nav` through `make clangd-install` (T-219, 0166), the
+session's builds in `packaging/clangd-index-nav/src/install`; the owner's part on H-48.
 
 2026-10-20: review of 5a23316 folded in (0084): MIT license (D-122), the Arch clangd
 followed pacman's LLVM through `make clangd` (D-123, T-111; superseded by D-207), match

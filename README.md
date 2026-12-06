@@ -103,11 +103,11 @@ back silently.
 
 `make test` checks the patched clangd too (`init-cpp-patched-clangd-navigates`;
 skipped when it is not installed). It looks in `/opt/clangd-index-nav/bin/clangd`
-(Arch) and `~/opt/clangd-index-nav/bin/clangd` (macOS, in your real home, though
-the tests run in a temporary one); `EMACS_CPP_PATCHED_CLANGD` names another build:
+on both machines (on the Mac after `make clangd-install`, D-240);
+`EMACS_CPP_PATCHED_CLANGD` names another build, such as the Mac's build before it is
+copied:
 ```sh
-EMACS_CPP_PATCHED_CLANGD=/opt/clangd-index-nav/bin/clangd make test          # Arch
-EMACS_CPP_PATCHED_CLANGD=$HOME/opt/clangd-index-nav/bin/clangd make test     # macOS
+EMACS_CPP_PATCHED_CLANGD=$PWD/packaging/clangd-index-nav/src/install/bin/clangd make test
 ```
 
 Optional: to let `M-.` and `M-?` reach into deal.II's own sources (not only its
@@ -302,10 +302,13 @@ An Emacs started from the Dock does not read the shell profile; the config puts
 - **The patched clangd comes from a script** (D-052), not from makepkg. It
   downloads the LLVM sources of the release the PKGBUILD pins (the same on both
   machines, D-207), applies the same patches and installs to
-  `~/opt/clangd-index-nav` (about 15 minutes). Then set `emacs-cpp-clangd-program`
-  to `~/opt/clangd-index-nav/bin/clangd` (expanded path). Nil uses the MacPorts clangd.
+  `packaging/clangd-index-nav/src/install` (about 15 minutes). `make clangd-install`
+  shows what it copies, asks, then copies that build to `/opt/clangd-index-nav` with
+  `sudo`, as on Arch; root owns it there (D-240). Then set `emacs-cpp-clangd-program`
+  to `/opt/clangd-index-nav/bin/clangd`. Nil uses the MacPorts clangd.
   ```sh
-  make clangd    # runs packaging/clangd-index-nav/build-macos.sh (--help: options)
+  make clangd            # runs packaging/clangd-index-nav/build-macos.sh (--help: options)
+  make clangd-install    # asks, then sudo
   ```
 
 Homebrew is not supported (D-053).

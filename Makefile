@@ -11,7 +11,7 @@ help: ## list targets (default; builds nothing)
 
 EMACS ?= emacs
 
-.PHONY: packages epdfinfo test test-gui clangd library-index macos-ports leftovers-check
+.PHONY: packages epdfinfo test test-gui clangd clangd-install library-index macos-ports leftovers-check
 packages: ## byte-compile lib/ submodules; write lib/load-path.el, lib/autoloads.el
 	$(EMACS) -Q --batch -l scripts/build-packages.el -f build-packages-batch
 
@@ -73,13 +73,26 @@ test-gui: ## ERT needing a display: a window opens, do not touch it (run `make e
 	exit "$$code"
 
 # The patched clangd at the release the PKGBUILD pins, self-contained (D-207). Arch:
-# makepkg with MAKEPKG_FLAGS (-si installs). macOS: build-macos.sh, to ~/opt.
+# makepkg with MAKEPKG_FLAGS (-si installs). macOS: build-macos.sh, to
+# packaging/clangd-index-nav/src/install; `make clangd-install` copies it to /opt (D-240).
 MAKEPKG_FLAGS ?=
 clangd: ## build the patched clangd (packaging/clangd-index-nav); Arch: MAKEPKG_FLAGS=-si installs
 	@case "$$(uname -s)" in \
 	Linux) cd packaging/clangd-index-nav && makepkg $(MAKEPKG_FLAGS) ;; \
 	Darwin) packaging/clangd-index-nav/build-macos.sh ;; \
 	*) echo "make clangd: neither Linux nor macOS" >&2; exit 1 ;; \
+	esac
+
+# macOS: build-macos.sh's build to /opt/clangd-index-nav, root's (D-240, T-219): says what
+# it copies where, asks, then copies through sudo. Arch: pacman installs the package.
+clangd-install: ## macOS: copy the patched clangd build to /opt/clangd-index-nav through sudo (asks first)
+	@case "$$(uname -s)" in \
+	Darwin) sh packaging/clangd-index-nav/install-macos.sh --check \
+		&& printf 'Go on? [y/N] ' && read -r answer && [ "$$answer" = y ] \
+		&& sudo sh packaging/clangd-index-nav/install-macos.sh \
+		|| { echo "make clangd-install: stopped" >&2; exit 1; } ;; \
+	Linux) echo "make clangd-install: on Arch pacman installs it: make clangd MAKEPKG_FLAGS=-si" >&2; exit 1 ;; \
+	*) echo "make clangd-install: neither Linux nor macOS" >&2; exit 1 ;; \
 	esac
 
 # A library's offline index for clangd into indexes/ (D-130, D-133): `make

@@ -21,12 +21,14 @@ LIBRARY=${1:-}
 repo=$(cd "$(dirname "$0")/.." && pwd)
 out=$repo/indexes
 case "$(uname -s)" in
-    Darwin) indexer_default=$HOME/opt/clangd-index-nav/bin/clangd-indexer; include_default= ;;
-    *) indexer_default=/opt/clangd-index-nav/bin/clangd-indexer; include_default=/usr/include ;;
+    Darwin) include_default= ;;
+    *) include_default=/usr/include ;;
 esac
+# The patched clangd's place on both machines (D-027, D-240).
+indexer_default=/opt/clangd-index-nav/bin/clangd-indexer
 INDEXER=${INDEXER:-$indexer_default}
 [ -x "$INDEXER" ] || fail "no clangd-indexer at $INDEXER; install clangd-index-nav pkgrel 10 \
-or later (make clangd MAKEPKG_FLAGS=-si; on macOS build-macos.sh), D-133"
+or later (make clangd MAKEPKG_FLAGS=-si; on macOS make clangd, make clangd-install), D-133"
 case "$LIBRARY" in
     dealii)
         sources=${DEALII_SOURCES:-$HOME/source/repos/dealii}

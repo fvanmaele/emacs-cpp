@@ -11,8 +11,9 @@
 # release sources. Tools: cmake and ninja from MacPorts (D-053), the
 # compiler from the Xcode Command Line Tools.
 #
-# --prefix DIR    install clangd and its builtin headers here
-#                 (default ~/opt/clangd-index-nav)
+# --prefix DIR    install clangd and its builtin headers here (default src/install
+#                 next to this file, for the checks; make clangd-install copies it to
+#                 /opt/clangd-index-nav, D-240)
 # --tarball FILE  use this llvm-project tarball instead of downloading it
 # --workdir DIR   sources and build tree (default src/ next to this file, git-ignored)
 #
@@ -20,12 +21,12 @@
 # The tarball and each patch are checked against the PKGBUILD's sha256sums;
 # a wrong checksum, a patch that does not apply or a missing tool stops the script
 # with the reason. A rerun with the same sources keeps the build tree and resumes.
-# Afterwards set `emacs-cpp-clangd-program' to DIR/bin/clangd (the script prints how).
+# Afterwards `make clangd-install' copies the build to /opt/clangd-index-nav (D-240).
 set -eu
 export LC_ALL=C
 
 here=$(cd "$(dirname "$0")" && pwd)
-prefix=$HOME/opt/clangd-index-nav
+prefix=$here/src/install
 tarball=
 workdir=$here/src
 
@@ -160,7 +161,8 @@ cp -R "$build/lib/clang" "$prefix/lib/clang"
 
 cat <<EOF
 
-Done. In Emacs: M-x customize-variable RET emacs-cpp-clangd-program RET
-set it to $prefix/bin/clangd and save it for future sessions. The tests use it with
+Done. For daily use: make clangd-install (copies it to /opt/clangd-index-nav through
+sudo; emacs-cpp-clangd-program is then /opt/clangd-index-nav/bin/clangd). The tests use
+this build with
   EMACS_CPP_PATCHED_CLANGD=$prefix/bin/clangd make test
 EOF
