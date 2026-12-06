@@ -153,7 +153,9 @@ slower on an idle Mac); G DATA's on-access scan is the cost: paused, the header'
 diagnostics are right at 2.7 s, the first `M-?` from the index at 0.4 - 0.9 s; O-107 (a)
 (D-237): no wait, the guess at once, patch 0023's reparse (T-216). The scanned copy sat
 in the scratch directory; `~/source/repos` is excluded, subfolders included (0164): O-107
-asked again as O-108 (T-216, T-217 wait on it); clangd as a MacPorts port: O-109.
+asked again as O-108, ruled (d) (D-238, DESIGN 7.8): the includer waited for without a
+time limit (T-216), a `waiting` / `guessed` mode-line sign (T-217); O-109 ruled (b)
+(D-239): clangd stays in `~/opt`, the scan's cost measured from a scanned copy (T-218).
 
 2026-10-20: review of 5a23316 folded in (0084): MIT license (D-122), the Arch clangd
 followed pacman's LLVM through `make clangd` (D-123, T-111; superseded by D-207), match

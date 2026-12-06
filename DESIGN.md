@@ -633,15 +633,36 @@ Known defects: none yet (nothing built).
   Built in T-033 (0042, pkgrel 7): on RMO (Mac) one session rewrote the five flagged
   shards; after a restart their first `M-.` took 5 ms - 2.7 s instead of 7.4 - 12.6 s;
   ClangdTests 1414 / 1414. pkgrel 7 on Arch, S9 run 4 unchanged (owner 2026-10-09).
-- DECIDED D-237 (owner 2026-12-06: "O-107 (a)"; T-215, 0164; amends D-214): a header
-  with no includer known yet in the index is parsed at once with clangd's guessed
-  command; patch 0023 (D-230) parses it again once the includer is known. `includerOf`'s
-  fixed 5 s wait and its unstoppable compile database wait are removed (T-216). Case
-  against: the guess's diagnostics show until the reparse ends (RMO on the Mac with the
-  on-access scan on: from 0.3 s to 18 - 22 s; with it paused from 0.11 to 0.77 s, where
-  the 5 s wait showed no guess at all); one wasted guessed parse per header opened first
-  (0.08 - 0.7 s on RMO). Asked again as O-108: the numbers with the scan on came from a
-  copy in a scanned folder; the owner's trees are excluded (0164); T-216 waits on it.
+- DECIDED D-239 (owner 2026-12-06: "O-109 (b)"; T-218; D-052 unchanged): the patched
+  clangd stays in `~/opt` on the Mac. The cost of G DATA's scan on clangd is measured
+  before the owner drops the `~/opt/clangd-index-nav` exclusion: the installed clangd
+  copied into a scanned folder (the session's scratch directory) against the excluded
+  `~/opt`, rounds interleaved, so no setting changes between rounds (the session's
+  method; O-109 (b) had the owner switch the exclusion). The owner drops the exclusion
+  from the numbers; O-109 (a), the MacPorts port, is asked again only if the scan costs.
+  Case against: the copy's first round stands for the first start after each install;
+  a scan cache keyed on the path rather than the file would make the copy's later rounds
+  differ from `~/opt`'s (UNVERIFIED).
+- DECIDED D-238 (owner 2026-12-06: "O-108 (d)"; T-215, 0164; supersedes D-237; amends
+  D-214, D-232): a header with no includer known yet waits for the stored shards without
+  a time limit, as navigation does (D-236): `includerOf`'s 5 s is removed; the wait ends
+  when the shards are loaded (the includer's command, or the guess when no indexed
+  source includes the header) or clangd stops; its compile database wait is taken in
+  100 ms steps that ask the same (T-216). The patched clangd reports the wait and a
+  guessed command in its file status; eglot's mode line shows `waiting` and `guessed`,
+  the borrowed file in the tooltip (T-217). Case against: a stalled load leaves a header
+  opened first without diagnostics, hover or completion until it ends, and nothing
+  cancels the wait; one more clangd patch and mode-line code. DESIGN 7.8.
+- SUPERSEDED by D-238 (2026-12-06): D-237 (owner 2026-12-06: "O-107 (a)"; T-215, 0164;
+  amends D-214): a header with no includer known yet in the index is parsed at once with
+  clangd's guessed command; patch 0023 (D-230) parses it again once the includer is
+  known. `includerOf`'s fixed 5 s wait and its unstoppable compile database wait are
+  removed (T-216). Case against: the guess's diagnostics show until the reparse ends (RMO
+  on the Mac with the on-access scan on: from 0.3 s to 18 - 22 s; with it paused from
+  0.11 to 0.77 s, where the 5 s wait showed no guess at all); one wasted guessed parse
+  per header opened first (0.08 - 0.7 s on RMO). Asked again as O-108: the numbers with
+  the scan on came from a copy in a scanned folder; the owner's trees are excluded
+  (0164).
 - DECIDED D-236 (owner 2026-12-06: "(d)" for O-106, after ruling (a) and noting "A fixed
   limit is then both project dependent and machine dependent"; T-214, 0162; amends D-212
   (1)): navigation from the index waits for the stored shards with no time limit (patch
@@ -1419,10 +1440,11 @@ a header answers from an older parse while clangd builds the new one (8 - 20 s o
   leaves out the short main-file and action states once the includes are done.
 - **Gaps (measured on S27's copy, 2026-12-05).** Nothing shows while clangd waits up to
   5 s for a header's includer (patch 0006): it sends no state before the file is queued.
+  D-238 adds `waiting` for that wait and `guessed` for a guessed command (T-217, 7.8).
   A parse with a guessed command ends "idle" like any other (about 1 s on RMO before
   T-203's reparse starts; D-232's case against).
 - **Not taken.** The header line (breadcrumb's), the fringe (D-232); a "guessed command"
-  word from the patched clangd (O-103 (b)).
+  word from the patched clangd (O-103 (b); taken by D-238, T-217).
 
 ### 7.4 A header parsed again once its includer is known (D-230, 2026-12-05)
 S27 (0157) found that a header opened before the stored shards load (patch 0006's 5 s
@@ -1515,7 +1537,31 @@ source fell to the parse (9.9 - 12.5 s).
   stale check (O-106 (b)); reading the shards in parallel (unmeasured).
 - **Left.** `includerOf`'s own 5 s (patches 0006, 0018: a header's flags, D-214) is the
   same kind of number, its compile database wait the same unstoppable one; not in T-214;
-  measured (T-215, 0164); removed by D-237 (O-107 (a), T-216).
+  measured (T-215, 0164); removed by D-237 (O-107 (a), T-216), D-237 superseded by
+  D-238 (O-108 (d)): no time limit, 7.8.
+
+### 7.8 A header's includer: the wait without a time limit and its sign (D-238, 2026-12-06)
+A header opened first has no command of its own; the patched clangd takes an includer's
+from the stored index (patches 0006, 0018) and waits for the shards to load until then
+(`includerOf`, 5 s). On RMO, in folders G DATA does not scan, the includer is known at
+0.65 s and the right diagnostics show at 2.7 s (0164).
+- **What.** `IncluderFromIndexCDB::getCompileCommand` waits without a deadline; the
+  wait ends when the stored shards are loaded (the includer's command, or clangd's guess
+  when no indexed source includes the header) or clangd stops; the compile database's
+  wait inside it in 100 ms steps that ask the same, as in D-236 (T-216). Patch 0023's
+  reparse stays: it serves a header whose includer the index learns later.
+- **Sign.** The file status says while the header waits and when its parse used a
+  guessed command, naming the borrowed file; D-232's part of eglot's mode line shows
+  `waiting` or `guessed`, clangd's state in the tooltip (T-217). Today nothing shows
+  during the wait (7.3, Gaps).
+- **Why no number.** As D-236: the load's time depends on the project and the machine;
+  the end of the load is the event that answers the question.
+- **Stall.** A load that stalls (a starved index, 0163; an XProtect stall, UNVERIFIED)
+  holds the header without diagnostics, hover or completion until it ends; no request
+  cancels it; the sign shows why (D-238's case against).
+- **Not taken.** No wait, the guess at once (D-237, superseded: wrong diagnostics and a
+  wasted parse on every header opened first); the 5 s kept (a fixed number); the
+  guess's diagnostics held back (O-107 (d)).
 
 ## 8. Build (CMake presets)
 - DECIDED D-005: `CMakePresets.json` is the toolchain / profile mechanism; Emacs never
@@ -3209,10 +3255,11 @@ list is offered when the owner asks where things stand.
   the Mac. Nothing on Arch. Findings in; O-92 -> D-210.
 
 ## Open questions ledger (LIVING)
-- O-109 (OPEN 2026-12-06; owner: "Turn clangd-index-nav into a macport so it can be
-  installed system-wide and we have one less user-writable exception for Gdata?"; D-052,
-  D-180, D-181, D-207): G DATA's on-access scan excludes `~/opt/clangd-index-nav`
-  (`/etc/gdata/SOA.profile`), a folder the owner's user can write. Under it the scan
+- O-109 (RESOLVED 2026-12-06 with D-239: (b); owner: "O-109 (b)"; asked 2026-12-06;
+  owner: "Turn clangd-index-nav into a macport so it can be installed system-wide and we
+  have one less user-writable exception for Gdata?"; D-052, D-180, D-181, D-207): G
+  DATA's on-access scan excludes `~/opt/clangd-index-nav` (`/etc/gdata/SOA.profile`), a
+  folder the owner's user can write. Under it the scan
   sees only clangd's programs at start (`clangd` 63560 KB, `clangd-indexer` 56268 KB)
   and the compiler's own headers a parse opens (253 files); shards and project headers
   sit under `~/source/repos`, also excluded and also user-writable, as is
@@ -3234,10 +3281,11 @@ list is offered when the owner asks where things stand.
   (cost UNVERIFIED; the profile's `ScanTimeoutSeconds` is 3).
   (c) as it is. Against: one user-writable exclusion more.
   Recommendation: (b), then (a) only if the scan costs.
-- O-108 (OPEN 2026-12-06; D-237, O-107, T-216, 0164): O-107 asked again. Its numbers with
-  the scan on came from the session's copy of RMO-drafts under the scratch directory
-  (`/private/tmp`), which G DATA scans; the owner's trees under `~/source/repos` are
-  excluded, and the exclusion covers every folder below it (0164: 3265 shard files of
+- O-108 (RESOLVED 2026-12-06 with D-238: (d); owner: "O-108 (d)"; D-237, O-107, T-216,
+  0164): O-107 asked again. Its numbers with the scan on came from the session's copy of
+  RMO-drafts under the scratch directory (`/private/tmp`), which G DATA scans; the
+  owner's trees under `~/source/repos` are excluded, and the exclusion covers every
+  folder below it (0164: 3265 shard files of
   `RMO-drafts/build/mac-debug` read in 0.46 - 1.99 s, 4247 in the scratch copy in 2.89 -
   10.89 s, interleaved). The owner's sessions therefore see the numbers with the scan
   paused: the includer known at 0.65 s, so the 5 s wait never guessed, while D-237 shows
@@ -5894,6 +5942,8 @@ existing `~/.emacs` shadows `~/.emacs.d/init.el`); `custom-file` lives outside t
 | D-235 | 2026-12-05 | T-212 (b): a TU whose stored command differs from its current one is reindexed at startup, its headers' shards rewritten (patch 0024) | 7, 7.5 | T-212, owner, S28 |
 | D-236 | 2026-12-06 | O-106 (d): navigation from the index waits for the stored shards with no time limit, ended by the load, the parse's answer, a cancel or shutdown; the compile database's wait in 100 ms steps (T-214); amends D-212 (1) | 7, 7.7 | O-106, owner, T-213 |
 | D-237 | 2026-12-06 | O-107 (a): a header with no includer known is parsed at once with the guessed command, patch 0023 reparses; `includerOf`'s fixed 5 s wait removed (T-216); amends D-214 | 7, 7.7 | O-107, owner, T-215 |
+| D-238 | 2026-12-06 | O-108 (d): a header's includer waited for without a time limit (until the shards load or clangd stops), a `waiting` / `guessed` mode-line sign; supersedes D-237; amends D-214, D-232 | 7.3, 7.8 | O-108, owner, T-216, T-217 |
+| D-239 | 2026-12-06 | O-109 (b): the patched clangd stays in `~/opt`; the scan's cost measured from a scanned copy before the owner drops the `~/opt` exclusion; the MacPorts port only if it costs | 7 | O-109, owner, T-218 |
 | D-228 | 2026-12-05 | O-100 (c): a header gets its includer's command once the shards load, its shard keeps the includer's command; spike S27 first | 7 | O-100, owner, S26 |
 
 ## Parity verdicts (from RESEARCH_*.md)
