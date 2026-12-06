@@ -1,0 +1,360 @@
+From 95c6b62290af6fbc62ad96d21b41c5f21caacf22 Mon Sep 17 00:00:00 2001
+From: Ferdinand Vanmaele <ferdinand-joseph.vanmaele@uni-a.de>
+Date: Sun, 6 Dec 2026 13:44:54 +0100
+Subject: [PATCH] [clangd] Header flags: wait for a header's includer without a
+ time limit
+
+A header with no includer known yet in the index waited up to 5 s for the
+stored shards to be read (includerOf), then took the database's guess. How
+long the load takes depends on the project and the machine: on a large
+project with an on-access scanner the 5 s ran out in every session, with a
+fast load the guess never showed. includerOf now waits with no deadline and
+ends when the shards are read (the includer, or none) or when its caller's
+stop condition holds, asked every 100 ms, also during the compile database's
+wait (blockUntilIdle in steps). IncluderFromIndexCDB stops it when the server
+shuts down; the TUScheduler thread that waits is joined after ShuttingDown is
+set. A header still waits only once (WaitedFor).
+---
+ clang-tools-extra/clangd/ClangdServer.cpp     |  11 +-
+ .../clangd/IncluderFromIndexCDB.h             |  10 +-
+ clang-tools-extra/clangd/index/Background.cpp |  23 +++-
+ clang-tools-extra/clangd/index/Background.h   |  15 +--
+ .../clangd/unittests/BackgroundIndexTests.cpp | 105 +++++++++++++++---
+ 5 files changed, 131 insertions(+), 33 deletions(-)
+
+diff --git a/clang-tools-extra/clangd/ClangdServer.cpp b/clang-tools-extra/clangd/ClangdServer.cpp
+index d389cab..032f2f1 100644
+--- a/clang-tools-extra/clangd/ClangdServer.cpp
++++ b/clang-tools-extra/clangd/ClangdServer.cpp
+@@ -62,8 +62,8 @@ namespace clangd {
+ 
+ IncluderFromIndexCDB::IncluderFromIndexCDB(
+     const GlobalCompilationDatabase &Base,
+-    const std::unique_ptr<BackgroundIndex> &Index)
+-    : DelegatingCDB(&Base), Index(Index) {}
++    const std::unique_ptr<BackgroundIndex> &Index, std::function<bool()> Stop)
++    : DelegatingCDB(&Base), Index(Index), Stop(std::move(Stop)) {}
+ 
+ std::optional<tooling::CompileCommand>
+ IncluderFromIndexCDB::reliableCommand(PathRef Includer) const {
+@@ -83,7 +83,7 @@ IncluderFromIndexCDB::getCompileCommand(PathRef File) const {
+     Guessed.insert(File);
+     return Cmd;
+   };
+-  auto Includer = Index->includerOf(File, std::chrono::seconds(5));
++  auto Includer = Index->includerOf(File, Stop);
+   if (!Includer) {
+     vlog("Compile command for {0}: no source file includes it in the index",
+          File);
+@@ -300,7 +300,10 @@ ClangdServer::ClangdServer(const GlobalCompilationDatabase &CDB,
+   // parsed file and rebuild the file index synchronously each time an AST
+   // is parsed.
+   if (Opts.HeaderFlagsFromIndex && Opts.BackgroundIndex)
+-    SchedulerCDB = std::make_unique<IncluderFromIndexCDB>(CDB, BackgroundIdx);
++    // A header waiting for its includer holds a TUScheduler thread, which the
++    // destructor joins after setting ShuttingDown.
++    SchedulerCDB = std::make_unique<IncluderFromIndexCDB>(
++        CDB, BackgroundIdx, [this] { return ShuttingDown.load(); });
+   WorkScheduler.emplace(SchedulerCDB ? *SchedulerCDB : CDB,
+                         TUScheduler::Options(Opts),
+                         std::make_unique<UpdateIndexCallbacks>(
+diff --git a/clang-tools-extra/clangd/IncluderFromIndexCDB.h b/clang-tools-extra/clangd/IncluderFromIndexCDB.h
+index a6e5565..2c38b8b 100644
+--- a/clang-tools-extra/clangd/IncluderFromIndexCDB.h
++++ b/clang-tools-extra/clangd/IncluderFromIndexCDB.h
+@@ -13,6 +13,7 @@
+ #include "index/Background.h"
+ #include "support/Path.h"
+ #include "llvm/ADT/StringSet.h"
++#include <functional>
+ #include <memory>
+ #include <mutex>
+ #include <optional>
+@@ -26,13 +27,18 @@ namespace clangd {
+ // the background index. TUScheduler's own includer cache (open files that were
+ // parsed) still takes precedence, as for any command that is not reliable.
+ //
++// A header whose includer the index does not know yet waits for the stored
++// shards to load, with no time limit (the load's time depends on the project
++// and the machine), until \p Stop returns true (the server stopping).
++//
+ // A file given a guessed command (a header opened before the index knew its
+ // includer) is remembered until it is given an includer's command, so that
+ // ClangdServer can parse it again once the index knows the includer.
+ class IncluderFromIndexCDB : public DelegatingCDB {
+ public:
+   IncluderFromIndexCDB(const GlobalCompilationDatabase &Base,
+-                       const std::unique_ptr<BackgroundIndex> &Index);
++                       const std::unique_ptr<BackgroundIndex> &Index,
++                       std::function<bool()> Stop);
+ 
+   std::optional<tooling::CompileCommand>
+   getCompileCommand(PathRef File) const override;
+@@ -52,6 +58,8 @@ private:
+ 
+   // Set after construction (ClangdServer creates the index later).
+   const std::unique_ptr<BackgroundIndex> &Index;
++  // Ends a header's wait for its includer.
++  std::function<bool()> Stop;
+   // Files last given a guessed command.
+   mutable std::mutex GuessedMu;
+   mutable llvm::StringSet<> Guessed;
+diff --git a/clang-tools-extra/clangd/index/Background.cpp b/clang-tools-extra/clangd/index/Background.cpp
+index 65ff62e..e58453c 100644
+--- a/clang-tools-extra/clangd/index/Background.cpp
++++ b/clang-tools-extra/clangd/index/Background.cpp
+@@ -325,8 +325,7 @@ std::optional<std::string> BackgroundIndex::knownIncluderOf(PathRef Header) {
+ }
+ 
+ std::optional<std::string>
+-BackgroundIndex::includerOf(PathRef Header,
+-                            std::chrono::steady_clock::duration Wait) {
++BackgroundIndex::includerOf(PathRef Header, llvm::function_ref<bool()> Stop) {
+   std::string RealHeader = realDirectoryPath(Header);
+   auto Known = [&] { return recordedIncluder(Header, RealHeader); };
+   {
+@@ -341,15 +340,27 @@ BackgroundIndex::includerOf(PathRef Header,
+     if (!WaitedFor.insert(RealHeader).second)
+       return std::nullopt;
+   }
+-  auto Until = std::chrono::steady_clock::now() + Wait;
++  // No time limit, as in waitForLoadedShards: how long the stored shards take
++  // to load depends on the project and the machine. The caller ends the wait
++  // through Stop, asked every 100 ms.
++  constexpr auto Step = std::chrono::milliseconds(100);
++  bool Stopped = false;
+   // The compile database hands a newly found project to the index on its own
+   // thread (enqueue() then counts the load). A header that asks before that
+   // would see no load and not wait, so let pending announcements run first.
+   // Not under IncludersMu: an announcement calls enqueue().
+-  CDB.blockUntilIdle(Deadline(Until));
++  while (!CDB.blockUntilIdle(Deadline(std::chrono::steady_clock::now() + Step)))
++    if ((Stopped = Stop()))
++      break;
+   std::unique_lock<std::mutex> Lock(IncludersMu);
+-  IncludersChanged.wait_until(Lock, Until,
+-                              [&] { return ProjectsLoading == 0; });
++  while (!Stopped && ProjectsLoading > 0) {
++    Lock.unlock();
++    Stopped = Stop();
++    Lock.lock();
++    if (!Stopped)
++      IncludersChanged.wait_for(Lock, Step,
++                                [&] { return ProjectsLoading == 0; });
++  }
+   return Known();
+ }
+ 
+diff --git a/clang-tools-extra/clangd/index/Background.h b/clang-tools-extra/clangd/index/Background.h
+index 46cea20..e6bce70 100644
+--- a/clang-tools-extra/clangd/index/Background.h
++++ b/clang-tools-extra/clangd/index/Background.h
+@@ -174,14 +174,15 @@ public:
+   /// A source file that includes \p Header, directly or through other
+   /// headers: the translation unit whose indexing produced the header's stored
+   /// shard (recorded when the shards are loaded at startup), or one indexed in
+-  /// this session. A known includer is returned at once. Otherwise waits up to
+-  /// \p Wait in total: first for the compile database to hand over the
+-  /// projects it has found (blockUntilIdle), then for their stored shards to
+-  /// be read (not for the index built from them); only the first time a
+-  /// header asks. \p Header may be named through a symbolic link above it.
++  /// this session. A known includer is returned at once. Otherwise waits, with
++  /// no time limit: first for the compile database to hand over the projects
++  /// it has found (blockUntilIdle, in steps of 100 ms), then for their stored
++  /// shards to be read (not for the index built from them); only the first
++  /// time a header asks. Gives up once \p Stop returns true (asked every
++  /// 100 ms). \p Header may be named through a symbolic link above it.
+   /// std::nullopt if no source file is known to include \p Header.
+-  std::optional<std::string>
+-  includerOf(PathRef Header, std::chrono::steady_clock::duration Wait);
++  std::optional<std::string> includerOf(PathRef Header,
++                                        llvm::function_ref<bool()> Stop);
+ 
+   /// The includer includerOf() would return at once for \p Header, without
+   /// waiting for the compile database or the stored shards.
+diff --git a/clang-tools-extra/clangd/unittests/BackgroundIndexTests.cpp b/clang-tools-extra/clangd/unittests/BackgroundIndexTests.cpp
+index f0ac03b..f964707 100644
+--- a/clang-tools-extra/clangd/unittests/BackgroundIndexTests.cpp
++++ b/clang-tools-extra/clangd/unittests/BackgroundIndexTests.cpp
+@@ -21,6 +21,7 @@
+ #include "gtest/gtest.h"
+ #include <deque>
+ #include <functional>
++#include <optional>
+ #include <thread>
+ 
+ using ::testing::_;
+@@ -430,6 +431,10 @@ std::function<bool()> giveUpAfter(std::chrono::steady_clock::duration D) {
+   return [Until] { return std::chrono::steady_clock::now() >= Until; };
+ }
+ 
++// includerOf's stop condition when a header must not wait: the includer known
++// now, or none.
++bool noWait() { return true; }
++
+ TEST(NavigationFromShard, StaleTUWaitsForItsServedReindex) {
+   // S23 case 1a: a header changed on disk while clangd was not running, the
+   // main file did not. The main file's stored shard still passes its own
+@@ -1144,7 +1149,7 @@ TEST_F(BackgroundIndexTest, MainFileThroughASymlink) {
+                            AllOf(named("main_sym"), numReferences(1U))));
+   // A header the editor names through the link finds its includer, which the
+   // index names by the real directory.
+-  EXPECT_EQ(Idx.includerOf(Link + "/A.h", std::chrono::seconds(0)),
++  EXPECT_EQ(Idx.includerOf(Link + "/A.h", noWait),
+             Real + "/A.cc");
+   llvm::sys::fs::remove_directories(Root);
+ }
+@@ -1296,14 +1301,11 @@ TEST_F(BackgroundIndexTest, IncluderOfHeaders) {
+                         /*Opts=*/{});
+     CDB.setCompileCommand(MainPath, Cmd);
+     ASSERT_TRUE(Idx.blockUntilIdleForTest());
+-    EXPECT_EQ(Idx.includerOf(testPath("root/inc/a.h"), std::chrono::seconds(0)),
+-              MainPath);
+-    EXPECT_EQ(Idx.includerOf(testPath("root/inc/b.h"), std::chrono::seconds(0)),
+-              MainPath);
++    EXPECT_EQ(Idx.includerOf(testPath("root/inc/a.h"), noWait), MainPath);
++    EXPECT_EQ(Idx.includerOf(testPath("root/inc/b.h"), noWait), MainPath);
+     // Not included by any source file; a source file includes no one.
+-    EXPECT_FALSE(Idx.includerOf(testPath("root/inc/unused.h"),
+-                                std::chrono::seconds(0)));
+-    EXPECT_FALSE(Idx.includerOf(MainPath, std::chrono::seconds(0)));
++    EXPECT_FALSE(Idx.includerOf(testPath("root/inc/unused.h"), noWait));
++    EXPECT_FALSE(Idx.includerOf(MainPath, noWait));
+   }
+   // A new session: the stored shards are loaded asynchronously; includerOf
+   // waits for the load instead of answering "unknown" too early.
+@@ -1313,7 +1315,8 @@ TEST_F(BackgroundIndexTest, IncluderOfHeaders) {
+     BackgroundIndex Idx(FS, CDB, [&](llvm::StringRef) { return &MSS; },
+                         /*Opts=*/{});
+     CDB.setCompileCommand(MainPath, Cmd);
+-    EXPECT_EQ(Idx.includerOf(testPath("root/inc/b.h"), std::chrono::seconds(10)),
++    EXPECT_EQ(Idx.includerOf(testPath("root/inc/b.h"),
++                             giveUpAfter(std::chrono::seconds(10))),
+               MainPath);
+     ASSERT_TRUE(Idx.blockUntilIdleForTest());
+     EXPECT_EQ(CacheHits, 3U); // A.cc, a.h, b.h loaded; nothing re-indexed.
+@@ -1393,7 +1396,8 @@ TEST_F(BackgroundIndexTest, HeaderGuessedBeforeTheLoadGetsItsIncluderCommand) {
+   std::string Unused = testPath("root/inc/unused.h");
+   OverlayCDB CDB(/*Base=*/nullptr);
+   std::unique_ptr<BackgroundIndex> Idx;
+-  IncluderFromIndexCDB HeaderCDB(CDB, Idx);
++  IncluderFromIndexCDB HeaderCDB(CDB, Idx,
++                                 giveUpAfter(std::chrono::seconds(10)));
+   std::atomic<int> Recorded{0};
+   BackgroundIndex::Options Opts;
+   Opts.OnIncludersRecorded = [&] {
+@@ -1482,7 +1486,8 @@ TEST_F(BackgroundIndexTest, IncluderOfHeaderAskedBeforeTheProjectArrives) {
+   AnnounceOnIdleCDB CDB(Cmd);
+   BackgroundIndex Idx(FS, CDB, [&](llvm::StringRef) { return &MSS; },
+                       /*Opts=*/{});
+-  EXPECT_EQ(Idx.includerOf(testPath("root/inc/b.h"), std::chrono::seconds(10)),
++  EXPECT_EQ(Idx.includerOf(testPath("root/inc/b.h"),
++                           giveUpAfter(std::chrono::seconds(10))),
+             MainPath);
+   ASSERT_TRUE(Idx.blockUntilIdleForTest());
+ }
+@@ -1526,20 +1531,21 @@ TEST_F(BackgroundIndexTest, IncluderOfKnownHeaderDoesNotWaitForTheDatabase) {
+ 
+   CDB.Busy = true;
+   auto Start = std::chrono::steady_clock::now();
+-  EXPECT_EQ(Idx.includerOf(testPath("root/inc/b.h"), std::chrono::seconds(5)),
++  EXPECT_EQ(Idx.includerOf(testPath("root/inc/b.h"),
++                           giveUpAfter(std::chrono::seconds(5))),
+             MainPath);
+   EXPECT_LT(std::chrono::steady_clock::now() - Start, std::chrono::seconds(1));
+-  // An unknown header still waits for the database, up to its bound.
++  // An unknown header still waits for the database, until it is stopped.
+   Start = std::chrono::steady_clock::now();
+   EXPECT_FALSE(Idx.includerOf(testPath("root/inc/unused.h"),
+-                              std::chrono::milliseconds(300)));
++                              giveUpAfter(std::chrono::milliseconds(300))));
+   EXPECT_GE(std::chrono::steady_clock::now() - Start,
+             std::chrono::milliseconds(300));
+   // But only once: its command is asked for at every edit, and each would
+   // stall as long while the database stays busy.
+   Start = std::chrono::steady_clock::now();
+   EXPECT_FALSE(Idx.includerOf(testPath("root/inc/unused.h"),
+-                              std::chrono::seconds(5)));
++                              giveUpAfter(std::chrono::seconds(5))));
+   EXPECT_LT(std::chrono::steady_clock::now() - Start,
+             std::chrono::milliseconds(200));
+   CDB.Busy = false;
+@@ -1674,6 +1680,75 @@ TEST_F(BackgroundIndexTest, WaitForLoadedShardsStopsWhileTheDatabaseIsBusy) {
+   EXPECT_TRUE(Idx.waitForLoadedShards(giveUpAfter(std::chrono::seconds(10))));
+ }
+ 
++TEST_F(BackgroundIndexTest, IncluderOfWaitsForTheLoadWithoutATimeLimit) {
++  // A header opened first after a restart waits for its includer as long as
++  // the stored shards take to be read: no fixed limit, since that time depends
++  // on the project and the machine (the 5 s it had ran out on a large project
++  // with a scanner slowing every file open). The wait ends when the shards are
++  // read (the includer, or none) or when the server stops.
++  MockFS FS;
++  FS.Files[testPath("root/inc/b.h")] = "int b();";
++  FS.Files[testPath("root/inc/c.h")] = "int c();";
++  FS.Files[testPath("root/inc/unused.h")] = "int u();";
++  std::string MainPath = testPath("root/src/A.cc");
++  FS.Files[MainPath] =
++      "#include <b.h>\n#include <c.h>\nint main() { return b() + c(); }";
++  llvm::StringMap<std::string> Storage;
++  size_t CacheHits = 0;
++  tooling::CompileCommand Cmd;
++  Cmd.Filename = MainPath;
++  Cmd.Directory = testPath("root");
++  Cmd.CommandLine = {"clang++", "-I" + testPath("root/inc"), MainPath};
++  {
++    MemoryShardStorage MSS(Storage, CacheHits);
++    OverlayCDB CDB(/*Base=*/nullptr);
++    BackgroundIndex Idx(FS, CDB, [&](llvm::StringRef) { return &MSS; },
++                        /*Opts=*/{});
++    CDB.setCompileCommand(MainPath, Cmd);
++    ASSERT_TRUE(Idx.blockUntilIdleForTest());
++  }
++  GatedShardStorage Gated(Storage, CacheHits);
++  OverlayCDB CDB(/*Base=*/nullptr);
++  BackgroundIndex Idx(FS, CDB, [&](llvm::StringRef) { return &Gated; },
++                      /*Opts=*/{});
++  CDB.setCompileCommand(MainPath, Cmd); // the load starts and waits at the gate
++  // Stopped (the server stopping): the wait ends within its step of 100 ms,
++  // with no includer.
++  auto Start = std::chrono::steady_clock::now();
++  EXPECT_FALSE(Idx.includerOf(testPath("root/inc/c.h"),
++                              giveUpAfter(std::chrono::milliseconds(300))));
++  auto Waited = std::chrono::steady_clock::now() - Start;
++  EXPECT_GE(Waited, std::chrono::milliseconds(300));
++  EXPECT_LT(Waited, std::chrono::seconds(1));
++  // A load past the 5 s the wait used to have: the includer once the shards
++  // are read; a header no source file includes gets none at the same moment
++  // (its database then guesses).
++  std::thread Opener([&] {
++    std::this_thread::sleep_for(std::chrono::milliseconds(5500));
++    Gated.open();
++  });
++  std::optional<std::string> UnusedIncluder = "not asked";
++  std::chrono::steady_clock::duration UnusedWaited{};
++  std::thread Unused([&] {
++    auto UnusedStart = std::chrono::steady_clock::now();
++    UnusedIncluder = Idx.includerOf(testPath("root/inc/unused.h"),
++                                    giveUpAfter(std::chrono::seconds(20)));
++    UnusedWaited = std::chrono::steady_clock::now() - UnusedStart;
++  });
++  Start = std::chrono::steady_clock::now();
++  EXPECT_EQ(Idx.includerOf(testPath("root/inc/b.h"),
++                           giveUpAfter(std::chrono::seconds(20))),
++            MainPath);
++  Waited = std::chrono::steady_clock::now() - Start;
++  Unused.join();
++  Opener.join();
++  EXPECT_GE(Waited, std::chrono::milliseconds(5400));
++  EXPECT_LT(Waited, std::chrono::seconds(15));
++  EXPECT_EQ(UnusedIncluder, std::nullopt);
++  EXPECT_GE(UnusedWaited, std::chrono::milliseconds(5300));
++  ASSERT_TRUE(Idx.blockUntilIdleForTest());
++}
++
+ TEST_F(BackgroundIndexTest, ShardStorageLoad) {
+   MockFS FS;
+   FS.Files[testPath("root/A.h")] = R"cpp(
+-- 
+2.56.1
+

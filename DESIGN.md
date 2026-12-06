@@ -1563,7 +1563,10 @@ from the stored index (patches 0006, 0018) and waits for the shards to load unti
   wait ends when the stored shards are loaded (the includer's command, or clangd's guess
   when no indexed source includes the header) or clangd stops; the compile database's
   wait inside it in 100 ms steps that ask the same, as in D-236 (T-216). Patch 0023's
-  reparse stays: it serves a header whose includer the index learns later.
+  reparse stays: it serves a header whose includer the index learns later. Built: patch
+  0027, pkgrel 10 (0167): on RMO's copy in a scanned folder the includer came after 7.45
+  - 11.20 s, one parse with its command, 0 diagnostics at 11.3 - 15.0 s (pkgrel 9's
+  guess and reparse: 19 - 21 s).
 - **Sign.** The file status says while the header waits and when its parse used a
   guessed command, naming the borrowed file; D-232's part of eglot's mode line shows
   `waiting` or `guessed`, clangd's state in the tooltip (T-217). Today nothing shows

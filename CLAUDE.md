@@ -154,7 +154,8 @@ diagnostics are right at 2.7 s, the first `M-?` from the index at 0.4 - 0.9 s; O
 (D-237): no wait, the guess at once, patch 0023's reparse (T-216). The scanned copy sat
 in the scratch directory; `~/source/repos` is excluded, subfolders included (0164): O-107
 asked again as O-108, ruled (d) (D-238, DESIGN 7.8): the includer waited for without a
-time limit (T-216), a `waiting` / `guessed` mode-line sign (T-217); O-109 ruled (b)
+time limit (T-216: patch 0027, pkgrel 10, 0167), a `waiting` / `guessed` mode-line sign
+(T-217); O-109 ruled (b)
 (D-239): clangd stays in `~/opt`, the scan's cost measured from a scanned copy (T-218,
 0165): about 0.2 s per preamble build; O-110 ruled (d) (D-240, DESIGN 7.9): the Mac's
 clangd in `/opt/clangd-index-nav` through `make clangd-install` (T-219, 0166), the
