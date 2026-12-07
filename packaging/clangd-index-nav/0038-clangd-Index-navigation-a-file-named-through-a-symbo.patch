@@ -1,0 +1,356 @@
+From 4bf3c93f175a39318d42fb5b41eb37926fea9d92 Mon Sep 17 00:00:00 2001
+From: Ferdinand Vanmaele <ferdinand-joseph.vanmaele@uni-a.de>
+Date: Mon, 7 Dec 2026 11:13:43 +0100
+Subject: [PATCH] [clangd] Index navigation: a file named through a symbolic
+ link
+
+The background index names files by their directory's real path; the
+server asked for a file's shard, its include graph node and its compile
+command by the editor's spelling, so a project opened through a symbolic
+link (on macOS /tmp and /var) never answered from the index. loadShard
+now looks the shard up by realDirectoryPath() (public now), and
+navigationShard hands that path with the shard to the shard functions
+and to the main file's command check (the command names the file as
+asked); the draft and the last parse keep the editor's path (emacs-cpp
+T-185, D-250).
+
+Tests: ShardOfAFileNamedThroughASymlink,
+IndexAnswersAFileOpenedThroughASymlink.
+---
+ clang-tools-extra/clangd/ClangdServer.cpp     |  39 +++---
+ clang-tools-extra/clangd/ClangdServer.h       |  13 +-
+ clang-tools-extra/clangd/index/Background.cpp |  15 ++-
+ clang-tools-extra/clangd/index/Background.h   |  10 +-
+ .../clangd/unittests/BackgroundIndexTests.cpp | 118 ++++++++++++++++++
+ 5 files changed, 167 insertions(+), 28 deletions(-)
+
+diff --git a/clang-tools-extra/clangd/ClangdServer.cpp b/clang-tools-extra/clangd/ClangdServer.cpp
+index be7702c..107f6cc 100644
+--- a/clang-tools-extra/clangd/ClangdServer.cpp
++++ b/clang-tools-extra/clangd/ClangdServer.cpp
+@@ -1021,14 +1021,20 @@ ClangdServer::navigationShard(PathRef File,
+          File);
+     return std::nullopt;
+   }
+-  std::shared_ptr<IndexFileIn> Shard = BackgroundIdx->loadShard(File);
++  // The index names the file by its directory's real path; the editor may
++  // name it through a symbolic link above it (emacs-cpp T-185, D-250). The
++  // draft, the last parse and the compile database keep the editor's path.
++  std::string IndexedPath = BackgroundIdx->realDirectoryPath(File);
++  std::shared_ptr<IndexFileIn> Shard = BackgroundIdx->loadShard(IndexedPath);
+   if (!Shard) {
+     vlog("Navigation in {0} needs the AST: no stored index shard", File);
+     return std::nullopt;
+   }
+-  // The background index takes its commands from the same database.
+-  if (clangd::shardIsOfMainFile(*Shard, File)) {
+-    if (!clangd::shardCommandMatches(*Shard, CDB.getCompileCommand(File))) {
++  // The background index takes its commands from the same database, asked
++  // by the name it gives the file (the command names the file as asked).
++  if (clangd::shardIsOfMainFile(*Shard, IndexedPath)) {
++    if (!clangd::shardCommandMatches(*Shard,
++                                     CDB.getCompileCommand(IndexedPath))) {
+       vlog("Navigation in {0} needs the AST: the shard was indexed with "
+            "another compile command",
+            File);
+@@ -1065,16 +1071,18 @@ ClangdServer::navigationShard(PathRef File,
+       return std::nullopt;
+     }
+   }
+-  return std::make_pair(std::move(Shard), std::move(Draft));
++  return NavigationShard{std::move(Shard), std::move(Draft),
++                         std::move(IndexedPath)};
+ }
+ 
+ std::optional<std::pair<std::shared_ptr<IndexFileIn>, std::vector<SymbolID>>>
+ ClangdServer::indexedSymbolsAt(PathRef File, Position Pos,
+                                const NavigationShard &Loaded) {
+-  const auto &[Shard, Draft] = Loaded;
+-  auto IDs = clangd::symbolsAtFromShard(*Shard, File, *Draft, Pos);
++  const auto &[Shard, Draft, IndexedPath] = Loaded;
++  auto IDs = clangd::symbolsAtFromShard(*Shard, IndexedPath, *Draft, Pos);
+   if (IDs.empty()) {
+-    llvm::StringRef Why = clangd::whyShardCannotAnswer(*Shard, File, *Draft);
++    llvm::StringRef Why =
++        clangd::whyShardCannotAnswer(*Shard, IndexedPath, *Draft);
+     if (Why.empty())
+       vlog("Navigation in {0} at {1} needs the AST: no indexed reference there",
+            File, Pos);
+@@ -1099,7 +1107,7 @@ void ClangdServer::locateSymbolAt(PathRef File, Position Pos,
+         return;
+       // An #include line names its header: the shard's include graph knows it.
+       if (auto Include = clangd::locateIncludeFromShard(
+-              *Loaded->first, Path, *Loaded->second, Pos)) {
++              *Loaded->Shard, Loaded->IndexedPath, *Loaded->Draft, Pos)) {
+         if (Answer->answer(std::vector<LocatedSymbol>{std::move(*Include)}))
+           vlog("Definitions in {0} answered from the index shard (#include)",
+                Path);
+@@ -1109,16 +1117,17 @@ void ClangdServer::locateSymbolAt(PathRef File, Position Pos,
+       if (!Indexed ||
+           !waitForNavigationIndex([&] { return Answer->answered(); }))
+         return;
+-      if (clangd::atDeclarationOfOverriddenMethod(*Indexed->first, Path, Pos,
+-                                                  Indexed->second, Index)) {
++      if (clangd::atDeclarationOfOverriddenMethod(
++              *Indexed->first, Loaded->IndexedPath, Pos, Indexed->second,
++              Index)) {
+         vlog("Definitions in {0} need the AST: a method with overrides is "
+              "declared there",
+              Path);
+         return;
+       }
+       auto Result =
+-          clangd::locateIndexedSymbols(Indexed->second, *Indexed->first, Path,
+-                                       Index);
++          clangd::locateIndexedSymbols(Indexed->second, *Indexed->first,
++                                       Loaded->IndexedPath, Index);
+       if (!Result)
+         vlog("Definitions in {0} need the AST: the index does not locate "
+              "every symbol there",
+@@ -1348,8 +1357,8 @@ void ClangdServer::findReferences(PathRef File, Position Pos, uint32_t Limit,
+       if (!Indexed ||
+           !waitForNavigationIndex([&] { return Answer->answered(); }))
+         return;
+-      auto Result = clangd::findReferencesToIndexedSymbols(Indexed->second,
+-                                                           Path, Limit, Index);
++      auto Result = clangd::findReferencesToIndexedSymbols(
++          Indexed->second, Loaded->IndexedPath, Limit, Index);
+       if (!Result)
+         vlog("References in {0} need the AST: the index has no reference to "
+              "the symbols there",
+diff --git a/clang-tools-extra/clangd/ClangdServer.h b/clang-tools-extra/clangd/ClangdServer.h
+index 0fe041f..c6a9532 100644
+--- a/clang-tools-extra/clangd/ClangdServer.h
++++ b/clang-tools-extra/clangd/ClangdServer.h
+@@ -509,16 +509,21 @@ public:
+ 
+ private:
+   FeatureModuleSet *FeatureModules;
+-  /// A file's stored index shard and the file's current text.
+-  using NavigationShard =
+-      std::pair<std::shared_ptr<IndexFileIn>, std::shared_ptr<const std::string>>;
++  /// A file's stored index shard, the file's current text and its path as the
++  /// index names it (BackgroundIndex::realDirectoryPath(), emacs-cpp T-185).
++  struct NavigationShard {
++    std::shared_ptr<IndexFileIn> Shard;
++    std::shared_ptr<const std::string> Draft;
++    std::string IndexedPath;
++  };
+   /// With NavigationFromIndex: the stored shard of the open file \p File and
+   /// its current text; logs why not otherwise. For a header it waits as
+   /// waitForNavigationIndex for the stored shards that name its includer.
+   std::optional<NavigationShard>
+   navigationShard(PathRef File, llvm::function_ref<bool()> Answered);
+   /// The symbols \p Loaded (the shard of \p File) records at \p Pos, if the
+-  /// open file's content matches the shard; logs why not otherwise.
++  /// open file's content matches the shard; logs why not otherwise (naming
++  /// \p File, the editor's path).
+   std::optional<std::pair<std::shared_ptr<IndexFileIn>, std::vector<SymbolID>>>
+   indexedSymbolsAt(PathRef File, Position Pos, const NavigationShard &Loaded);
+   /// Runs \p Action, navigation from the index, on its own thread with the
+diff --git a/clang-tools-extra/clangd/index/Background.cpp b/clang-tools-extra/clangd/index/Background.cpp
+index c7adeb4..49dcb14 100644
+--- a/clang-tools-extra/clangd/index/Background.cpp
++++ b/clang-tools-extra/clangd/index/Background.cpp
+@@ -291,7 +291,10 @@ void BackgroundIndex::boostRelated(llvm::StringRef Path) {
+ }
+ 
+ std::unique_ptr<IndexFileIn> BackgroundIndex::loadShard(PathRef File) {
+-  return IndexStorageFactory(File)->loadShard(File);
++  // Stored under the name the index gives the file (emacs-cpp T-185, D-250):
++  // the editor may name it through a symbolic link above it.
++  std::string Real = realDirectoryPath(File);
++  return IndexStorageFactory(Real)->loadShard(Real);
+ }
+ 
+ size_t BackgroundIndex::recordIncluders(
+@@ -304,15 +307,15 @@ size_t BackgroundIndex::recordIncluders(
+   return First;
+ }
+ 
+-std::string BackgroundIndex::realDirectoryPath(PathRef Header) const {
++std::string BackgroundIndex::realDirectoryPath(PathRef File) const {
+   // The index names files by their directory's real path
+-  // (namedByRealDirectory()); the editor may name the header through a
++  // (namedByRealDirectory()); the editor may name the file through a
+   // symbolic link above it (on macOS, /tmp for /private/tmp).
+   llvm::SmallString<256> Real;
+   if (TFS.view(/*CWD=*/std::nullopt)
+-          ->getRealPath(llvm::sys::path::parent_path(Header), Real))
+-    return Header.str();
+-  llvm::sys::path::append(Real, llvm::sys::path::filename(Header));
++          ->getRealPath(llvm::sys::path::parent_path(File), Real))
++    return File.str();
++  llvm::sys::path::append(Real, llvm::sys::path::filename(File));
+   return std::string(Real.str());
+ }
+ 
+diff --git a/clang-tools-extra/clangd/index/Background.h b/clang-tools-extra/clangd/index/Background.h
+index 75d06dc..b9f295c 100644
+--- a/clang-tools-extra/clangd/index/Background.h
++++ b/clang-tools-extra/clangd/index/Background.h
+@@ -214,9 +214,15 @@ public:
+   /// Loads the stored shard of \p File: the symbols, references and relations
+   /// located in that file, with the include graph node recording the digest of
+   /// the content it was built from. Returns nullptr if no shard is stored.
+-  /// Thread-safe, like the storage it reads.
++  /// \p File may be named through a symbolic link above it: the shard is
++  /// looked up by realDirectoryPath(). Thread-safe, like the storage it reads.
+   std::unique_ptr<IndexFileIn> loadShard(PathRef File);
+ 
++  /// \p File's path with its directory's real path: as the index names the
++  /// files it indexes (the symbol collector's spelling), and their shards.
++  /// \p File itself if the directory has no real path.
++  std::string realDirectoryPath(PathRef File) const;
++
+   // Cause background threads to stop after ther current task, any remaining
+   // tasks will be discarded.
+   void stop() {
+@@ -263,8 +269,6 @@ private:
+ 
+   // Header -> a translation unit that includes it (see includerOf).
+   llvm::StringMap<std::string> Includers;
+-  // \p Header's path with its directory's real path (as the index names it).
+-  std::string realDirectoryPath(PathRef Header) const;
+   // The recorded includer of \p Header or \p RealHeader; IncludersMu held.
+   std::optional<std::string> recordedIncluder(PathRef Header,
+                                               llvm::StringRef RealHeader) const;
+diff --git a/clang-tools-extra/clangd/unittests/BackgroundIndexTests.cpp b/clang-tools-extra/clangd/unittests/BackgroundIndexTests.cpp
+index 910fe70..d4c754a 100644
+--- a/clang-tools-extra/clangd/unittests/BackgroundIndexTests.cpp
++++ b/clang-tools-extra/clangd/unittests/BackgroundIndexTests.cpp
+@@ -1426,6 +1426,41 @@ TEST_F(BackgroundIndexTest, MainFileThroughASymlink) {
+             Real + "/A.cc");
+   llvm::sys::fs::remove_directories(Root);
+ }
++
++// T-185 (review 0156, emacs-cpp): the server asks for a file's shard by the
++// editor's spelling; the shards are stored under the real path, so navigation
++// from the index is off for a project reached through a symlink.
++TEST_F(BackgroundIndexTest, ShardOfAFileNamedThroughASymlink) {
++  llvm::SmallString<128> Temp, Root;
++  ASSERT_FALSE(llvm::sys::fs::createUniqueDirectory("clangd-symlink", Temp));
++  ASSERT_FALSE(llvm::sys::fs::real_path(Temp, Root));
++  std::string Real = (Root + "/real").str(), Link = (Root + "/link").str();
++  ASSERT_FALSE(llvm::sys::fs::create_directories(Real));
++  ASSERT_FALSE(llvm::sys::fs::create_link(Real, Link));
++  {
++    std::error_code EC;
++    llvm::raw_fd_ostream Out(Real + "/A.cc", EC);
++    ASSERT_FALSE(EC);
++    Out << "int main_sym() { return 1; }";
++  }
++  RealThreadsafeFS FS;
++  llvm::StringMap<std::string> Storage;
++  size_t CacheHits = 0;
++  MemoryShardStorage MSS(Storage, CacheHits);
++  LinkSpellingCDB CDB(Link, Real);
++  BackgroundIndex Idx(FS, CDB, [&](llvm::StringRef) { return &MSS; },
++                      BackgroundIndex::Options{});
++  tooling::CompileCommand Cmd;
++  Cmd.Filename = Link + "/A.cc";
++  Cmd.Directory = Link;
++  Cmd.CommandLine = {"clang++", Link + "/A.cc"};
++  CDB.setCompileCommand(Link + "/A.cc", Cmd);
++  ASSERT_TRUE(Idx.blockUntilIdleForTest());
++  EXPECT_TRUE(Idx.loadShard(Real + "/A.cc"));
++  // The editor's spelling, as ClangdServer asks.
++  EXPECT_TRUE(Idx.loadShard(Link + "/A.cc"));
++  llvm::sys::fs::remove_directories(Root);
++}
+ #endif
+ 
+ TEST_F(BackgroundIndexTest, ShardStorageTest) {
+@@ -2589,6 +2624,89 @@ TEST_F(BackgroundIndexTest, IndexAnswersOnlyWhileTheLastParseIsTheDraft) {
+   llvm::sys::fs::remove_directories(Root);
+ }
+ 
++#ifndef _WIN32 // Symbolic links need privileges there.
++// T-185, the server: a file the editor opens through the link gets its
++// definition from the index, located as the index names it.
++TEST_F(BackgroundIndexTest, IndexAnswersAFileOpenedThroughASymlink) {
++  T189Log Log;
++  LoggingSession Session(Log);
++  llvm::SmallString<128> Temp, Root;
++  ASSERT_FALSE(llvm::sys::fs::createUniqueDirectory("clangd-t185", Temp));
++  ASSERT_FALSE(llvm::sys::fs::real_path(Temp, Root));
++  std::string Real = (Root + "/real").str(), Link = (Root + "/link").str();
++  ASSERT_FALSE(llvm::sys::fs::create_directories(Real));
++  ASSERT_FALSE(llvm::sys::fs::create_link(Real, Link));
++  std::string Main = Link + "/A.cc";
++  Annotations Code(R"cpp(
++    int $def[[foo]]() { return 1; }
++    int y = ^foo();
++  )cpp");
++  ASSERT_TRUE(writeT189File(Real + "/A.cc", Code.code()));
++  ASSERT_TRUE(writeT189File(Real + "/compile_commands.json",
++                            "[{\"directory\": \"" + Link +
++                                "\", \"file\": \"" + Main +
++                                "\", \"command\": \"clang++ -c " + Main +
++                                "\"}]"));
++  RealThreadsafeFS FS;
++  DirectoryBasedGlobalCompilationDatabase::Options DBOpts(FS);
++  DirectoryBasedGlobalCompilationDatabase Base(DBOpts);
++  OverlayCDB CDB(&Base, /*FallbackFlags=*/{}, CommandMangler::forTests());
++  // While Hold, the file's AST worker waits until the index path has
++  // answered or declined.
++  std::atomic<bool> Hold{false};
++  auto IndexDone = [&] {
++    return Log.count("answered from the index shard") +
++           Log.count("needs the AST") + Log.count("need the AST");
++  };
++  std::atomic<unsigned> HoldUntil{0};
++  auto Opts = ClangdServer::optsForTest();
++  Opts.BackgroundIndex = true;
++  Opts.BuildDynamicSymbolIndex = true;
++  Opts.ContextProvider = [&](PathRef) {
++    llvm::SmallString<64> Thread;
++    llvm::get_thread_name(Thread);
++    if (Hold && Thread.str().starts_with("ASTWorker:")) {
++      auto Until = std::chrono::steady_clock::now() + std::chrono::seconds(10);
++      while (IndexDone() < HoldUntil &&
++             std::chrono::steady_clock::now() < Until)
++        std::this_thread::sleep_for(std::chrono::milliseconds(10));
++    }
++    return Context::current().clone();
++  };
++  {
++    // The first session writes A.cc's shard, named by the real directory.
++    ClangdServer Server(CDB, FS, Opts);
++    Server.addDocument(Main, Code.code());
++    ASSERT_TRUE(Server.blockUntilIdleForTest());
++  }
++  Opts.NavigationFromIndex = true;
++  ClangdServer Server(CDB, FS, Opts);
++  unsigned FromIndex = Log.count("answered from the index shard");
++  HoldUntil = IndexDone() + 1;
++  Hold = true;
++  Server.addDocument(Main, Code.code());
++  std::vector<LocatedSymbol> Got;
++  Notification Answered;
++  Server.locateSymbolAt(
++      Main, Code.point(),
++      [&](llvm::Expected<std::vector<LocatedSymbol>> Result) {
++        if (!Result)
++          ADD_FAILURE() << llvm::toString(Result.takeError());
++        else
++          Got = std::move(*Result);
++        Answered.notify();
++      });
++  Answered.wait();
++  Hold = false;
++  EXPECT_TRUE(Server.blockUntilIdleForTest());
++  EXPECT_EQ(Log.count("answered from the index shard"), FromIndex + 1);
++  ASSERT_EQ(Got.size(), 1u);
++  EXPECT_EQ(Got[0].PreferredDeclaration.uri.file(), Real + "/A.cc");
++  EXPECT_EQ(Got[0].PreferredDeclaration.range, Code.range("def"));
++  llvm::sys::fs::remove_directories(Root);
++}
++#endif
++
+ // 0005's database when the includer the index knows has no command of its
+ // own (it left the compile database): the header keeps the guessed command,
+ // reported as a guess, and is not reported as one an includer would fix.
+-- 
+2.56.1
+

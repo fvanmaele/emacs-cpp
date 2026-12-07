@@ -709,6 +709,8 @@ Known defects: none yet (nothing built).
   the server resolves a file's real path before it loads the file's shard. Case
   against: a path resolution per navigation request (a few `lstat` calls; under an
   on-access scanner UNVERIFIED).
+  Built 2026-12-07 as patch 0038 (T-185, 0180): the directory's real path, as the index
+  names files; the main file's command compared by that name too.
 - DECIDED D-249 (owner 2026-12-07: "(a) Only listed TUs" for O-119; T-184, D-219): a
   TU reached from a changed header is queued for reindexing only when the compile
   database lists it (a command not inferred). Case against: a source listed only by
