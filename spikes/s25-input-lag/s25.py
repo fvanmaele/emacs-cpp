@@ -155,9 +155,17 @@ def run(mode, project, home, file, line, outdir):
                                         capture_output=True, text=True).stdout.split("\n"):
             if directory:
                 shutil.rmtree(directory)
+    # clangd's preamble files go to the work dir's tmp/, not the system TMPDIR: the run
+    # ends Emacs while clangd runs, and a killed clangd leaves them (T-171). Those of
+    # an earlier run are removed first; no clangd of it is left.
+    tmp = os.path.join(os.path.dirname(home), "tmp")
+    os.makedirs(tmp, exist_ok=True)
+    for name in os.listdir(tmp):
+        if name.startswith("preamble-"):
+            os.remove(os.path.join(tmp, name))
     env = dict(os.environ, HOME=home, TERM="xterm-256color", S25_MODE=mode, S25_OUT=out,
                S25_READY=ready, S25_FILE=os.path.join(project, file), S25_LINE=str(line),
-               S25_SCHEDULE=plan)
+               S25_SCHEDULE=plan, TMPDIR=tmp + "/")
     env.setdefault("LANG", "en_US.UTF-8")
     load = os.getloadavg()
     gui = mode.startswith("gui-")

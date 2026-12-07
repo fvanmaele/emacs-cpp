@@ -20,9 +20,14 @@ class Client:
     def __init__(self, argv, cwd, log_path):
         self.log_file = open(log_path, "w")
         self.t0 = time.time()
+        # clangd's preamble files go next to its log, not to the system TMPDIR: a
+        # clangd killed at stop() leaves them (T-171).
+        tmp = os.path.join(os.path.dirname(os.path.abspath(log_path)), "tmp")
+        os.makedirs(tmp, exist_ok=True)
         self.proc = subprocess.Popen(
             argv, cwd=cwd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-            stderr=self.log_file, start_new_session=True)
+            stderr=self.log_file, start_new_session=True,
+            env=dict(os.environ, TMPDIR=tmp + "/"))
         self.pid = self.proc.pid
         self.next_id = 1
         self.lock = threading.Condition()
