@@ -161,11 +161,11 @@ same with the project configured and opened from `~/s12real/p` (remove its `buil
 first).
 
 ### 2.7 Case and Unicode in file names
-Not measured for clangd (for the reverter: 2.10). APFS, as macOS formats it by default, ignores case and Unicode
-normalization in file names while preserving them. ext4 on Arch distinguishes both. An
-`#include "Foo.h"` for `foo.h` compiles on the Mac only, and two spellings of one
-file could split the index as symlinks do. CMake 4 loads the on-disk spelling on
-macOS (`ToNormalizedPathOnDisk`); 3.31 does not.
+Not measured for clangd (for the reverter: 2.10). APFS, as macOS formats it by default,
+ignores case and Unicode normalization in file names while preserving them. ext4 on
+Arch distinguishes both. An `#include "Foo.h"` for `foo.h` compiles on the Mac only, and
+two spellings of one file could split the index as symlinks do. CMake 4 loads the
+on-disk spelling on macOS (`ToNormalizedPathOnDisk`); 3.31 does not.
 
 ### 2.8 A clangd patch (owner request 2026-10-14, after the Arch run)
 Owner, running 2.6 on Arch: 3 results (`src/combine.cpp`, `include/calc/api.h`).
@@ -290,9 +290,9 @@ and `t230.el` (the scratch runs before it were the same code).
   keeps `/tmp/.../link/...`. The probe's prefix cases set `prefix-local` to the opened
   spelling by hand, so they did not show this.
 
-### 2.10 The reverter: names Emacs and the watcher spell differently (T-195, S29, 2026-12-07)
-Measured on the Mac with `spikes/s29-reverter-names/probe.sh` (four runs, `RESULTS.md`
-there); 2.7's "not measured" is measured here for the reverter.
+### 2.10 The reverter: names Emacs and the watcher spell differently (T-195, S29)
+Measured 2026-12-07 on the Mac with `spikes/s29-reverter-names/probe.sh` (four runs,
+`RESULTS.md` there); 2.7's "not measured" is measured here for the reverter.
 - **Who spells how.** fswatch (FSEvents) reports each path as the disk stores it: the
   stored letter case, the stored bytes of a non-ASCII name, the target of a link. A link
   out of the watched root is not reported at all. Emacs keeps the name a file was

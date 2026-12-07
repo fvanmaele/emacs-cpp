@@ -744,6 +744,17 @@ Known defects: none yet (nothing built).
   Built in T-033 (0042, pkgrel 7): on RMO (Mac) one session rewrote the five flagged
   shards; after a restart their first `M-.` took 5 ms - 2.7 s instead of 7.4 - 12.6 s;
   ClangdTests 1414 / 1414. pkgrel 7 on Arch, S9 run 4 unchanged (owner 2026-10-09).
+- DECIDED D-267 (owner 2026-12-07: "(e) Small fixes" for O-93; T-155,
+  RESEARCH_errored_retry 5): patch 0009's retry at every startup stays (D-060), with
+  three changes as clangd patches in one pkgrel: a header whose shard is flagged is
+  retried through a clean source the database lists that includes it, not only through
+  the source that flagged it (T-155); a file whose errors are gone is clean in the
+  in-memory index at once, not after a restart (the upstream condition,
+  `index/Background.cpp` 484; T-233); one line at the default log level counts the
+  sources retried for errors (T-234). The gated design (O-93 (a)) is not built unless a
+  count shows the cost (Arch's count: H-52 step 3). Case against: a project with sources
+  that never compile still pays a parse per source at every startup, now named in the
+  log; two more patches at each pin move.
 - DECIDED D-265 (owner 2026-12-07: "(a) Only listed TUs" for O-133, after a
   clarification; T-184, D-249, D-235): patch 0024's startup check reindexes a TU for a
   changed command only when the compile database lists it (a command not inferred), as
@@ -3311,6 +3322,18 @@ backend's process handling (7.1), its reverting rewritten from S20's
   D-015: the own glue stays regardless of size; borg is not revisited unless the glue
   fails a task.
   REJECTED: straight.el, elpaca, package-vc (owner ruling 2026-10-07).
+- DECIDED D-268 (owner 2026-12-07: "(a) Keys + predicate" for O-135; T-195, S29 PASS,
+  0184): the reverter finds a changed file's buffer by one normalized key per buffer,
+  set when it adopts the buffer (`find-file-hook`, `after-set-visited-file-name-hook`):
+  the file's true name, composed (NFC) when it holds a non-ASCII character, case-folded
+  when the root's volume ignores case (`file-name-case-insensitive-p`). fswatch's paths
+  are normalized the same way, a record's folder part once per filter call.
+  `emacs-cpp-reverter-covers-p` answers nil for a buffer whose true name is not under
+  the root's true name, so auto-revert follows it. Tier 3 with S29's PASS; written
+  fresh, never from the spike's advice (T-235). Case against: a link changed after the
+  visit keeps its old key until the file is visited again; `downcase` may fold some
+  non-ASCII letters otherwise than APFS (UNVERIFIED); Arch's link forms unmeasured
+  (H-52).
 - DECIDED D-242 (owner 2026-12-07: "(a) Tier 2" for O-112; T-194, D-153, D-163): the
   reverter's buffer state (`emacs-cpp-reverter--root`, `--stale`, `--answered`) is
   `permanent-local`, kept across a major-mode change. Tier 2 by the owner's exception
@@ -3626,7 +3649,8 @@ list is offered when the owner asks where things stand.
   platform, a dry run, restoring a backup, shell or Emacs Lisp. Findings in; O-130.
 
 ## Open questions ledger (LIVING)
-- O-135 (OPEN 2026-12-07; T-195, review 0156 R5#2; spike S29 PASS on the Mac, 0184,
+- O-135 (RESOLVED 2026-12-07 with D-268: (a); owner: "(a) Keys + predicate"; T-195,
+  review 0156 R5#2; spike S29 PASS on the Mac, 0184,
   `spikes/s29-reverter-names/RESULTS.md`, RESEARCH_platform_differences 2.10): the
   reverter (D-153, D-168) takes buffers it never reverts. It looks a changed file up by
   `buffer-file-name`, while fswatch reports the file system's spelling and
@@ -4444,8 +4468,9 @@ list is offered when the owner asks where things stand.
   machine picking the debugger; against: one more variable, only arguments,
   `dape-command` must leave the projects. Recommended: (c). Any choice: the error for a
   missing gdb should name the setting that asked for it.
-- O-93 (OPEN 2026-11-22; owner 2026-11-22: "Defer to its own task", T-155; owner
-  2026-12-07: "Revisit O-93"): how patch 0009 (D-060) should retry sources whose shard
+- O-93 (RESOLVED 2026-12-07 with D-267: (e); owner: "(e) Small fixes"; was OPEN
+  2026-11-22; owner 2026-11-22: "Defer to its own task", T-155; owner 2026-12-07:
+  "Revisit O-93"): how patch 0009 (D-060) should retry sources whose shard
   has errors. Today every startup reparses each. Findings: `RESEARCH_errored_retry.md`;
   rechecked 2026-12-07 (section 5 there, clangd 23.1.7-1): no flagged shard in the
   Mac's four real indexes (RMO-drafts, step-1; 16021 shards), Arch not counted; the
@@ -6849,6 +6874,8 @@ existing `~/.emacs` shadows `~/.emacs.d/init.el`); `custom-file` lives outside t
 | D-264 | 2026-12-07 | O-132 (a): queries holding `<` stay without mid-word matches, operators too | 7 | O-132, owner, T-178 |
 | D-265 | 2026-12-07 | O-133 (a): patch 0024 reindexes for a changed command only TUs the database lists | 7 | O-133, owner, T-184 |
 | D-266 | 2026-12-07 | O-134 (a): dape's path prefixes when the root and CMake's source directory differ by links, with a note | 9 | O-134, owner, T-230, T-232 |
+| D-267 | 2026-12-07 | O-93 (e): patch 0009's retry stays; a flagged header through a clean includer, the upstream in-memory fix, a log line counting the retries | 7 | O-93, owner, T-155, T-233, T-234 |
+| D-268 | 2026-12-07 | O-135 (a): the reverter matches by one normalized key per buffer; buffers outside the true root go to auto-revert | 12 | O-135, owner, S29, T-235 |
 
 ## Parity verdicts (from RESEARCH_*.md)
 Per row in section 1 (D-126). From research: refactorings, `RESEARCH_refactoring.md`
