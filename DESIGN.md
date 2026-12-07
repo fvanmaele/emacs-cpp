@@ -744,6 +744,13 @@ Known defects: none yet (nothing built).
   Built in T-033 (0042, pkgrel 7): on RMO (Mac) one session rewrote the five flagged
   shards; after a restart their first `M-.` took 5 ms - 2.7 s instead of 7.4 - 12.6 s;
   ClangdTests 1414 / 1414. pkgrel 7 on Arch, S9 run 4 unchanged (owner 2026-10-09).
+- DECIDED D-269 (owner 2026-12-07: "(b) Exact" for O-136; T-247, review 0185 N#3,
+  D-262, D-217): a header answers navigation from the index only when patch 0043's set
+  of files above a changed file (`AboveChanged`) no longer holds it; while it does, the
+  parse answers. The set must lose the header at the moment a reindexed source stores
+  its rewritten shard, which the test checks. Case against: more code in
+  `Background.cpp`, one more state to carry at each LLVM bump; about 20 lines (the
+  refuter's estimate, UNVERIFIED).
 - DECIDED D-267 (owner 2026-12-07: "(e) Small fixes" for O-93; T-155,
   RESEARCH_errored_retry 5): patch 0009's retry at every startup stays (D-060), with
   three changes as clangd patches in one pkgrel: a header whose shard is flagged is
@@ -3667,8 +3674,8 @@ list is offered when the owner asks where things stand.
   platform, a dry run, restoring a backup, shell or Emacs Lisp. Findings in; O-130.
 
 ## Open questions ledger (LIVING)
-- O-136 (OPEN 2026-12-07; review 0185 N#3, reproduced by two probes against 23.1.7-1;
-  D-217, D-262, T-179): after a start that finds a header changed on disk, a header that
+- O-136 (RESOLVED 2026-12-07 with D-269: (b); owner: "(b) Exact"; review 0185 N#3,
+  reproduced by two probes against 23.1.7-1; D-217, D-262, T-179): after a start that finds a header changed on disk, a header that
   includes it still answers `M-.` from its stale shard until a reindexed source rewrites
   that shard (patch 0043). `navigationShard` declines a source queued for reindex, but
   for a header it checks only the includer's command. In the probe `mid.h`'s `f(1)`
@@ -6913,6 +6920,7 @@ existing `~/.emacs` shadows `~/.emacs.d/init.el`); `custom-file` lives outside t
 | D-266 | 2026-12-07 | O-134 (a): dape's path prefixes when the root and CMake's source directory differ by links, with a note | 9 | O-134, owner, T-230, T-232 |
 | D-267 | 2026-12-07 | O-93 (e): patch 0009's retry stays; a flagged header through a clean includer, the upstream in-memory fix, a log line counting the retries | 7 | O-93, owner, T-155, T-233, T-234 |
 | D-268 | 2026-12-07 | O-135 (a): the reverter matches by one normalized key per buffer; buffers outside the true root go to auto-revert | 12 | O-135, owner, S29, T-235 |
+| D-269 | 2026-12-07 | O-136 (b): a header above a changed file answers navigation from the parse until its shard is rewritten | 7 | O-136, owner, T-247 |
 
 ## Parity verdicts (from RESEARCH_*.md)
 Per row in section 1 (D-126). From research: refactorings, `RESEARCH_refactoring.md`
