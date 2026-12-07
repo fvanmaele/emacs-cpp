@@ -2,7 +2,7 @@
 # build-macos.sh - the patched clangd of this directory, built on macOS (D-052, T-023).
 #
 #   packaging/clangd-index-nav/build-macos.sh [--prefix DIR] [--tarball FILE]
-#                                             [--workdir DIR]
+#                                             [--workdir DIR] [--dry-run]
 #
 # The PKGBUILD next to this file is Arch-only (makepkg). This script builds the same
 # release with the same patches: version, tarball checksum, patches and their
@@ -16,11 +16,14 @@
 #                 /opt/clangd-index-nav, D-240)
 # --tarball FILE  use this llvm-project tarball instead of downloading it
 # --workdir DIR   sources and build tree (default src/ next to this file, git-ignored)
+# --dry-run       list what the build would remove of other LLVM versions, then stop
 #
 # Downloads the release tarball from github.com unless --tarball names one (D-052).
 # The tarball and each patch are checked against the PKGBUILD's sha256sums;
 # a wrong checksum, a patch that does not apply or a missing tool stops the script
 # with the reason. A rerun with the same sources keeps the build tree and resumes.
+# The trees and tarballs of other LLVM versions are removed once the sources check, and
+# src/build-tests when it was configured from one of those trees (T-170).
 # Afterwards `make clangd-install' copies the build to /opt/clangd-index-nav (D-240).
 set -eu
 export LC_ALL=C
@@ -29,6 +32,7 @@ here=$(cd "$(dirname "$0")" && pwd)
 prefix=$here/src/install
 tarball=
 workdir=$here/src
+dry_run=
 
 die() { printf 'build-macos: %s\n' "$*" >&2; exit 1; }
 step() { printf '\n== %s\n' "$*"; }
@@ -38,23 +42,11 @@ while [ $# -gt 0 ]; do
         --prefix) [ $# -ge 2 ] || die "--prefix needs a directory"; prefix=$2; shift 2 ;;
         --tarball) [ $# -ge 2 ] || die "--tarball needs a file"; tarball=$2; shift 2 ;;
         --workdir) [ $# -ge 2 ] || die "--workdir needs a directory"; workdir=$2; shift 2 ;;
-        -h|--help) sed -n '2,23p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        --dry-run) dry_run=1; shift ;;
+        -h|--help) sed -n '2,27p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *) die "unknown argument: $1 (see --help)" ;;
     esac
 done
-
-[ "$(uname -s)" = Darwin ] || die "macOS only; on Arch Linux run makepkg -si here (D-027)"
-
-need() {  # tool, how to get it
-    command -v "$1" >/dev/null 2>&1 || die "$1 not found; $2"
-}
-need cmake "sudo port install cmake"
-need ninja "sudo port install ninja"
-need c++ "xcode-select --install"
-need patch "xcode-select --install"
-need shasum "it ships with macOS"
-need tar "it ships with macOS"
-[ -n "$tarball" ] || need curl "it ships with macOS"
 
 # Release, patches and their checksums: the PKGBUILD is the one source (D-207). Its
 # first source is the release tarball.
@@ -71,6 +63,46 @@ tarball_sha256=${sha256sums[0]}
 name=llvm-project-$version.src
 url=https://github.com/llvm/llvm-project/releases/download/llvmorg-$version/$name.tar.xz
 sums=("${sha256sums[@]}")
+
+# The trees and tarballs of other LLVM versions, one path a line: a pin change leaves
+# them, 2.8 GB each (T-170). And the ClangdTests build when its CMake cache names one
+# of those trees: it cannot build any more.
+others() {
+    for old in "$workdir"/llvm-project-*.src "$here"/llvm-project-*.src.tar.xz; do
+        [ -e "$old" ] || continue
+        case $old in
+            "$workdir/$name"|"$here/$name.tar.xz") ;;
+            *) printf '%s\n' "$old" ;;
+        esac
+    done
+    cache=$workdir/build-tests/CMakeCache.txt
+    if [ -f "$cache" ]; then
+        tests_tree=$(sed -n 's/^CMAKE_HOME_DIRECTORY:INTERNAL=//p' "$cache")
+        case $tests_tree in
+            ""|"$workdir/$name"/*) ;;
+            "$workdir"/llvm-project-*.src/*) printf '%s\n' "$workdir/build-tests" ;;
+        esac
+    fi
+}
+
+if [ -n "$dry_run" ]; then
+    others | sed 's/^/build-macos: would remove /'
+    exit 0
+fi
+
+[ "$(uname -s)" = Darwin ] || die "macOS only; on Arch Linux run makepkg -si here (D-027)"
+
+need() {  # tool, how to get it
+    command -v "$1" >/dev/null 2>&1 || die "$1 not found; $2"
+}
+need cmake "sudo port install cmake"
+need ninja "sudo port install ninja"
+need c++ "xcode-select --install"
+need patch "xcode-select --install"
+need shasum "it ships with macOS"
+need tar "it ships with macOS"
+[ -n "$tarball" ] || need curl "it ships with macOS"
+
 
 check_sum() {  # file, expected sha256, who says so
     actual=$(shasum -a 256 "$1" | cut -d' ' -f1)
@@ -106,6 +138,18 @@ for patch_file in "$here"/[0-9][0-9][0-9][0-9]-*.patch; do
     esac
 done
 echo "checksums match"
+
+step "Other LLVM versions"
+removed=0
+while IFS= read -r old; do
+    [ -n "$old" ] || continue
+    echo "removing $old"
+    rm -rf "$old"
+    removed=$((removed + 1))
+done <<EOF
+$(others)
+EOF
+[ "$removed" -gt 0 ] || echo "none"
 
 # The extracted, patched tree is kept while the sources are unchanged, so a rerun
 # resumes the build instead of compiling everything again.

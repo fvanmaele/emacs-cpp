@@ -9,6 +9,7 @@
 ;;; Code:
 
 (require 'ert)
+(require 'subr-x)
 (require 'build-packages)
 
 (defun build-clangd-test--file (name)
@@ -43,6 +44,56 @@
     (should (string-match-p "^tarball_sha256=\\${sha256sums\\[0\\]}$" text))
     (should-not (string-match-p "[0-9]+\\.[0-9]+\\.[0-9]+" text))
     (should-not (string-match-p "[0-9a-f]\\{64\\}" text))))
+
+;; build-macos.sh --dry-run (T-170): what a build removes of other LLVM versions.
+;; The script copy runs next to a stub PKGBUILD in a temporary directory; --dry-run
+;; stops before the macOS and tool checks, so the test runs on Arch too.
+
+(defun build-clangd-test--dry-run (top cache-tree)
+  "Run TOP's build-macos.sh --dry-run; src/build-tests's cache names CACHE-TREE.
+Return (EXIT . OUTPUT)."
+  (copy-file (expand-file-name "packaging/clangd-index-nav/build-macos.sh"
+                               build-packages-root)
+             (expand-file-name "build-macos.sh" top) t)
+  (write-region (concat "pkgver=2.0.0\n"
+                        "source=(\"https://example.invalid/llvm-project-$pkgver.src.tar.xz\")\n"
+                        "sha256sums=('00')\n")
+                nil (expand-file-name "PKGBUILD" top))
+  (dolist (dir '("src/llvm-project-1.0.0.src/llvm" "src/llvm-project-2.0.0.src/llvm"
+                 "src/build" "src/build-tests" "src/install"))
+    (make-directory (expand-file-name dir top) t))
+  (dolist (file '("llvm-project-1.0.0.src.tar.xz" "llvm-project-2.0.0.src.tar.xz"))
+    (write-region "" nil (expand-file-name file top)))
+  (write-region (format "CMAKE_HOME_DIRECTORY:INTERNAL=%ssrc/%s/llvm\n" top cache-tree)
+                nil (expand-file-name "src/build-tests/CMakeCache.txt" top))
+  (with-temp-buffer
+    (let ((exit (call-process "bash" nil t nil (expand-file-name "build-macos.sh" top)
+                              "--dry-run")))
+      (cons exit (buffer-string)))))
+
+(ert-deftest build-clangd-macos-dry-run-names-other-versions ()
+  "T-170: --dry-run names the other version's tree and tarball, and the test build
+configured from that tree; never the pinned version's files; it removes nothing."
+  (dolist (case '(("llvm-project-1.0.0.src" t) ("llvm-project-2.0.0.src" nil)))
+    (let ((top (file-name-as-directory (make-temp-file "build-clangd-test" t))))
+      (unwind-protect
+          (let* ((result (build-clangd-test--dry-run top (car case)))
+                 (named (sort (mapcar (lambda (line)
+                                        (string-remove-prefix "build-macos: would remove "
+                                                              line))
+                                      (split-string (cdr result) "\n" t))
+                              #'string<)))
+            (should (equal (car result) 0))
+            (should (equal named
+                           (sort (append
+                                  (list (concat top "llvm-project-1.0.0.src.tar.xz")
+                                        (concat top "src/llvm-project-1.0.0.src"))
+                                  (and (cadr case) (list (concat top "src/build-tests"))))
+                                 #'string<)))
+            (dolist (path named)
+              (should (string-prefix-p top path))
+              (should (file-exists-p path))))
+        (delete-directory top t)))))
 
 ;; install-macos.sh (D-240, T-219): build-macos.sh's build copied to /opt, swapped in
 ;; whole.  The tests give an explicit --dest in a temporary directory (no root) and a
