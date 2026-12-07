@@ -1,0 +1,242 @@
+From 7ee9e8a0aa16d25404bf9b1e1a69cf5e38fa10a5 Mon Sep 17 00:00:00 2001
+From: Ferdinand Vanmaele <ferdinand-joseph.vanmaele@uni-a.de>
+Date: Mon, 7 Dec 2026 23:53:09 +0100
+Subject: [PATCH] [clangd] Navigation from the index: declarations at the
+ cursor left to the AST
+
+Where the shard records a symbol declared or defined at the cursor's
+range beside another symbol, spelled there or not, the index's targets
+differ from stock's: at a constructor's own declaration or definition
+(beside its class) 0035 dropped the constructor and answered the class;
+on a using-declaration's name the index answered the declaration and
+the class; at a class template's constructor declaration (not spelled)
+the class. At a specialization's name stock answers the primary
+template, the index the specialization. These now decline.
+
+Where only constructors are referenced (a class named through a
+using-declaration: the collector records no class reference there), the
+index answered the constructor where stock names the class; that
+declines too. A constructor's own declaration or definition always has
+its class beside it, so it is declined by the first rule.
+
+The call forms of 0035 and a variable declared with a constructor call
+still answer (emacs-cpp T-245, D-246).
+---
+ clang-tools-extra/clangd/XRefs.cpp            | 53 ++++++++++-
+ clang-tools-extra/clangd/XRefs.h              |  4 +-
+ .../clangd/unittests/BackgroundIndexTests.cpp | 89 ++++++++++++++++++-
+ 3 files changed, 141 insertions(+), 5 deletions(-)
+
+diff --git a/clang-tools-extra/clangd/XRefs.cpp b/clang-tools-extra/clangd/XRefs.cpp
+index 9fb8cf4..9069717 100644
+--- a/clang-tools-extra/clangd/XRefs.cpp
++++ b/clang-tools-extra/clangd/XRefs.cpp
+@@ -2800,6 +2800,45 @@ std::vector<SymbolID> symbolsAtFromShard(const IndexFileIn &Shard,
+       }
+     }
+   }
++  if (Best.empty())
++    return Best;
++  // The symbols declared or defined at that range, spelled there or not (a
++  // class template's constructor is not). Where one is declared beside another
++  // symbol (a constructor at its own declaration or definition beside its
++  // class, a using-declaration beside what it names), stock picks one by the
++  // AST's rules; at a specialization's name stock answers the primary
++  // template. The index declines both, so the AST answers (emacs-cpp T-245,
++  // D-246). A constructor called at a variable's name is no spelled reference
++  // there and does not count.
++  llvm::DenseSet<SymbolID> AtRange(Best.begin(), Best.end()), Declared;
++  for (const auto &[ID, Refs] : *Shard.Refs)
++    for (const Ref &R : Refs)
++      if (llvm::StringRef(R.Location.FileURI) == FileURI &&
++          static_cast<bool>(R.Kind &
++                            (RefKind::Declaration | RefKind::Definition)) &&
++          Key(R.Location.Start.line(), R.Location.Start.column()) ==
++              BestStart &&
++          Key(R.Location.End.line(), R.Location.End.column()) == BestEnd) {
++        AtRange.insert(ID);
++        Declared.insert(ID);
++      }
++  if (!Declared.empty() && AtRange.size() > 1) {
++    vlog("Navigation in {0} at {1} needs the AST: a symbol is declared there "
++         "beside another",
++         MainFilePath, Pos);
++    return {};
++  }
++  if (Shard.Symbols)
++    for (const SymbolID &ID : Declared) {
++      auto It = Shard.Symbols->find(ID);
++      if (It != Shard.Symbols->end() &&
++          !It->TemplateSpecializationArgs.empty()) {
++        vlog("Navigation in {0} at {1} needs the AST: a specialization is "
++             "declared there",
++             MainFilePath, Pos);
++        return {};
++      }
++    }
+   return Best;
+ }
+ 
+@@ -2852,13 +2891,17 @@ bool atDeclarationOfOverriddenMethod(const IndexFileIn &Shard,
+ // referenced at the same range: the class at `Abc(1)`, `new Abc` and `Abc{}`,
+ // a variable at `Abc a(1)`. The AST names that other symbol there, and the
+ // constructor's references would add unspelled ones (a variable's name,
+-// make_unique) (emacs-cpp T-181).
++// make_unique) (emacs-cpp T-181). None when only constructors are: the class
++// was named through a using-declaration (`using ns::Abc;`), where the
++// collector records no class reference; the AST names the class (T-245). A
++// constructor's own declaration or definition always has its class beside it
++// and was declined by symbolsAtFromShard.
+ static std::vector<SymbolID>
+ withoutConstructorsBesideOthers(llvm::ArrayRef<SymbolID> IDs,
+                                 const SymbolIndex *Index,
+                                 const IndexFileIn *Shard) {
+   std::vector<SymbolID> Kept(IDs.begin(), IDs.end());
+-  if (IDs.size() < 2)
++  if (IDs.empty())
+     return Kept;
+   llvm::DenseSet<SymbolID> Constructors;
+   auto Note = [&](const Symbol &Sym) {
+@@ -2876,8 +2919,12 @@ withoutConstructorsBesideOthers(llvm::ArrayRef<SymbolID> IDs,
+       if (It != Shard->Symbols->end())
+         Note(*It);
+     }
+-  if (Constructors.empty() || Constructors.size() == Kept.size())
++  if (Constructors.empty())
+     return Kept;
++  if (Constructors.size() == Kept.size()) {
++    vlog("Navigation needs the AST: only constructors are referenced there");
++    return {};
++  }
+   llvm::erase_if(Kept,
+                  [&](const SymbolID &ID) { return Constructors.contains(ID); });
+   return Kept;
+diff --git a/clang-tools-extra/clangd/XRefs.h b/clang-tools-extra/clangd/XRefs.h
+index f4e9336..1e62de3 100644
+--- a/clang-tools-extra/clangd/XRefs.h
++++ b/clang-tools-extra/clangd/XRefs.h
+@@ -169,7 +169,9 @@ std::optional<LocatedSymbol> locateIncludeFromShard(const IndexFileIn &Shard,
+ /// was built from (equal digest, built without errors); returns std::nullopt
+ /// otherwise (empty), or when the shard records no reference at \p Pos (e.g.
+ /// `auto`, #include lines, comments), or at a name after `~` (a destructor's:
+-/// the shard records the class there). Callers then use the AST.
++/// the shard records the class there), or where a symbol is declared at that
++/// range beside another or a specialization is declared there (emacs-cpp
++/// T-245). Callers then use the AST.
+ std::vector<SymbolID> symbolsAtFromShard(const IndexFileIn &Shard,
+                                          llvm::StringRef MainFilePath,
+                                          llvm::StringRef Content,
+diff --git a/clang-tools-extra/clangd/unittests/BackgroundIndexTests.cpp b/clang-tools-extra/clangd/unittests/BackgroundIndexTests.cpp
+index bbe4a97..f0054d2 100644
+--- a/clang-tools-extra/clangd/unittests/BackgroundIndexTests.cpp
++++ b/clang-tools-extra/clangd/unittests/BackgroundIndexTests.cpp
+@@ -1065,18 +1065,105 @@ TEST(NavigationFromShard, ConstructorCallsMatchTheAST) {
+     auto FromShard = locateSymbolFromShard(*Shard, MainPath, Main.code(),
+                                            Main.point(Point), &Idx);
+     auto FromAST = locateSymbolAt(AST, Main.point(Point), &Idx);
+-    // No answer lets the AST answer; an answer must be the AST's.
++    // An answer must be the AST's. The calls answer (T-245's declines must
++    // not reach them); a local variable is not indexed: no answer at `var`.
++    EXPECT_EQ(bool(FromShard), Point != "var");
+     if (FromShard)
+       EXPECT_EQ(IDs(*FromShard), IDs(FromAST));
+     auto RefsFromShard = findReferencesFromShard(
+         *Shard, MainPath, Main.code(), Main.point(Point), 0, &Idx);
+     auto RefsFromAST = findReferences(AST, Main.point(Point), 0, &Idx);
++    EXPECT_EQ(bool(RefsFromShard), Point != "var");
+     if (RefsFromShard)
+       EXPECT_EQ(RefsFromShard->References.size(),
+                 RefsFromAST.References.size());
+   }
+ }
+ 
++TEST(NavigationFromShard, SymbolsDeclaredAtTheCursorAreLeftToTheAST) {
++  // T-245 (review 0185 N#1, N#4, N#6; D-246): where the shard records a
++  // symbol declared at the cursor's range beside another (a constructor at its
++  // own declaration or definition beside its class, a using-declaration beside
++  // the class it names, a class template's constructor, not spelled there),
++  // where only a constructor is referenced (the class named through a
++  // using-declaration: no class reference there), and at a specialization's
++  // name (stock answers the primary template), the index declines and the AST
++  // answers. A call, a qualifier and a variable declared with a constructor
++  // call still answer from the index, as the AST.
++  Annotations Main(R"cpp(
++    namespace ns {
++    struct Foo {
++      Foo();
++      Foo(int);
++    };
++    }
++    using ns::$using^Foo;
++    struct Base {
++      $ctordecl^Base();
++      explicit Base(int);
++    };
++    $qualifier^Base::$ctordef^Base() {}
++    template <class T> struct Box {
++      $tctor^Box();
++    };
++    template <> struct $spec^Box<char> {};
++    Base $global^g(1);
++    void use() {
++      Foo other = $usingcall^Foo(2);
++      delete new $usingnew^Foo;
++      Base b = $call^Base(1);
++    }
++  )cpp");
++  std::string MainPath = testPath("root/A.cc");
++  MockFS FS;
++  FS.Files[MainPath] = Main.code();
++  llvm::StringMap<std::string> Storage;
++  size_t CacheHits = 0;
++  MemoryShardStorage MSS(Storage, CacheHits);
++  OverlayCDB CDB(/*Base=*/nullptr);
++  BackgroundIndex Idx(FS, CDB, [&](llvm::StringRef) { return &MSS; },
++                      BackgroundIndex::Options{});
++  tooling::CompileCommand Cmd;
++  Cmd.Filename = MainPath;
++  Cmd.Directory = testPath("root");
++  Cmd.CommandLine = {"clang++", MainPath};
++  CDB.setCompileCommand(MainPath, Cmd);
++  ASSERT_TRUE(Idx.blockUntilIdleForTest());
++  auto Shard = Idx.loadShard(MainPath);
++  ASSERT_TRUE(Shard);
++  TestTU TU;
++  TU.Filename = "root/A.cc";
++  TU.Code = Main.code().str();
++  ParsedAST AST = TU.build();
++  auto IDs = [](const std::vector<LocatedSymbol> &L) {
++    std::vector<SymbolID> V;
++    for (const auto &S : L)
++      V.push_back(S.ID);
++    llvm::sort(V);
++    return V;
++  };
++  for (llvm::StringRef Point : {"using", "ctordecl", "ctordef", "tctor",
++                                "spec", "usingcall", "usingnew"}) {
++    SCOPED_TRACE(Point);
++    EXPECT_FALSE(locateSymbolFromShard(*Shard, MainPath, Main.code(),
++                                       Main.point(Point), &Idx));
++    EXPECT_FALSE(findReferencesFromShard(*Shard, MainPath, Main.code(),
++                                         Main.point(Point), 0, &Idx));
++  }
++  for (llvm::StringRef Point : {"qualifier", "call", "global"}) {
++    SCOPED_TRACE(Point);
++    auto FromShard = locateSymbolFromShard(*Shard, MainPath, Main.code(),
++                                           Main.point(Point), &Idx);
++    ASSERT_TRUE(FromShard);
++    EXPECT_EQ(IDs(*FromShard), IDs(locateSymbolAt(AST, Main.point(Point), &Idx)));
++    auto RefsFromShard = findReferencesFromShard(
++        *Shard, MainPath, Main.code(), Main.point(Point), 0, &Idx);
++    ASSERT_TRUE(RefsFromShard);
++    EXPECT_EQ(RefsFromShard->References.size(),
++              findReferences(AST, Main.point(Point), 0, &Idx).References.size());
++  }
++}
++
+ TEST(NavigationFromShard, HeaderShardFollowsAChangedHeaderItIncludes) {
+   // T-179: a header's shard holds references resolved against the headers it
+   // includes. foo.h changed while clangd was not running; mid.h did not. The
+-- 
+2.56.1
+
