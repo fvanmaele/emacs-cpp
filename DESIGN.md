@@ -3134,7 +3134,7 @@ backend's process handling (7.1), its reverting rewritten from S20's
   to the risk register's tier 3 (no step, filter or queue changes); done when the ERT
   test `emacs-cpp-reverter-state-survives-a-mode-change` passes unmarked, `make test`
   passes, a journal entry. Case against: every buffer-local the reverter adds later is
-  weighed the same way.
+  weighed the same way. Built 2026-12-07 (T-194, 0177).
 - DECIDED D-007 (superseded by D-014): network access happens only when the owner runs
   `git submodule update` or adds a submodule; Emacs makes no network calls at startup.
 - DECIDED D-014: network access happens only when adding or updating submodules (by the

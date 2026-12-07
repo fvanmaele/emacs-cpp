@@ -36,6 +36,7 @@ A teaching + decision log that runs alongside `git log`. Two jobs:
 | 0174 | 2026-12-07 | T-189: ClangdTests cases for the series' untested paths; a destructor's wrong answer | T-189, T-222 | O-126 |
 | 0175 | 2026-12-07 | T-190: stale comments, the capability's type, the reindex log's count, the graph only when stale | T-190 | D-213, D-214, D-219 |
 | 0176 | 2026-12-07 | T-165: a startup warning for a Customize-saved `default` face with its own colours | T-165 | D-220 |
+| 0177 | 2026-12-07 | T-194: the reverter's buffer state survives a major-mode change | T-194 | D-242 |
 | 0161 | 2026-12-05 | T-212: a TU indexed with another compile command is reindexed at startup (patch 0024) | T-212 | D-235 |
 | 0160 | 2026-12-05 | S28: PASS, references of methods from the index with overrides through its relations | S28, T-209 | D-229, D-231, O-105 |
 | 0159 | 2026-12-05 | T-203: a header parsed with a guessed command is parsed again once its includer is known (patch 0023) | T-203, T-157 | D-230 |

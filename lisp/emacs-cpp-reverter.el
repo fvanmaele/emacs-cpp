@@ -58,9 +58,13 @@ before a step that met a running one tries again (D-153).")
 
 (defvar-local emacs-cpp-reverter--root nil
   "The root whose fswatch reverts this buffer, or nil.")
+;; The buffer's state survives a major-mode change (`M-x c++-mode' in a header):
+;; the reverter follows files, not modes (D-242).
+(put 'emacs-cpp-reverter--root 'permanent-local t)
 
 (defvar-local emacs-cpp-reverter--stale nil
   "Non-nil: reverted while hidden; VC state and marks wait until a window shows it.")
+(put 'emacs-cpp-reverter--stale 'permanent-local t)
 
 (defvar emacs-cpp-reverter--reverts nil
   "Buffers waiting for a revert step, next first; shown ones in front (D-167).")
@@ -83,6 +87,7 @@ before a step that met a running one tries again (D-153).")
 (defvar-local emacs-cpp-reverter--answered nil
   "The file's modification time when this buffer's question was last answered
 with keep or diff: the same change is not asked again (D-191).")
+(put 'emacs-cpp-reverter--answered 'permanent-local t)
 
 (defvar emacs-cpp-reverter--asking nil
   "Non-nil while a question is asked: one at a time (D-191).")

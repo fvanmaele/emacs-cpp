@@ -75,18 +75,24 @@ projectile takes for a project by another marker (a Makefile) has none."
       (dolist (dir (list git projectile makefile)) (delete-directory dir t)))))
 
 (ert-deftest emacs-cpp-reverter-state-survives-a-mode-change ()
-  "T-194 (proposed, waits on the owner's ruling): a major-mode change keeps the
-buffer's root.  Today `kill-all-local-variables' drops it: the buffer is no
-longer the reverter's, and killing it leaves the root's fswatch running."
-  :expected-result :failed
+  "D-242 (T-194): a major-mode change keeps the buffer's root, its stale flag and
+its answered conflict (`kill-all-local-variables' spares permanent locals), so
+the buffer stays the reverter's and killing it, the root's last, ends the
+root's fswatch."
   (init-test--load)
   (let ((root (emacs-cpp-reverter-test--dir 'git)))
     (emacs-cpp-reverter-test--cleanup (list root)
       (write-region "// a\n" nil (expand-file-name "x.h" root))
       (let ((buffer (find-file-noselect (expand-file-name "x.h" root))))
         (should (equal (buffer-local-value 'emacs-cpp-reverter--root buffer) root))
-        (with-current-buffer buffer (fundamental-mode))
+        (with-current-buffer buffer
+          (setq emacs-cpp-reverter--stale t
+                emacs-cpp-reverter--answered '(26000 0 0 0))
+          (fundamental-mode))
         (should (equal (buffer-local-value 'emacs-cpp-reverter--root buffer) root))
+        (should (buffer-local-value 'emacs-cpp-reverter--stale buffer))
+        (should (equal (buffer-local-value 'emacs-cpp-reverter--answered buffer)
+                       '(26000 0 0 0)))
         (kill-buffer buffer)
         (should-not (emacs-cpp-reverter-processes))))))
 
