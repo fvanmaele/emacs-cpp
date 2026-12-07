@@ -23,6 +23,31 @@ At 32 MB: 5 a run, 23 ms.")
   (setq gc-cons-threshold emacs-cpp-gc-cons-threshold))
 (add-hook 'emacs-startup-hook #'emacs-cpp-gc-after-startup 100)
 
+;; An init file Emacs loads in place of ~/.emacs.d/init.el makes it skip this
+;; configuration without a word; early-init.el still runs then (D-260, tried
+;; 2026-12-07).  Emacs loads "~/.emacs" with `load', which takes .elc, then .el,
+;; then the bare name, and "init" in ~/.emacs.d the same way, so a stale init.elc
+;; wins over the link to this repository's init.el (`_emacs' is read only on
+;; MS-DOS and Windows, startup.el).
+(defun emacs-cpp-shadowing-init-files (&optional home emacs-dir)
+  "Return the existing files Emacs would load instead of this configuration.
+HOME defaults to \"~\", EMACS-DIR to `user-emacs-directory' (D-260)."
+  (let ((home (or home "~")))
+    (seq-filter #'file-exists-p
+                (list (expand-file-name ".emacs.elc" home)
+                      (expand-file-name ".emacs.el" home)
+                      (expand-file-name ".emacs" home)
+                      (expand-file-name "init.elc" (or emacs-dir user-emacs-directory))))))
+
+(dolist (file (emacs-cpp-shadowing-init-files))
+  (delay-warning
+   'emacs-cpp
+   (format-message "Emacs loads %s instead of ~/.emacs.d/init.el, so this \
+configuration does not run.  Move it aside and restart Emacs: mv %s %s.retired (D-260)"
+                   (abbreviate-file-name file) (abbreviate-file-name file)
+                   (abbreviate-file-name file))
+   :warning))
+
 ;; Packages come from the submodules in lib/ (D-006), never from package.el.
 (setq package-enable-at-startup nil)
 

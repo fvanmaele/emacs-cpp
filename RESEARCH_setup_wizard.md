@@ -13,7 +13,8 @@ runner) only reports; it changes nothing on disk and has no options. In order:
 - the Emacs version: a third version component (a development build) warns; one known
   bad build (emacs-pgtk 29.4) warns;
 - git found and at least 2.23 (an error otherwise);
-- another init file that Emacs would load first: `~/_emacs`, `~/.emacs`,
+- another init file that Emacs would load first: `~/_emacs` (read by Emacs only on
+  MS-DOS and Windows), `~/.emacs`,
   `~/.emacs.el`, `~/.emacs.d`, `~/.config/emacs` (warnings with the reason);
 - Emacs built with native JSON and native compilation (warnings);
 - fonts through `fc-list`: Symbola, later the icon font (warnings);
@@ -80,7 +81,8 @@ principle 1). Each check sits in the module that needs the piece (code read 2026
 
 Not checked anywhere:
 - **An init file that shadows the config.** With `~/.emacs` (or `~/.emacs.el`,
-  `~/_emacs`) present, Emacs loads it instead of `~/.emacs.d/init.el`; the config never
+  `~/.emacs.elc`; `~/_emacs` only on MS-DOS and Windows, `startup.el`) present, Emacs
+  loads it instead of `~/.emacs.d/init.el`; the config never
   runs, so nothing of it can report (README step 3 says to move it aside). An
   `~/.emacs.d/init.elc` does the same, also when older than the `init.el` beside it.
   Tried 2026-12-07 with Emacs 31.1 on the Mac, a fresh `HOME` per run (probes in the
@@ -131,7 +133,7 @@ question before the first change. A doctor needs none: it only reads.
 The config replaces two files, not a directory: `~/.emacs.d/init.el` and
 `early-init.el` become links; history, `custom.el`, caches and `eln-cache` stay in
 `~/.emacs.d` (D-003). So unlike Prelude no archive of `~/.emacs.d` is needed:
-- each file in the way (`~/.emacs`, `~/.emacs.el`, `~/_emacs`, `~/.emacs.d/init.el`,
+- each file in the way (`~/.emacs`, `~/.emacs.el`, `~/.emacs.elc`, `~/.emacs.d/init.el`,
   `init.elc`, `early-init.el`, `early-init.elc`, when not already this clone's links)
   is moved, never copied or deleted, to `<name>.pre-emacs-cpp-<date>-<time>`; an
   existing target stops the script (Prelude's rule: it may be the only copy);

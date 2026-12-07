@@ -55,8 +55,9 @@ git submodule update --init --single-branch
 Bare `make` only lists the targets.
 
 ### 3. Link the config into ~/.emacs.d
-The repository is loaded through two symlinks (D-003). An existing `~/.emacs` shadows
-`~/.emacs.d/init.el`, so move it aside first.
+The repository is loaded through two symlinks (D-003). An existing `~/.emacs` (or
+`~/.emacs.el`, `~/.emacs.elc`, `~/.emacs.d/init.elc`) shadows `~/.emacs.d/init.el`, so
+move it aside first; if one is left, startup warns and names it (D-260).
 ```sh
 mv ~/.emacs ~/.emacs.retired                       # only if it exists
 mkdir -p ~/.emacs.d

@@ -407,7 +407,10 @@ Observed on the owner's Mac, 2026-10-09 (D-050):
   `~/.emacs`, `~/.emacs.el`, `~/_emacs` or `~/.emacs.d/init.elc` exists (it still loads
   with `~/.emacs`, tried 2026-12-07). No setup script (option (b)). Case against: it
   helps mainly at a new install, and both machines are set up; nine files touched and a
-  test per check; two places name the shadowing files.
+  test per check; two places name the shadowing files. Corrected 2026-12-07 (T-227,
+  `startup.el`): `~/_emacs` is read only on MS-DOS and Windows; `~/.emacs.elc` counts
+  too, `load` taking `.elc`, then `.el`, then the bare name. (c) built 2026-12-07
+  (T-227): one warning per file at the end of startup.
 - DECIDED D-041 (owner 2026-10-08): built-in `recentf-mode` is on, 200 files, Emacs's
   state files under `~/.emacs.d/.cache/` left out. `C-x b` (consult) lists recent
   files below the buffers, `C-x C-r` is `consult-recent-file` (instead of

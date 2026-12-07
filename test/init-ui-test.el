@@ -150,5 +150,26 @@ or no saved face at all give no warning; init.el checks after loading custom.el.
       (should load-at)
       (should (search-forward "(emacs-cpp-ui-check-default-face)" nil t)))))
 
+(ert-deftest init-ui-shadowing-init-files ()
+  "D-260 (T-227): the files Emacs loads in place of ~/.emacs.d/init.el, in its
+order; `_emacs' only counts on MS-DOS and Windows, init.el itself never."
+  (init-test--load)
+  (let ((home (file-name-as-directory (make-temp-file "emacs-cpp-home" t))))
+    (unwind-protect
+        (let ((emacs-dir (expand-file-name ".emacs.d/" home)))
+          (make-directory emacs-dir)
+          (write-region "" nil (expand-file-name "init.el" emacs-dir))
+          (write-region "" nil (expand-file-name "_emacs" home))
+          (should-not (emacs-cpp-shadowing-init-files home emacs-dir))
+          (dolist (name '(".emacs" ".emacs.el" ".emacs.elc"))
+            (write-region "" nil (expand-file-name name home)))
+          (write-region "" nil (expand-file-name "init.elc" emacs-dir))
+          (should (equal (emacs-cpp-shadowing-init-files home emacs-dir)
+                         (list (expand-file-name ".emacs.elc" home)
+                               (expand-file-name ".emacs.el" home)
+                               (expand-file-name ".emacs" home)
+                               (expand-file-name "init.elc" emacs-dir)))))
+      (delete-directory home t))))
+
 (provide 'init-ui-test)
 ;;; init-ui-test.el ends here
