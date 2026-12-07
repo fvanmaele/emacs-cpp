@@ -223,12 +223,52 @@ which can differ from the build directory's by a link (on macOS CMake records
     (format "cmake --build %s --target %s" (shell-quote-argument dir)
             (shell-quote-argument target))))
 
+(defun emacs-cpp-debug--local-root (root)
+  "Return ROOT as `default-directory' spells it, with a final slash.
+That is the directory above `default-directory' whose true name is ROOT's;
+ROOT itself when `default-directory' is not under it.  The project's root is
+a true name (projectile resolves links), the buffers keep the spelling they
+were opened under (D-266)."
+  (let ((true-root (file-truename (directory-file-name root)))
+        (dir (file-name-as-directory (expand-file-name default-directory)))
+        found)
+    (while (and dir (not found))
+      (if (equal (file-truename (directory-file-name dir)) true-root)
+          (setq found dir)
+        (let ((parent (file-name-directory (directory-file-name dir))))
+          (setq dir (unless (equal parent dir) parent)))))
+    (or found (file-name-as-directory root))))
+
+(defun emacs-cpp-debug-path-prefixes (root)
+  "Return (LOCAL . REMOTE) when the project at ROOT is spelled two ways, else nil.
+LOCAL is ROOT as `default-directory' spells it (`emacs-cpp-debug--local-root'),
+REMOTE the source directory of CMake's file API reply, the spelling in the
+debug info; both end in a slash.  nil when they are equal strings, or when
+they are different directories.  The debuggers match a breakpoint's path as
+written (T-230), so dape's prefixes map one onto the other (D-266)."
+  (let ((local (emacs-cpp-debug--local-root root))
+        (remote (file-name-as-directory
+                 (car (emacs-cpp-presets-targets (emacs-cpp-debug--build-dir root))))))
+    (when (and (not (equal local remote))
+               (equal (file-truename (directory-file-name local))
+                      (file-truename (directory-file-name remote))))
+      (cons local remote))))
+
 (defun emacs-cpp-debug--prepare-build (config)
   "Return CONFIG with the build of its program (dape's `fn' for `lldb-preset').
-dape calls this again after the build, so it sets the command, never appends."
-  (plist-put config 'compile
-             (emacs-cpp-debug-build-command (plist-get config 'command-cwd)
-                                            (plist-get config :program))))
+dape calls this again after the build, so it sets the command, never appends.
+When the project is spelled two ways it also sets dape's `prefix-local' and
+`prefix-remote' and says so, unless they are set already (D-266)."
+  (let ((root (plist-get config 'command-cwd)))
+    (setq config (plist-put config 'compile
+                            (emacs-cpp-debug-build-command root (plist-get config :program))))
+    (unless (or (plist-member config 'prefix-local) (plist-member config 'prefix-remote))
+      (when-let* ((prefixes (emacs-cpp-debug-path-prefixes root)))
+        (message "emacs-cpp: breakpoints under %s go to the debugger as %s, the build's \
+spelling (D-266)" (car prefixes) (cdr prefixes))
+        (setq config (plist-put (plist-put config 'prefix-local (car prefixes))
+                                'prefix-remote (cdr prefixes)))))
+    config))
 
 (defun emacs-cpp-debug--prepare (config)
   "Return CONFIG with gdb's arguments and the build (dape's `fn' for `gdb-preset')."

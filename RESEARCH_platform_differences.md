@@ -284,6 +284,11 @@ and `t230.el` (the scratch runs before it were the same code).
   the compiler was given.
 - gdb: not on the Mac (no gdb for Apple silicon); the probe runs it on Arch (H-51),
   with gdb's `set substitute-path` as its own map. UNVERIFIED until then.
+- The project's root through a link (found building T-232): from a buffer in
+  `/tmp/.../link/src/`, `project-current` (projectile) answers the root as its true
+  name, `/private/tmp/.../proj/`, and so does dape's `dape-command-cwd`; the buffer
+  keeps `/tmp/.../link/...`. The probe's prefix cases set `prefix-local` to the opened
+  spelling by hand, so they did not show this.
 
 ## 3. File watches (carried over from RESEARCH_file_watches_macos.md, T-029)
 Measured 2026-10-09 on the owner's Mac (MacPorts Emacs 31.1, `emacs-app` with kqueue).

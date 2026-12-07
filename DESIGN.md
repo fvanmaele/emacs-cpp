@@ -2021,8 +2021,15 @@ the commands work on CTest's tests, never a framework's.
   `prefix-local` (the root) and `prefix-remote` (the source directory), and one line in
   the echo area at the session's start names the two spellings. Equal strings: no
   prefixes, no line. Case against: one pair only (a file opened under a third spelling
-  or a library header is not mapped); gdb's half measured on Arch in H-51. Built in
-  T-232.
+  or a library header is not mapped); gdb's half measured on Arch in H-51.
+  Corrected 2026-12-07 while building (T-232): `prefix-local` is the root as the
+  buffer the session starts from spells it (the directory above its
+  `default-directory` whose true name is the root's), not the project root: projectile
+  resolves links, so through a link the root equals CMake's spelling and nothing would
+  be mapped (O-134's option text assumed otherwise; POSTMORTEM 2026-12-07). Built
+  2026-12-07 (T-232): `emacs-cpp-debug-path-prefixes`, `emacs-cpp-debug--prepare-build`
+  (prefixes already in a configuration are kept); ERT: a session through a link stops
+  at its breakpoint with `lldb-preset` on the Mac, `gdb-preset` on Arch (H-51).
 - DECIDED D-254 (owner 2026-12-07: "(c) Message after 10 s" for O-124; T-200, D-069):
   dape's launch and attach keep upstream's wait without a limit; a dape patch file shows
   a message after 10 s without an answer, naming `C-x C-a q` (`dape-quit`), tested with
@@ -3619,7 +3626,8 @@ list is offered when the owner asks where things stand.
 
 ## Open questions ledger (LIVING)
 - O-134 (RESOLVED 2026-12-07 with D-266: (a) with the message; owner: "(a) dape
-  prefixes + note"; T-230, 0183, RESEARCH_platform_differences 2.9): a debug
+  prefixes + note"; T-230, 0183, RESEARCH_platform_differences 2.9; (a)'s "the project
+  root as Emacs names it" corrected in D-266): a debug
   session never stops at a breakpoint when Emacs names the project through another
   link than the build did: lldb-dap matches the path as written and answers
   `verified: false` (measured on the Mac: under `/private/tmp`, where CMake 3.31 writes

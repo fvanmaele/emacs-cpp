@@ -660,3 +660,17 @@ encoded structurally rather than in a comment.
 - Fix (commit): the cleanup spares that buffer, in this commit.
 - Lesson: a test's cleanup kills only what the test made by name, not whatever is new; to
   trace a timing fault use `signal-hook-function`, which changes nothing it observes.
+
+## 2026-12-07 - O-134's option (a) rested on an unchecked premise (short)
+- What failed: O-134's option (a), ruled by the owner, set `prefix-local` to "the
+  project root as Emacs names it"; through a link that root is the true name, equal to
+  CMake's spelling, so the ruled fix would have mapped nothing in the link case.
+- Caught by: the session, building T-232 (a probe of `project-current` from a buffer
+  opened through a link), before any code went in.
+- Cause: the T-230 probe set `prefix-local` to the opened spelling by hand, and the
+  option's text named where the value would come from without checking it (the rule:
+  premises verified or marked UNVERIFIED).
+- Fix (commit): `prefix-local` from the starting buffer's `default-directory`
+  (`emacs-cpp-debug--local-root`), D-266 corrected, in this commit; the owner told.
+- Lesson: a probe that hands a value in by hand checks the mechanism, not where the
+  value comes from; an option naming a source for a value checks that source first.

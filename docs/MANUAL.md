@@ -481,6 +481,13 @@ the first launch slower (up to about 40 s), not fail.
 `emacs-cpp-debug-lldb-debuginfod-timeout` (5 s per request) sets how long it waits
 (D-198).
 
+The debuggers find a breakpoint's file by its path as the build wrote it. A project
+opened through a symbolic link to where it was built (or under `/private/tmp` on the
+Mac, which CMake writes as `/tmp`) is spelled two ways: the session then sends the
+breakpoints under the build's spelling and says so in one line, `breakpoints under
+... go to the debugger as ...` (D-266). One spelling is mapped: the one of the buffer
+you start the session from.
+
 `C-x C-a C-t` debugs one test: pick it by name, and the `C-x C-a d` prompt opens with
 its program, arguments and working directory as ctest runs it; `RET` starts it. A test
 that sets environment variables (CMake's `ENVIRONMENT`) is refused: the debugger would

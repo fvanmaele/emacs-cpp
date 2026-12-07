@@ -456,6 +456,75 @@ into a call, out of it and over a line, then end the session."
   (require 'dape)
   (init-debug-test--session 'lldb-preset))
 
+;;;; A project opened through a link (D-266, T-230)
+
+(defun init-debug-test--session-through-a-link (name)
+  "D-266: debug the toy program with configuration NAME, built at the project's
+real path, its source opened through a link to the project.  The debuggers match a
+breakpoint's path as written (T-230), so without dape's prefixes the program runs
+past it; with them it stops, and a line names both spellings."
+  (init-debug-test--with-project init-debug-test--files
+    (should (eql 0 (call-process-shell-command (emacs-cpp-presets-configure-command))))
+    (let ((link (concat (directory-file-name root) "-link/")))
+      (make-symbolic-link (directory-file-name root) (directory-file-name link))
+      (unwind-protect
+          (let ((source (find-file-noselect (expand-file-name "src/main.cc" link)))
+                (init-debug-test--stops 0)
+                (dape-start-hook nil)
+                (dape-update-ui-hook nil)
+                (dape-display-source-hook nil)
+                (dape-stopped-hook (list (lambda () (cl-incf init-debug-test--stops))))
+                (compilation-ask-about-save nil)
+                (emacs-cpp-debug--program-history nil)
+                (messages-start (with-current-buffer (messages-buffer) (point-max))))
+            ;; Opened under the path it was built at: one spelling, no prefixes.
+            (let ((default-directory (expand-file-name "src/" root)))
+              (should-not (emacs-cpp-debug-path-prefixes root)))
+            (with-current-buffer source
+              ;; projectile's root is the true name; the buffer keeps the link's.
+              (should (equal (dape-command-cwd) root))
+              (should (equal (emacs-cpp-debug-path-prefixes root) (cons link root)))
+              ;; Prefixes already in the configuration are left as they are.
+              (let ((config (emacs-cpp-debug--prepare-build
+                             (list 'command-cwd root
+                                   :program (expand-file-name "build/debug/toy" root)
+                                   'prefix-local "/elsewhere/"))))
+                (should (equal (plist-get config 'prefix-local) "/elsewhere/"))
+                (should-not (plist-member config 'prefix-remote)))
+              (goto-char (point-min))
+              (search-forward "int result")
+              (dape-breakpoint-toggle)
+              (cl-letf (((symbol-function 'completing-read) (lambda (&rest _) "toy")))
+                (dape (dape--config-eval name nil))))
+            (should (init-debug-test--wait (lambda () (and (> init-debug-test--stops 0)
+                                                           (init-debug-test--connection)))
+                                           120))
+            (let ((frame (init-debug-test--top-frame)))
+              (should (equal (list (plist-get frame :name) (plist-get frame :line))
+                             '("main" 4))))
+            (let ((logged (with-current-buffer (messages-buffer)
+                            (buffer-substring messages-start (point-max)))))
+              (should (string-match-p
+                       (regexp-quote (format "breakpoints under %s go to the debugger as %s"
+                                             link root))
+                       logged))
+              ;; dape calls the preparation again after the build: said once.
+              (should (= 2 (length (split-string logged "go to the debugger as"))))))
+        (delete-file (directory-file-name link))))))
+
+(ert-deftest init-debug-lldb-preset-through-a-link ()
+  (init-test--load)
+  (unless (ignore-errors (emacs-cpp-debug-lldb-dap))
+    (ert-skip (format "no lldb-dap at %s (D-051)" emacs-cpp-debug-lldb-dap-program)))
+  (require 'dape)
+  (init-debug-test--session-through-a-link 'lldb-preset))
+
+(ert-deftest init-debug-gdb-preset-through-a-link ()
+  (init-test--load)
+  (init-debug-test--skip-without-gdb)
+  (require 'dape)
+  (init-debug-test--session-through-a-link 'gdb-preset))
+
 (ert-deftest init-debug-line-number-click-toggles-breakpoint ()
   "D-215: a click on the line-number column toggles the line's breakpoint, as
 CLion's gutter; a click in the text does what `mouse-1' does without it."

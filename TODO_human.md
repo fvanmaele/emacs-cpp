@@ -16,13 +16,17 @@ what the LLM cannot read itself. An approval another session asks the owner for 
 bench service's plan) is not an item.
 
 ## Run now
-- **H-51** (2026-12-07, T-230, O-134) gdb and lldb on Arch: does a breakpoint stop when
-  Emacs opens a project through a link to the directory it was built in? A stub
-  project in a temporary directory, nothing of yours is touched; about 3 minutes.
+- **H-51** (2026-12-07, T-230, O-134, T-232) gdb and lldb on Arch: does a breakpoint
+  stop when Emacs opens a project through a link to the directory it was built in?
+  Stub projects in temporary directories, nothing of yours is touched; about 5 minutes.
   1. On Arch:
      `cd ~/source/repos/emacs-cpp && git pull --ff-only && sh spikes/s2-dape-gdb/t230.sh`
      Then `Enter`. It ends with `== Summary (<directory>)` and a line per case.
-  Report back: the summary's lines (up to 14).
+  2. On Arch (the fix, D-266, with gdb):
+     `cd ~/source/repos/emacs-cpp && make test </dev/null 2>&1 | tail -5`
+     Then `Enter`.
+  Report back: step 1's summary lines (up to 14); step 2's `Ran ...` line and any
+  FAILED names.
 
 - **H-49** (2026-12-07, D-222, T-171) Delete 31 clangd preamble files (2449 MB) in the
   Mac's temporary directory, dated 2026-12-04 - 2026-12-07: clangds that ended without
