@@ -1,0 +1,351 @@
+T-189: ClangdTests cases for paths of the series no test reached; they pass
+on pkgrel 11 (patches 0001 - 0028) and go into the next pkgrel with its fixes.
+Apply with `patch -Np1` in the extracted LLVM tree.
+See packaging/clangd-index-nav/next/README.md.
+
+--- a/clang-tools-extra/clangd/unittests/BackgroundIndexTests.cpp
++++ b/clang-tools-extra/clangd/unittests/BackgroundIndexTests.cpp
+@@ -9,6 +9,8 @@
+ #include "URI.h"
+ #include "SourceCode.h"
+ #include "XRefs.h"
++#include "support/Logger.h"
++#include "support/Threading.h"
+ #include "index/Background.h"
+ #include "index/BackgroundRebuild.h"
+ #include "index/MemIndex.h"
+@@ -24,6 +26,8 @@
+ #include <optional>
+ #include <thread>
+ 
++#include "llvm/Support/Threading.h"
++
+ using ::testing::_;
+ using ::testing::AllOf;
+ using ::testing::Contains;
+@@ -2082,8 +2086,325 @@
+   EXPECT_THAT(Shard->Sources->lookup("unittest:///A.cc"), Not(hadErrors()));
+   EXPECT_THAT(Shard->Sources->keys(),
+               UnorderedElementsAre("unittest:///A.cc", "unittest:///B.h"));
++}
++
++// T-189 (review 0156, emacs-cpp): paths of the series no test reached. Each
++// case passes today and holds the behaviour a later patch keeps or changes on
++// purpose.
++
++namespace {
++// clangd's log lines (vlog included) for a test.
++class T189Log : public Logger {
++public:
++  void log(Level, const char *,
++           const llvm::formatv_object_base &Message) override {
++    std::lock_guard<std::mutex> Lock(Mu);
++    Lines.push_back(Message.str());
++  }
++  unsigned count(llvm::StringRef Text) {
++    std::lock_guard<std::mutex> Lock(Mu);
++    return llvm::count_if(Lines, [&](const std::string &Line) {
++      return llvm::StringRef(Line).contains(Text);
++    });
++  }
++
++private:
++  std::mutex Mu;
++  std::vector<std::string> Lines;
++};
++
++bool writeT189File(llvm::StringRef Path, llvm::StringRef Text) {
++  std::error_code EC;
++  llvm::raw_fd_ostream Out(Path, EC);
++  if (EC)
++    return false;
++  Out << Text;
++  return true;
++}
++} // namespace
++
++// 0001's server option and 0002's race: without NavigationFromIndex the index
++// never answers; with it, while the file's AST worker is held, the index
++// answers, and the AST's answer that follows is dropped: the request's
++// callback runs once.
++TEST_F(BackgroundIndexTest, NavigationFromIndexOnlyWithItsOptionAnsweredOnce) {
++  T189Log Log;
++  LoggingSession Session(Log);
++  llvm::SmallString<128> Temp, Root;
++  ASSERT_FALSE(llvm::sys::fs::createUniqueDirectory("clangd-t189", Temp));
++  ASSERT_FALSE(llvm::sys::fs::real_path(Temp, Root));
++  std::string Main = (Root + "/A.cc").str();
++  Annotations Code(R"cpp(
++    int $def[[foo]]() { return 1; }
++    int y = ^foo();
++  )cpp");
++  ASSERT_TRUE(writeT189File(Main, Code.code()));
++  ASSERT_TRUE(writeT189File((Root + "/compile_commands.json").str(),
++                            "[{\"directory\": \"" + Root.str().str() +
++                                "\", \"file\": \"" + Main +
++                                "\", \"command\": \"clang++ -c " + Main +
++                                "\"}]"));
++  RealThreadsafeFS FS;
++  DirectoryBasedGlobalCompilationDatabase::Options DBOpts(FS);
++  DirectoryBasedGlobalCompilationDatabase Base(DBOpts);
++  OverlayCDB CDB(&Base, /*FallbackFlags=*/{}, CommandMangler::forTests());
++  // Every task of the file's AST worker asks for the file's context on the
++  // worker's thread: held there until the index has answered HoldUntil times.
++  std::atomic<bool> Hold{false};
++  std::atomic<unsigned> HoldUntil{0};
++  auto Opts = ClangdServer::optsForTest();
++  Opts.BackgroundIndex = true;
++  Opts.ContextProvider = [&](PathRef) {
++    llvm::SmallString<64> Thread;
++    llvm::get_thread_name(Thread);
++    if (Hold && Thread.str().starts_with("ASTWorker:")) {
++      auto Until = std::chrono::steady_clock::now() + std::chrono::seconds(10);
++      while (Log.count("answered from the index shard") < HoldUntil &&
++             std::chrono::steady_clock::now() < Until)
++        std::this_thread::sleep_for(std::chrono::milliseconds(10));
++    }
++    return Context::current().clone();
++  };
++  {
++    // The first session writes A.cc's shard (under Root/.cache).
++    ClangdServer Server(CDB, FS, Opts);
++    Server.addDocument(Main, Code.code());
++    ASSERT_TRUE(Server.blockUntilIdleForTest());
++  }
++  // One session, one definition request; returns how often its callback ran
++  // once the server is gone (every thread joined).
++  auto Locate = [&](bool NavigationFromIndex, bool HoldTheAST,
++                    std::vector<LocatedSymbol> &Got) {
++    Opts.NavigationFromIndex = NavigationFromIndex;
++    std::atomic<unsigned> Calls{0};
++    {
++      ClangdServer Server(CDB, FS, Opts);
++      HoldUntil = Log.count("answered from the index shard") + 1;
++      Hold = HoldTheAST;
++      Server.addDocument(Main, Code.code());
++      Notification Answered;
++      Server.locateSymbolAt(
++          Main, Code.point(),
++          [&](llvm::Expected<std::vector<LocatedSymbol>> Result) {
++            if (!Result)
++              ADD_FAILURE() << llvm::toString(Result.takeError());
++            else if (Calls == 0)
++              Got = std::move(*Result);
++            if (++Calls == 1)
++              Answered.notify();
++          });
++      Answered.wait();
++      Hold = false;
++      EXPECT_TRUE(Server.blockUntilIdleForTest());
++    }
++    return Calls.load();
++  };
++  auto IsFoo = [&](const std::vector<LocatedSymbol> &Got) {
++    return Got.size() == 1 && Got[0].PreferredDeclaration.uri.file() == Main &&
++           Got[0].PreferredDeclaration.range == Code.range("def");
++  };
++  std::vector<LocatedSymbol> Got;
++  unsigned FromIndex = Log.count("answered from the index shard");
++  // Without the option the index path never runs: the AST answers.
++  EXPECT_EQ(Locate(false, false, Got), 1u);
++  EXPECT_TRUE(IsFoo(Got));
++  EXPECT_EQ(Log.count("answered from the index shard"), FromIndex);
++  // With it, the AST held: the index answers first, the AST's answer is
++  // dropped.
++  Got.clear();
++  EXPECT_EQ(Locate(true, true, Got), 1u);
++  EXPECT_TRUE(IsFoo(Got));
++  EXPECT_EQ(Log.count("answered from the index shard"), FromIndex + 1);
++  llvm::sys::fs::remove_directories(Root);
+ }
+ 
++// 0005's database when the includer the index knows has no command of its
++// own (it left the compile database): the header keeps the guessed command,
++// reported as a guess, and is not reported as one an includer would fix.
++TEST_F(BackgroundIndexTest, IncluderWithoutACommandLeavesTheGuess) {
++  T189Log Log;
++  LoggingSession Session(Log);
++  MockFS FS;
++  std::string Header = testPath("root/inc/b.h");
++  std::string MainPath = testPath("root/src/A.cc");
++  FS.Files[Header] = "int b();";
++  FS.Files[MainPath] = "#include <b.h>\nint main() { return b(); }";
++  llvm::StringMap<std::string> Storage;
++  size_t CacheHits = 0;
++  MemoryShardStorage MSS(Storage, CacheHits);
++  tooling::CompileCommand Cmd;
++  Cmd.Filename = MainPath;
++  Cmd.Directory = testPath("root");
++  Cmd.CommandLine = {"clang++", "-I" + testPath("root/inc"), MainPath};
++  {
++    OverlayCDB CDB(/*Base=*/nullptr);
++    BackgroundIndex Idx(FS, CDB, [&](llvm::StringRef) { return &MSS; },
++                        /*Opts=*/{});
++    CDB.setCompileCommand(MainPath, Cmd);
++    ASSERT_TRUE(Idx.blockUntilIdleForTest());
++  }
++  OverlayCDB CDB(/*Base=*/nullptr);
++  std::unique_ptr<BackgroundIndex> Idx;
++  IncluderFromIndexCDB HeaderCDB(CDB, Idx,
++                                 giveUpAfter(std::chrono::seconds(10)));
++  Idx = std::make_unique<BackgroundIndex>(
++      FS, CDB, [&](llvm::StringRef) { return &MSS; },
++      BackgroundIndex::Options{});
++  CDB.setCompileCommand(MainPath, Cmd);
++  ASSERT_TRUE(Idx->blockUntilIdleForTest());
++  ASSERT_EQ(Idx->knownIncluderOf(Header), MainPath);
++  // A.cc leaves the database; the index still names it b.h's includer.
++  CDB.setCompileCommand(MainPath, std::nullopt);
++  ASSERT_TRUE(Idx->blockUntilIdleForTest());
++  CompileCommandReport Report;
++  std::optional<tooling::CompileCommand> HeaderCmd;
++  {
++    WithContextValue Reporting(kCompileCommandReport, &Report);
++    HeaderCmd = HeaderCDB.getCompileCommand(Header);
++  }
++  EXPECT_FALSE(HeaderCmd);
++  EXPECT_TRUE(Report.Guessed);
++  EXPECT_EQ(Log.count("includes it, but has no command"), 1u);
++  EXPECT_FALSE(HeaderCDB.wouldGetIncluderCommand(Header));
++  Idx.reset();
++}
++
++// 0016's kinds (kept by 0025): the index's references of a conversion
++// function. At every point tried, a call and the definition, the shard has no
++// reference the index path matches: it leaves the answer to the AST (the
++// destructor's case: T-222).
++TEST(NavigationFromShard, ConversionFunctionPointsAreLeftToTheAST) {
++  Annotations Header(R"cpp(
++    #pragma once
++    struct Base {
++      virtual ~Base();
++      virtual operator int() const;
++    };
++    struct Derived : Base {
++      ~Derived() override;
++      operator int() const override;
++    };
++  )cpp");
++  Annotations Main(R"cpp(
++    #include "base.h"
++    Derived::~Derived() {}
++    Derived::$cdef^operator in$cdef2^t() const { return 1; }
++    int use(Base &b, Derived &d) {
++      return b.$bconv^operator int() + d.operator i$dconv^nt();
++    }
++  )cpp");
++  std::string MainPath = testPath("root/A.cc");
++  MockFS FS;
++  FS.Files[testPath("root/base.h")] = Header.code();
++  FS.Files[MainPath] = Main.code();
++  llvm::StringMap<std::string> Storage;
++  size_t CacheHits = 0;
++  MemoryShardStorage MSS(Storage, CacheHits);
++  OverlayCDB CDB(/*Base=*/nullptr);
++  BackgroundIndex Idx(FS, CDB, [&](llvm::StringRef) { return &MSS; },
++                      BackgroundIndex::Options{});
++  tooling::CompileCommand Cmd;
++  Cmd.Filename = MainPath;
++  Cmd.Directory = testPath("root");
++  Cmd.CommandLine = {"clang++", MainPath};
++  CDB.setCompileCommand(MainPath, Cmd);
++  ASSERT_TRUE(Idx.blockUntilIdleForTest());
++  auto Shard = Idx.loadShard(MainPath);
++  ASSERT_TRUE(Shard);
++  for (const char *Point : {"bconv", "dconv", "cdef", "cdef2"}) {
++    SCOPED_TRACE(Point);
++    EXPECT_FALSE(findReferencesFromShard(*Shard, MainPath, Main.code(),
++                                         Main.point(Point), 0, &Idx));
++  }
++}
++
++// 0009 when the errors stay: a source whose shard was indexed with errors is
++// reindexed at every start, and its shard stays flagged while it still does
++// not compile.
++TEST_F(BackgroundIndexTest, ShardStillWithErrorsIsReindexedAtEveryStart) {
++  T189Log Log;
++  LoggingSession Session(Log);
++  MockFS FS;
++  llvm::StringMap<std::string> Storage;
++  size_t CacheHits = 0;
++  MemoryShardStorage MSS(Storage, CacheHits);
++  FS.Files[testPath("A.cc")] = "#include \"B.h\"\nint main() { return b(); }";
++  tooling::CompileCommand Cmd;
++  Cmd.Filename = testPath("A.cc");
++  Cmd.Directory = testRoot();
++  Cmd.CommandLine = {"clang++", testPath("A.cc")};
++  std::string Indexing = "Indexing " + testPath("A.cc") + " (digest";
++  for (unsigned Start = 1; Start <= 3; ++Start) {
++    SCOPED_TRACE(Start);
++    OverlayCDB CDB(/*Base=*/nullptr);
++    BackgroundIndex Idx(FS, CDB, [&](llvm::StringRef) { return &MSS; },
++                        /*Opts=*/{});
++    CDB.setCompileCommand(testPath("A.cc"), Cmd);
++    ASSERT_TRUE(Idx.blockUntilIdleForTest());
++    EXPECT_EQ(Log.count(Indexing), Start);
++    EXPECT_THAT(
++        MSS.loadShard(testPath("A.cc"))->Sources->lookup("unittest:///A.cc"),
++        hadErrors());
++  }
++}
++
++// 0021 when the reindex fails: a stale TU whose reindex fails (its file is
++// gone when the reindex runs) is declined for the rest of the session.
++TEST(NavigationFromShard, FailedReindexIsDeclinedForTheSession) {
++  MockFS FS;
++  llvm::StringMap<std::string> Storage;
++  size_t CacheHits = 0;
++  MemoryShardStorage MSS(Storage, CacheHits);
++  std::string MainPath = testPath("root/A.cc");
++  std::string HeaderPath = testPath("root/foo.h");
++  FS.Files[HeaderPath] = "int foo(int);";
++  FS.Files[MainPath] = "#include \"foo.h\"\nint y = foo(1);";
++  tooling::CompileCommand Cmd;
++  Cmd.Filename = MainPath;
++  Cmd.Directory = testPath("root");
++  Cmd.CommandLine = {"clang++", MainPath};
++  {
++    OverlayCDB CDB(/*Base=*/nullptr);
++    BackgroundIndex Idx(FS, CDB, [&](llvm::StringRef) { return &MSS; },
++                        BackgroundIndex::Options{});
++    CDB.setCompileCommand(MainPath, Cmd);
++    ASSERT_TRUE(Idx.blockUntilIdleForTest());
++  }
++  FS.Files[HeaderPath] = "int foo(double);";
++  // As StaleTUWaitsForItsServedReindex: the third context asked for A.cc is
++  // its reindex's; held until A.cc is gone.
++  std::mutex Mu;
++  std::condition_variable CV;
++  bool Release = false;
++  unsigned MainContexts = 0;
++  BackgroundIndex::Options Opts;
++  Opts.ContextProvider = [&](PathRef P) {
++    if (P == MainPath) {
++      std::unique_lock<std::mutex> Lock(Mu);
++      if (++MainContexts == 3)
++        CV.wait(Lock, [&] { return Release; });
++    }
++    return Context::current().clone();
++  };
++  OverlayCDB CDB(/*Base=*/nullptr);
++  BackgroundIndex Idx(FS, CDB, [&](llvm::StringRef) { return &MSS; }, Opts);
++  CDB.setCompileCommand(MainPath, Cmd);
++  ASSERT_TRUE(Idx.waitForLoadedShards(giveUpAfter(std::chrono::seconds(10))));
++  EXPECT_EQ(Idx.reindexPending(MainPath),
++            "it is queued for reindexing or being indexed");
++  FS.Files.erase(MainPath);
++  {
++    std::lock_guard<std::mutex> Lock(Mu);
++    Release = true;
++  }
++  CV.notify_all();
++  ASSERT_TRUE(Idx.blockUntilIdleForTest());
++  EXPECT_EQ(Idx.reindexPending(MainPath), "its reindex failed");
++  // Asked again (an answer is declined, not consumed): still failed.
++  EXPECT_EQ(Idx.reindexPending(MainPath), "its reindex failed");
++}
++// End of T-189's cases.
++
+ TEST_F(BackgroundIndexTest, CmdLineHash) {
+   MockFS FS;
+   llvm::StringMap<std::string> Storage;

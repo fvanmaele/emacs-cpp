@@ -3307,6 +3307,19 @@ list is offered when the owner asks where things stand.
   the Mac. Nothing on Arch. Findings in; O-92 -> D-210.
 
 ## Open questions ledger (LIVING)
+- O-126 (OPEN 2026-12-07; T-222, D-212, 0174): with the cursor on a destructor's name
+  after `~` (`b.~Base()`, `Derived::~Derived()`), the shard's reference there is the
+  class's, so the index path lists the class's references; the parse lists the
+  destructor's and its overrides'. On `~` itself the index already declines (no
+  reference of its own there that the index path matches). ClangdTests
+  `DestructorNameAnswersTheDestructorsReferences` (`next/T-222-test.patch`). Options:
+  (a) the index path takes the destructor where the name follows `~` in the draft (the
+  class's destructor from the shard). Against: a rule over the text that must choose
+  as the parse does in every spelling (a qualified `~A::B`, a template's destructor:
+  UNVERIFIED).
+  (b) the index path answers nothing at a name after `~`; the parse answers. Against:
+  those sites wait for the parse (destructor names are rare navigation sites).
+  Recommendation: (b): the same answer as on `~`, no new rule.
 - O-125 (OPEN 2026-12-07; T-186, D-213): a workspace symbol query with a qualifier
   (no leading `::`) returns up to 5 times its `:limit`: stock clangd asks the index for
   5 times the limit, so that the qualifier's check after the index leaves enough, and
