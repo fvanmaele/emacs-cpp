@@ -367,13 +367,26 @@ series that does not apply after a pin bump stops the build with git's message."
 
 ;;;; Compilation
 
+(defun build-packages-orphan-elc-files (root specs)
+  "Return the .elc files in SPECS' load-path directories under ROOT without an .el.
+A package bump that removes or renames a source leaves its .elc, which `require'
+would still load (T-199)."
+  (cl-loop for spec in specs
+           append (cl-loop for dir in (build-packages-load-path-dirs root spec)
+                           append (cl-remove-if
+                                   (lambda (elc) (file-exists-p (substring elc 0 -1)))
+                                   (directory-files dir t "\\.elc\\'")))))
+
 (defun build-packages-compile (root specs)
   "Byte-compile every built file of SPECS under ROOT.
-Old .elc files are deleted first so no stale code is loaded while compiling.
-Signal an error listing every file that failed."
+Old .elc files are deleted first so no stale code is loaded while compiling, and
+so are those whose source is gone.  Signal an error listing every file that failed."
   (let ((files (cl-loop for spec in specs append (build-packages-files root spec)))
         (byte-compile-warnings nil)     ; third-party warnings are not actionable here
         failed)
+    (dolist (elc (build-packages-orphan-elc-files root specs))
+      (message "build-packages: removing %s, its source is gone" elc)
+      (delete-file elc))
     (dolist (file files)
       (let ((elc (concat file "c")))
         (when (file-exists-p elc)

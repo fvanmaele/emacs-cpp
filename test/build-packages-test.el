@@ -74,6 +74,18 @@ temporary directory /var/... is one for /private/var/...."
                              (build-packages-files root spec))
                      '("p.el"))))))
 
+(ert-deftest build-packages-compile-removes-orphan-elc ()
+  "T-199: an .elc whose source is gone is removed; the built file is compiled."
+  (build-packages-test--with-tree '("lib/p/p.el" "lib/p/gone.elc" "lib/p/README")
+    (let ((spec (list :name "p" :path "lib/p" :load-path '("."))))
+      (should (equal (mapcar #'file-name-nondirectory
+                             (build-packages-orphan-elc-files root (list spec)))
+                     '("gone.elc")))
+      (build-packages-compile root (list spec))
+      (should-not (file-exists-p (expand-file-name "lib/p/gone.elc" root)))
+      (should (file-exists-p (expand-file-name "lib/p/p.elc" root)))
+      (should (file-exists-p (expand-file-name "lib/p/README" root))))))
+
 (ert-deftest build-packages-missing-directory-is-an-error ()
   (build-packages-test--with-tree '("lib/p/p.el")
     (should-error (build-packages-load-path-dirs
