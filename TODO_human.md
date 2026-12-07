@@ -16,6 +16,24 @@ what the LLM cannot read itself. An approval another session asks the owner for 
 bench service's plan) is not an item.
 
 ## Run now
+- **H-50** (2026-12-07, D-248, D-240; T-177, T-178 - T-187, T-189, T-190, T-221, T-222,
+  T-224, T-229, T-179) The Mac's patched clangd 23.1.7-1 (LLVM 23.1.7, patches 0029 -
+  0043, journal 0180) into `/opt/clangd-index-nav` in place of 23.1.5-11. The copy is an
+  install (sudo, your password), named in the plan agreed 2026-12-07.
+  1. On the Mac, in a terminal, run:
+     `cd ~/source/repos/emacs-cpp && make clangd-install`
+     Then `Enter`.
+  2. It names the build (`clangd version 23.1.7`) and `/opt/clangd-index-nav` (now:
+     `clangd version 23.1.5`) and asks `Go on? [y/N]`; type:
+     `y`
+     Then `Enter`. sudo asks for your password; the last line reads `clangd-install:
+     /opt/clangd-index-nav holds clangd version 23.1.7`.
+  3. Quit Emacs and start it again, open any C++ source of a project, then in a terminal
+     run:
+     `ps -axo command | grep '[c]langd-index-nav/bin/clangd'`
+     Then `Enter`. Expected: lines starting `/opt/clangd-index-nav/bin/clangd`.
+  Report back: step 2's last line.
+
 - **H-49** (2026-12-07, D-222, T-171) Delete 31 clangd preamble files (2449 MB) in the
   Mac's temporary directory, dated 2026-12-04 - 2026-12-07: clangds that ended without
   removing them (probe runs, T-171's cause); no process held them on 2026-12-07, and the
@@ -95,19 +113,20 @@ bench service's plan) is not an item.
   Report back: step 2's `Ran ...` line and any FAILED names.
 
 - **H-42** (2026-11-23, unblocks T-162, T-203, T-212 - T-214, T-216, T-217; T-161, T-164,
-  D-217 - D-219, D-230, D-234 - D-236, D-238) The clangd pkgrel 11 on Arch (patches 0020 -
-  0028; pkgrel 6
+  D-217 - D-219, D-230, D-234 - D-236, D-238, D-248) The clangd 23.1.7-1 on Arch (LLVM
+  23.1.7, patches 0020 - 0043; 23.1.7-1 since 2026-12-07, journal 0180, in place of
+  pkgrel 11; pkgrel 6
   since 2026-12-05, journal 0159, its install agreed 2026-12-05; pkgrels 7 and 8 since
   2026-12-05, journals 0161 and 0162, pkgrel 9 since 2026-12-06, journal 0163, pkgrels 10
   and 11 since 2026-12-06, journals 0167 and 0168, their install named to the owner the
   same day),
   and its first `M-.` after a restart: T-162 is done when that is under 1 s on Arch
-  (D-218). Pushed: pkgrel 9 (2026-12-06, with e9eea99); pkgrel 11 when the owner asks.
+  (D-218). Pushed: pkgrel 9 (2026-12-06, with e9eea99); 23.1.7-1 when the owner asks.
   1. On Arch: `cd ~/source/repos/emacs-cpp && git pull --ff-only` (once with H-45's
      step 1)
   2. On Arch (installs the package; compiles LLVM, about an hour; asks for your sudo
      password): `cd ~/source/repos/emacs-cpp/packaging/clangd-index-nav && makepkg -si`
-  3. On Arch: `pacman -Q clangd-index-nav` (expected: `clangd-index-nav 23.1.5-11`)
+  3. On Arch: `pacman -Q clangd-index-nav` (expected: `clangd-index-nav 23.1.7-1`)
   4. On Arch: `cd ~/source/repos/emacs-cpp/spikes/s23-index-freshness/firstnav && sh
      run3.sh /opt/clangd-index-nav/bin/clangd "$(ls
      ~/CLionProjects/build-step-1*/compile_commands.json | head -n 1)"` (a deal.II
