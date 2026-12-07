@@ -1,0 +1,166 @@
+From e83082425e4ca2b0c2c242db15de2c48e49fe5f6 Mon Sep 17 00:00:00 2001
+From: Ferdinand Vanmaele <ferdinand-joseph.vanmaele@uni-a.de>
+Date: Mon, 7 Dec 2026 23:07:04 +0100
+Subject: [PATCH] [clangd] Background index: a clean run after errors is clean
+ in memory
+
+BackgroundIndex::update skipped the in-memory update exactly in the case
+its comment means to let through ("unless previous index was broken and
+this one is not"): a shared header indexed clean by one TU after another
+TU's run with errors reached the disk clean, while the index kept serving
+the run with errors (its unresolved references) until a restart, and
+every later clean TU that included it stored it again.
+
+The version check is now made once, before the store: a run with errors
+does not replace a clean version of the same content that another TU
+stored after this run's snapshot (a shared header), neither on disk nor
+in memory. Files written on purpose (the main file, those rewritten for
+the command or above a changed file) are always written
+(emacs-cpp T-233, D-267).
+---
+ clang-tools-extra/clangd/index/Background.cpp | 43 ++++++++++++-----
+ .../clangd/unittests/BackgroundIndexTests.cpp | 47 +++++++++++++++++++
+ 2 files changed, 78 insertions(+), 12 deletions(-)
+
+diff --git a/clang-tools-extra/clangd/index/Background.cpp b/clang-tools-extra/clangd/index/Background.cpp
+index 593eb92..a2f425d 100644
+--- a/clang-tools-extra/clangd/index/Background.cpp
++++ b/clang-tools-extra/clangd/index/Background.cpp
+@@ -410,6 +410,9 @@ void BackgroundIndex::update(
+     const llvm::StringSet<> &Above) {
+   // Keys are URIs.
+   llvm::StringMap<std::pair<Path, FileDigest>> FilesToUpdate;
++  // The files written on purpose whatever their version: the main file, those
++  // rewritten for the command or above a changed file (emacs-cpp T-233).
++  llvm::StringSet<> Deliberate;
+   std::vector<std::pair<std::string, std::string>> HeaderAndTU;
+   // Note that sources do not contain any information regarding missing headers,
+   // since we don't even know what absolute path they should fall in.
+@@ -427,17 +430,21 @@ void BackgroundIndex::update(
+     // headers it includes, which may have changed while it did not. A TU
+     // reindexed for its command rewrites the others not yet rewritten, so their
+     // stored command follows (index() collected them alike).
+-    if (*AbsPath == MainFile || DigestIt == ShardVersionsSnapshot.end() ||
+-        DigestIt->getValue().Digest != IGN.Digest ||
+-        (DigestIt->getValue().HadErrors && !HadErrors) ||
+-        (Rewrite && !Rewrite->contains(*AbsPath)))
++    if (*AbsPath == MainFile || (Rewrite && !Rewrite->contains(*AbsPath))) {
++      Deliberate.insert(*AbsPath);
++      FilesToUpdate[IGN.URI] = {std::move(*AbsPath), IGN.Digest};
++    } else if (DigestIt == ShardVersionsSnapshot.end() ||
++               DigestIt->getValue().Digest != IGN.Digest ||
++               (DigestIt->getValue().HadErrors && !HadErrors))
+       FilesToUpdate[IGN.URI] = {std::move(*AbsPath), IGN.Digest};
+     else if (Above.contains(*AbsPath)) {
+       // A header above a changed file (loadProject()): the first TU that
+       // collected it rewrites its shard, not each (emacs-cpp T-179, D-262).
+       std::lock_guard<std::mutex> Lock(ReindexingMu);
+-      if (AboveChanged.erase(*AbsPath))
++      if (AboveChanged.erase(*AbsPath)) {
++        Deliberate.insert(*AbsPath);
+         FilesToUpdate[IGN.URI] = {std::move(*AbsPath), IGN.Digest};
++      }
+     }
+   }
+   {
+@@ -467,6 +474,19 @@ void BackgroundIndex::update(
+     // header's too: navigation from the index answers in a header only while
+     // its includer's flags are still those (headerShardCommandMatches).
+ 
++    const auto &Hash = FileIt.getValue().second;
++    // A run with errors does not replace a clean version of the same content
++    // that another TU stored after this run's snapshot was taken (a shared
++    // header): neither on disk nor in memory. Decided once, before the store,
++    // so the two agree (emacs-cpp T-233, D-267).
++    if (HadErrors && !Deliberate.contains(Path)) {
++      std::lock_guard<std::mutex> Lock(ShardVersionsMu);
++      auto Current = ShardVersions.find(Path);
++      if (Current != ShardVersions.end() &&
++          Current->getValue().Digest == Hash && !Current->getValue().HadErrors)
++        continue;
++    }
++
+     // We need to store shards before updating the index, since the latter
+     // consumes slabs.
+     // FIXME: Also skip serializing the shard if it is already up-to-date.
+@@ -476,13 +496,12 @@ void BackgroundIndex::update(
+ 
+     {
+       std::lock_guard<std::mutex> Lock(ShardVersionsMu);
+-      const auto &Hash = FileIt.getValue().second;
+-      auto DigestIt = ShardVersions.try_emplace(Path);
+-      ShardVersion &SV = DigestIt.first->second;
+-      // Skip if file is already up to date, unless previous index was broken
+-      // and this one is not.
+-      if (!DigestIt.second && SV.Digest == Hash && SV.HadErrors && !HadErrors)
+-        continue;
++      // The version check is made before the store above. Upstream's check
++      // here skipped exactly the clean run after a broken one its comment
++      // meant to let through ("unless previous index was broken and this one
++      // is not"): the clean shard reached the disk while the in-memory version
++      // kept the errors until a restart (emacs-cpp T-233, D-267).
++      ShardVersion &SV = ShardVersions[Path];
+       SV.Digest = Hash;
+       SV.HadErrors = HadErrors;
+ 
+diff --git a/clang-tools-extra/clangd/unittests/BackgroundIndexTests.cpp b/clang-tools-extra/clangd/unittests/BackgroundIndexTests.cpp
+index df725b5..32f445a 100644
+--- a/clang-tools-extra/clangd/unittests/BackgroundIndexTests.cpp
++++ b/clang-tools-extra/clangd/unittests/BackgroundIndexTests.cpp
+@@ -2709,6 +2709,53 @@ TEST_F(BackgroundIndexTest, ReindexesShardsIndexedWithErrors) {
+               UnorderedElementsAre("unittest:///A.cc", "unittest:///B.h"));
+ }
+ 
++TEST_F(BackgroundIndexTest, HeaderIndexedCleanAfterErrorsIsCleanInMemory) {
++  // emacs-cpp T-233 (D-267): A.cc lacks a header, so its run stores common.h
++  // flagged, its call of helper() unresolved; B.cc, indexed next in the same
++  // session, stores it clean. The in-memory version must follow at once
++  // (upstream's condition skipped exactly this case): else the index serves
++  // A.cc's run of common.h until a restart, and every later clean includer
++  // stores the shard again, C.cc among them. (One TU is indexed once a
++  // session: the queue drops a second task of a file.)
++  MockFS FS;
++  llvm::StringMap<std::string> Storage;
++  size_t CacheHits = 0;
++  MemoryShardStorage MSS(Storage, CacheHits);
++  std::string Common = testPath("common.h");
++  FS.Files[testPath("helper.h")] = "int helper();";
++  FS.Files[Common] = "inline int common() { return helper(); }";
++  FS.Files[testPath("A.cc")] =
++      "#include \"missing.h\"\n#include \"common.h\"\nint a = common();";
++  FS.Files[testPath("B.cc")] =
++      "#include \"helper.h\"\n#include \"common.h\"\nint b = common();";
++  FS.Files[testPath("C.cc")] =
++      "#include \"helper.h\"\n#include \"common.h\"\nint c = common();";
++  OverlayCDB CDB(/*Base=*/nullptr);
++  BackgroundIndex Idx(FS, CDB, [&](llvm::StringRef) { return &MSS; },
++                      /*Opts=*/{});
++  for (llvm::StringRef Name : {"A.cc", "B.cc", "C.cc"}) {
++    tooling::CompileCommand Cmd;
++    Cmd.Filename = testPath(Name);
++    Cmd.Directory = testRoot();
++    Cmd.CommandLine = {"clang++", testPath(Name)};
++    CDB.setCompileCommand(testPath(Name), Cmd);
++    ASSERT_TRUE(Idx.blockUntilIdleForTest());
++    if (Name == "A.cc")
++      ASSERT_THAT(MSS.loadShard(Common)->Sources->lookup("unittest:///common.h"),
++                  hadErrors());
++  }
++  EXPECT_THAT(MSS.loadShard(Common)->Sources->lookup("unittest:///common.h"),
++              Not(hadErrors()));
++  // The clean run of common.h is the one served: its call of helper().
++  auto Syms = runFuzzyFind(Idx, "helper");
++  ASSERT_THAT(Syms, UnorderedElementsAre(named("helper")));
++  EXPECT_THAT(getRefs(Idx, Syms.begin()->ID),
++              refsAre({fileURI("unittest:///helper.h"),
++                       fileURI("unittest:///common.h")}));
++  // A.cc's flagged store and B.cc's clean one; C.cc finds it clean.
++  EXPECT_EQ(MSS.Stores.lookup(Common), 2u);
++}
++
+ // T-189 (review 0156, emacs-cpp): paths of the series no test reached. Each
+ // case passes today and holds the behaviour a later patch keeps or changes on
+ // purpose.
+-- 
+2.56.1
+
