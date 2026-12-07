@@ -1,0 +1,306 @@
+T-190: stale comments (FindSymbols.h, Index.h, Protocol.h, FuzzyMatch.h), the
+middle-match capability announced as 3, the load's reindex log counting only the
+includers of changed files and the include graph walked only when a shard is stale;
+two ClangdTests cases that fail on pkgrel 11 (patches 0001 - 0028) and pass with it.
+Apply with `patch -Np1` in the extracted LLVM tree.
+See packaging/clangd-index-nav/next/README.md.
+
+--- a/clang-tools-extra/clangd/ClangdLSPServer.cpp
++++ b/clang-tools-extra/clangd/ClangdLSPServer.cpp
+@@ -637,7 +637,7 @@
+       {"workspaceSymbolProvider", true},
+       // emacs-cpp extension: workspace/symbol fields a client may send.
+       {"workspaceSymbolMatchesProvider",
+-       llvm::json::Object{{"looseScope", true}, {"middleMatch", true}}},
++       llvm::json::Object{{"looseScope", true}, {"middleMatch", 3}}},
+       {"referencesProvider", true},
+       {"astProvider", true}, // clangd extension
+       {"typeHierarchyProvider", true},
+--- a/clang-tools-extra/clangd/FindSymbols.h
++++ b/clang-tools-extra/clangd/FindSymbols.h
+@@ -39,6 +39,21 @@
+ llvm::Expected<Location> symbolToLocation(const Symbol &Sym,
+                                           llvm::StringRef TUPath);
+ 
++/// Matches a client may ask for beyond the default ones (clangd extensions).
++struct WorkspaceSymbolOptions {
++  /// Each segment of the query's qualifier fuzzy-matches a segment of the
++  /// symbol's scope, in order: "geom::vert" finds
++  /// "GeometryInfo::vertices_per_cell". Not for a query with a leading "::",
++  /// which names its scope exactly.
++  bool LooseScope = false;
++  /// Queries of at least this many characters (3 or more) also match inside
++  /// a word ("ector" finds "TangentVector"), in a second tier with the fuzzy
++  /// matches scattered over word starts, ranked after every match that runs
++  /// contiguously from a word start (TieredMatch, FuzzyMatch.h). 0 means off.
++  unsigned MiddleMatch = 0;
++};
++
++
+ /// Searches for the symbols matching \p Query. The syntax of \p Query can be
+ /// the non-qualified name or fully qualified of a symbol. For example,
+ /// "vector" will match the symbol std::vector and "std::vector" would also
+@@ -49,18 +64,6 @@
+ /// \p Limit limits the number of results returned (0 means no limit).
+ /// \p HintPath This is used when resolving URIs. If empty, URI resolution can
+ /// fail if a hint path is required for the scheme of a specific URI.
+-/// Matches a client may ask for beyond the default ones (clangd extensions).
+-struct WorkspaceSymbolOptions {
+-  /// Each segment of the query's qualifier fuzzy-matches a segment of the
+-  /// symbol's scope, in order: "geom::vert" finds
+-  /// "GeometryInfo::vertices_per_cell".
+-  bool LooseScope = false;
+-  /// A name containing a query of at least this many characters (3 or more)
+-  /// matches, ranked after every fuzzy match: "ector" finds "TangentVector".
+-  /// 0 means off.
+-  unsigned MiddleMatch = 0;
+-};
+-
+ llvm::Expected<std::vector<SymbolInformation>>
+ getWorkspaceSymbols(llvm::StringRef Query, int Limit,
+                     const SymbolIndex *const Index, llvm::StringRef HintPath,
+--- a/clang-tools-extra/clangd/FuzzyMatch.h
++++ b/clang-tools-extra/clangd/FuzzyMatch.h
+@@ -71,8 +71,8 @@
+ // contiguously from a word start of the identifier (the name before any
+ // template arguments, without a destructor's `~`), scored as FuzzyMatcher
+ // scores them.  The second holds the others: fuzzy matches scattered over word
+-// starts ("ector" in "EBOBaseImpl<T, true, CtorNotOnDevice>") and matches
+-// inside a word ("ector" in "TangentVector", which FuzzyMatcher refuses),
++// starts ("ector" in "EdgeCtorOrder") and matches inside a word ("ector" in
++// "TangentVector", which FuzzyMatcher refuses),
+ // scored by the share of the identifier the query covers, doubled when the
+ // match ends a word segment, or by the fuzzy score if that is higher.  None
+ // when neither matches.
+--- a/clang-tools-extra/clangd/Protocol.h
++++ b/clang-tools-extra/clangd/Protocol.h
+@@ -1251,17 +1251,18 @@
+ 
+   /// Abbreviated qualifiers: each segment of the query's qualifier may
+   /// fuzzy-match a segment of the symbol's scope, in order ("geom::" finds
+-  /// "GeometryInfo::"). Clangd extension (emacs-cpp), announced as
++  /// "GeometryInfo::"); not for a query with a leading "::", which names its
++  /// scope exactly. Clangd extension (emacs-cpp), announced as
+   /// workspaceSymbolMatchesProvider.looseScope.
+   bool looseScope = false;
+ 
+   /// Mid-word matches: a symbol whose name contains the query, in any case
+   /// ("ector" finds "TangentVector"), for queries of at least this many
+-  /// characters, ranked after every fuzzy match. 0 (or null) means off; 1, 2
+-  /// and negative values are an error (shorter queries match too much
+-  /// anywhere). Clangd extension (emacs-cpp), announced as
+-  /// workspaceSymbolMatchesProvider.middleMatch: true, which says the field is
+-  /// understood (the capability carries no threshold).
++  /// characters, ranked with the fuzzy matches scattered over word starts
++  /// after every match that runs contiguously from a word start. 0 (or null)
++  /// means off; 1, 2 and negative values are an error (shorter queries match
++  /// too much anywhere). Clangd extension (emacs-cpp), announced as
++  /// workspaceSymbolMatchesProvider.middleMatch: 3, the least threshold.
+   int middleMatch = 0;
+ };
+ bool fromJSON(const llvm::json::Value &, WorkspaceSymbolParams &,
+--- a/clang-tools-extra/clangd/index/Background.cpp
++++ b/clang-tools-extra/clangd/index/Background.cpp
+@@ -79,11 +79,15 @@
+   return AbsolutePath;
+ }
+ 
+-// The translation units whose include graph reaches a shard flagged in
+-// \p Stale: each loaded shard lists its file's direct includes, so the edges
+-// are walked backwards from every stale file. Linear in shards and edges.
++// The translation units that include a file whose shard is flagged in
++// \p Stale, directly or not (a stale translation unit itself only if it also
++// includes such a file): each loaded shard lists its file's direct includes,
++// so the edges are walked backwards from every stale file. Linear in shards
++// and edges; nothing is built when no shard is stale.
+ std::vector<PathRef> tusReaching(llvm::ArrayRef<LoadedShard> Shards,
+                                  llvm::ArrayRef<char> Stale) {
++  if (llvm::none_of(Stale, [](char S) { return S; }))
++    return {};
+   llvm::StringMap<size_t> Position;
+   for (size_t I = 0; I < Shards.size(); ++I)
+     Position[Shards[I].AbsolutePath] = I;
+@@ -108,24 +112,29 @@
+     }
+   }
+   std::vector<char> Visited(Shards.size());
++  // Reached through an include edge (a stale file is visited first without).
++  std::vector<char> Included(Shards.size());
+   std::vector<size_t> ToVisit;
+   for (size_t I = 0; I < Shards.size(); ++I)
+     if (Stale[I]) {
+       Visited[I] = 1;
+       ToVisit.push_back(I);
+     }
+-  std::vector<PathRef> TUs;
+   while (!ToVisit.empty()) {
+     size_t I = ToVisit.back();
+     ToVisit.pop_back();
+-    if (Shards[I].CountReferences) // the shard of a translation unit
+-      TUs.push_back(Shards[I].AbsolutePath);
+-    for (size_t Includer : Includers[I])
++    for (size_t Includer : Includers[I]) {
++      Included[Includer] = 1;
+       if (!Visited[Includer]) {
+         Visited[Includer] = 1;
+         ToVisit.push_back(Includer);
+       }
++    }
+   }
++  std::vector<PathRef> TUs;
++  for (size_t I = 0; I < Shards.size(); ++I)
++    if (Included[I] && Shards[I].CountReferences) // a translation unit
++      TUs.push_back(Shards[I].AbsolutePath);
+   return TUs;
+ }
+ 
+--- a/clang-tools-extra/clangd/index/Index.h
++++ b/clang-tools-extra/clangd/index/Index.h
+@@ -42,10 +42,12 @@
+   std::optional<uint32_t> Limit;
+   /// If set to true, only symbols for completion support will be considered.
+   bool RestrictForCodeCompletion = false;
+-  /// If nonzero, a symbol whose identifier contains Query in any case matches
+-  /// too, when Query has at least this many characters (3 or more: shorter
+-  /// queries use other trigrams); it scores below zero, after every fuzzy
+-  /// match. Workspace symbols set it on request; code completion never does.
++  /// If nonzero, a Query of at least this many characters (3 or more: shorter
++  /// queries use other trigrams) also matches inside a word of a symbol's
++  /// name, in any case. Such matches and fuzzy matches scattered over word
++  /// starts score below zero, after every match that runs contiguously from a
++  /// word start (TieredMatch, FuzzyMatch.h). Workspace symbols set it on
++  /// request; code completion never does.
+   unsigned MiddleMatch = 0;
+   /// Contextually relevant files (e.g. the file we're code-completing in).
+   /// Paths should be absolute.
+--- a/clang-tools-extra/clangd/unittests/ClangdLSPServerTests.cpp
++++ b/clang-tools-extra/clangd/unittests/ClangdLSPServerTests.cpp
+@@ -69,7 +69,8 @@
+     EXPECT_FALSE(Server) << "Already initialized";
+     Server.emplace(Client.transport(), FS, Opts);
+     ServerThread.emplace([&] { EXPECT_TRUE(Server->run()); });
+-    Client.call("initialize", llvm::json::Object{});
++    InitializeResult =
++        Client.call("initialize", llvm::json::Object{}).takeValue();
+     return Client;
+   }
+ 
+@@ -88,6 +89,9 @@
+       stop();
+   }
+ 
++  // The server's answer to initialize.
++  llvm::json::Value InitializeResult = nullptr;
++
+   MockFS FS;
+   ClangdLSPServer::Options Opts;
+   FeatureModuleSet FeatureModules;
+@@ -169,6 +173,21 @@
+   EXPECT_EQ(Middle.getAsArray()->size(), 1u);
+ }
+ 
++TEST_F(LSPTest, WorkspaceSymbolMatchesProviderAnnouncesTheLeastThreshold) {
++  // T-190 (emacs-cpp): the capability names the fields a client may send:
++  // looseScope, and middleMatch with its least threshold (the field is an
++  // int).
++  start();
++  const auto *Result = InitializeResult.getAsObject();
++  ASSERT_TRUE(Result);
++  const auto *Caps = Result->getObject("capabilities");
++  ASSERT_TRUE(Caps);
++  const auto *Matches = Caps->getObject("workspaceSymbolMatchesProvider");
++  ASSERT_TRUE(Matches);
++  EXPECT_EQ(Matches->getBoolean("looseScope"), std::optional<bool>(true));
++  EXPECT_EQ(Matches->getInteger("middleMatch"), std::optional<int64_t>(3));
++}
++
+ TEST_F(LSPTest, Diagnostics) {
+   auto &Client = start();
+   Client.didOpen("foo.cpp", "void main(int, char**);");
+--- a/clang-tools-extra/clangd/unittests/BackgroundIndexTests.cpp
++++ b/clang-tools-extra/clangd/unittests/BackgroundIndexTests.cpp
+@@ -22,6 +22,7 @@
+ #include <deque>
+ #include <functional>
+ #include <optional>
++#include "support/Logger.h"
+ #include <thread>
+ 
+ using ::testing::_;
+@@ -2111,7 +2112,76 @@
+   tooling::CompileCommand CmdStored = *MSS.loadShard(testPath("A.cc"))->Cmd;
+   EXPECT_EQ(CmdStored.CommandLine, Cmd.CommandLine);
+   EXPECT_EQ(CmdStored.Directory, Cmd.Directory);
++}
++
++// T-190 (review 0156, emacs-cpp): the load's reindex log counts the
++// translation units that include a changed file, not a changed source file
++// itself; with nothing changed the include graph is not walked.
++TEST(NavigationFromShard, ReindexLogCountsTheIncludersOfChangedFiles) {
++  class CountingLog : public Logger {
++  public:
++    void log(Level, const char *,
++             const llvm::formatv_object_base &Message) override {
++      std::lock_guard<std::mutex> Lock(Mu);
++      Lines.push_back(Message.str());
++    }
++    unsigned count(llvm::StringRef Text) {
++      std::lock_guard<std::mutex> Lock(Mu);
++      return llvm::count_if(Lines, [&](const std::string &Line) {
++        return llvm::StringRef(Line).contains(Text);
++      });
++    }
++
++  private:
++    std::mutex Mu;
++    std::vector<std::string> Lines;
++  } Log;
++  LoggingSession Session(Log);
++  MockFS FS;
++  llvm::StringMap<std::string> Storage;
++  size_t CacheHits = 0;
++  MemoryShardStorage MSS(Storage, CacheHits);
++  std::string HeaderPath = testPath("root/foo.h");
++  std::string Alone = testPath("root/C.cc");
++  std::vector<std::string> Mains = {testPath("root/A.cc"), testPath("root/B.cc"),
++                                    Alone};
++  FS.Files[HeaderPath] = "int foo(int);";
++  FS.Files[Mains[0]] = "#include \"foo.h\"\nint y = foo(1);";
++  FS.Files[Mains[1]] = "#include \"foo.h\"\nint y = foo(1);";
++  FS.Files[Alone] = "int z = 1;";
++  auto Session_ = [&] {
++    AnnounceTogetherCDB CDB;
++    BackgroundIndex Idx(FS, CDB, [&](llvm::StringRef) { return &MSS; },
++                        BackgroundIndex::Options{});
++    std::vector<tooling::CompileCommand> Cmds;
++    for (const auto &Main : Mains) {
++      tooling::CompileCommand Cmd;
++      Cmd.Filename = Main;
++      Cmd.Directory = testPath("root");
++      Cmd.CommandLine = {"clang++", Main};
++      Cmds.push_back(std::move(Cmd));
++    }
++    CDB.announce(std::move(Cmds));
++    EXPECT_TRUE(Idx.blockUntilIdleForTest());
++  };
++  std::string Including = "files that include changed files";
++  std::string IndexingAlone = "Indexing " + Alone + " (digest";
++  Session_(); // writes the shards
++  Session_(); // nothing changed
++  EXPECT_EQ(Log.count(Including), 0u);
++  EXPECT_EQ(Log.count(IndexingAlone), 1u);
++  // A source file that includes nothing changed: reindexed, not counted.
++  FS.Files[Alone] = "int z = 2;";
++  Session_();
++  EXPECT_EQ(Log.count(Including), 0u);
++  EXPECT_EQ(Log.count(IndexingAlone), 2u);
++  // The header changed: its two includers.
++  FS.Files[HeaderPath] = "int foo(double);";
++  Session_();
++  EXPECT_EQ(Log.count("Reindexing 2 " + Including), 1u);
++  EXPECT_EQ(Log.count(IndexingAlone), 2u);
+ }
++// End of T-190's case.
+ 
+ TEST_F(BackgroundIndexTest, Reindex) {
+   MockFS FS;

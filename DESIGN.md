@@ -813,7 +813,10 @@ Known defects: none yet (nothing built).
   the compile database (T-156), refreshing a header's command once its includer is
   known (T-157; done by T-203, D-230, DESIGN 7.4). Case against: a header opened first
   while its project is still loading and then edited before the load ends keeps
-  clangd's guessed command until the file is opened again (until T-203).
+  clangd's guessed command until the file is opened again (until T-203). (Overstated,
+  corrected 2026-12-07, T-190: every edit asks the database again, so the guess lasted
+  until the first edit after the load ended; since T-203 the header is parsed again
+  without an edit.)
 - DECIDED D-059 (owner 2026-10-09, T-020, review 0031): patch 0008, pkgrel 6:
   `includerOf` answers a known includer at once, before waiting for the compile
   database; only an unknown header waits as D-046 / D-047 require. The load counter's
