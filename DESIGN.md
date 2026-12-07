@@ -665,8 +665,11 @@ Known defects: none yet (nothing built).
   opened first without diagnostics, hover or completion until it ends, and nothing
   cancels the wait; one more clangd patch and mode-line code; a waiting header holds one
   of clangd's parse slots (the Update task runs under the scheduler's `Barrier`), so as
-  many headers opened first as slots hold back the sources too (UNVERIFIED in use).
-  DESIGN 7.8.
+  many headers opened first as slots hold back the sources too: measured (T-188, 0169),
+  with 11 headers on the Mac's 11 slots a source's first diagnostics came at 14.8 - 21.1 s
+  against 5.0 - 5.6 s, the wait itself 0.7 - 8.4 s of it; a stop during the wait parses
+  the header with a guess before clangd exits (3.7 - 4.4 s; Emacs deletes it after 0.3
+  s). O-111. DESIGN 7.8.
 - SUPERSEDED by D-238 (2026-12-06): D-237 (owner 2026-12-06: "O-107 (a)"; T-215, 0164;
   amends D-214): a header with no includer known yet in the index is parsed at once with
   clangd's guessed command; patch 0023 (D-230) parses it again once the includer is
@@ -1582,6 +1585,13 @@ from the stored index (patches 0006, 0018) and waits for the shards to load unti
 - **Stall.** A load that stalls (a starved index, 0163; an XProtect stall, UNVERIFIED)
   holds the header without diagnostics, hover or completion until it ends; no request
   cancels it; the sign shows why (D-238's case against).
+- **Slots.** The wait runs inside the header's task, which holds one of the scheduler's
+  parse slots (one per physical core: 11 on the Mac). Measured (T-188, 0169): 11
+  headers opened first held a source queued 6.0 - 13.2 s, its first diagnostics at
+  14.8 - 21.1 s against 5.0 - 5.6 s with none (the wait 0.7 - 8.4 s, then a header's
+  parse, then its own beside 10 others); with `-j=2`, 2 headers: 11.8 - 14.7 s against
+  5.0 s. A stall would then hold every source. A stop during the wait ends it at once,
+  the header is parsed with a guess, clangd exits 3.7 - 4.4 s later. O-111.
 - **Not taken.** No wait, the guess at once (D-237, superseded: wrong diagnostics and a
   wasted parse on every header opened first); the 5 s kept (a fixed number); the
   guess's diagnostics held back (O-107 (d)).
@@ -3297,6 +3307,29 @@ list is offered when the owner asks where things stand.
   the Mac. Nothing on Arch. Findings in; O-92 -> D-210.
 
 ## Open questions ledger (LIVING)
+- O-111 (OPEN 2026-12-07; T-188, 0169, D-238): a header waiting for its includer holds
+  one of clangd's parse slots (11 on the Mac) for the whole wait. Measured on RMO's copy:
+  with 11 headers opened before any source, the source's first diagnostics came at
+  14.8 - 21.1 s against 5.0 - 5.6 s with none; the wait was 0.7 - 8.4 s of that, the rest
+  a header's parse and its own parse beside the other ten, which a stock clangd's
+  guessed parses would cost too. It needs as many headers as slots opened first (an
+  eglot reconnect or a restored session with 11 open headers); a stalled load (D-238's
+  case against) then holds every source, not only the headers. A stop during the wait
+  parses the header with a guess before clangd exits (3.7 - 4.4 s; Emacs's jsonrpc
+  deletes the process after 0.3 s with a warning). Options:
+  (a) as today; D-238's case against carries the numbers. Against: the sources wait the
+  whole load, without end in a stall, when 11 headers come first.
+  (b) a new patch: the header's task gives its slot back while it waits and takes one
+  again before it parses (the scheduler's context carries the release, as patch 0028's
+  report does). Against: one more patch in `TUScheduler.cpp`'s run loop, beside 0023
+  and 0028; the waiting headers' parses then compete with the sources already running
+  (no more than the slots at once); a ClangdTests case with a held load.
+  (c) a new patch: a wait ended by a stop skips the guessed parse. Against: one patch
+  for a delay Emacs never waits for (0.3 s, then the process is deleted); the warning
+  still shows when another file is being parsed at the stop.
+  (d) (b) and (c) in one patch. Against: both (b)'s and (c)'s, one review.
+  Recommendation: (b): it keeps D-238's accepted risk, a stalled load, to the headers
+  that wait; (c) saves a warning in the echo area.
 - O-110 (RESOLVED 2026-12-06 with D-240: (d); owner: "O-110 (d)"; D-239, O-109, T-218,
   0165): where the Mac's patched clangd
   lives, now that dropping G DATA's `~/opt/clangd-index-nav` exclusion costs (0165):
