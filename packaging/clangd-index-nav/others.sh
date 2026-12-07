@@ -4,8 +4,9 @@
 #
 #   packaging/clangd-index-nav/others.sh [--workdir DIR] [--remove]
 #
-# Next to this file: llvm-project tarballs of another version, and makepkg's package
-# archives (*.pkg.tar.*) of another pkgver-pkgrel. Under DIR (default src/ next to this
+# Next to this file: llvm-project tarballs of another version and their partial
+# downloads (.part, T-244), and makepkg's package archives (*.pkg.tar.*) of another
+# pkgver-pkgrel. Under DIR (default src/ next to this
 # file, makepkg's and build-macos.sh's): extracted trees llvm-project-*.src of another
 # version, makepkg's links to other versions' tarballs, and the build directories build
 # and build-tests when their CMake cache names one of those trees (cmake refuses a
@@ -37,10 +38,11 @@ pkgrel=$(sed -n 's/^pkgrel=//p' "$here/PKGBUILD")
 name=llvm-project-$pkgver.src
 
 list() {
-    for old in "$workdir"/llvm-project-*.src "$here"/llvm-project-*.src.tar.xz; do
+    for old in "$workdir"/llvm-project-*.src "$here"/llvm-project-*.src.tar.xz \
+               "$here"/llvm-project-*.src.tar.xz.part; do
         [ -e "$old" ] || continue
         case $old in
-            "$workdir/$name"|"$here/$name.tar.xz") ;;
+            "$workdir/$name"|"$here/$name.tar.xz"|"$here/$name.tar.xz.part") ;;
             *) printf '%s\n' "$old" ;;
         esac
     done

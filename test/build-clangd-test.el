@@ -103,8 +103,8 @@ configured from that tree; never the pinned version's files; it removes nothing.
 ;; ROOT/packaging/clangd-index-nav, so that the leftovers check runs over it too.
 
 (defconst build-clangd-test--other-versions
-  '("llvm-project-1.0.0.src.tar.xz" "src/llvm-project-1.0.0.src"
-    "src/llvm-project-1.0.0.src.tar.xz" "src/build"
+  '("llvm-project-1.0.0.src.tar.xz" "llvm-project-1.0.0.src.tar.xz.part"
+    "src/llvm-project-1.0.0.src" "src/llvm-project-1.0.0.src.tar.xz" "src/build"
     "clangd-index-nav-1.0.0-4-x86_64.pkg.tar.zst"
     "clangd-index-nav-2.0.0-2-x86_64.pkg.tar.zst")
   "The stub layout's paths of other versions, relative to its package directory.")
@@ -132,7 +132,9 @@ Return the package directory.  The pin is 2.0.0-3; src/build was configured from
     (make-directory (expand-file-name "src/llvm-project-2.0.0.src/llvm" top) t)
     (make-directory (expand-file-name "outside" root) t)
     (write-region "pkgver=2.0.0\npkgrel=3\n" nil (expand-file-name "PKGBUILD" top))
+    ;; A download of 1.0.0 that failed midway leaves its `.part' (T-244).
     (dolist (file '("llvm-project-1.0.0.src.tar.xz" "llvm-project-2.0.0.src.tar.xz"
+                    "llvm-project-1.0.0.src.tar.xz.part"
                     "clangd-index-nav-1.0.0-4-x86_64.pkg.tar.zst"
                     "clangd-index-nav-2.0.0-2-x86_64.pkg.tar.zst"
                     "clangd-index-nav-2.0.0-3-x86_64.pkg.tar.zst"

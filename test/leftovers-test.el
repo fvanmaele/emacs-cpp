@@ -37,7 +37,8 @@
 
 (ert-deftest leftovers-check-package-archives-and-indexes ()
   "T-196: an archive of another pkgver-pkgrel and a library's other versions,
-logs, partial index and kept-aside sources are leftovers; the current ones are not."
+logs, partial index and kept-aside sources are leftovers; the current ones are not.
+T-244: so is a partial download (`.part') of another version's tarball."
   (let ((top (file-name-as-directory (make-temp-file "leftovers-test" t))))
     (unwind-protect
         (progn
@@ -49,6 +50,7 @@ logs, partial index and kept-aside sources are leftovers; the current ones are n
                           "packaging/p/p-2.0.0-2-x86_64.pkg.tar.zst"
                           "packaging/p/p-1.0.0-7-x86_64.pkg.tar.zst"
                           "packaging/p/0001-a.patch"
+                          "packaging/p/llvm-project-1.0.0.src.tar.xz.part"
                           "indexes/dealii.dex" "indexes/dealii.dex.part"
                           "indexes/dealii-9.9.1/include/a.h"
                           "indexes/dealii-9.9.1-build/compile_commands.json"
@@ -68,6 +70,7 @@ logs, partial index and kept-aside sources are leftovers; the current ones are n
                                        "indexes/dealii-9.9.0-build.indexer.log"
                                        "indexes/dealii.dex.part"
                                        "indexes/other-1.0"
+                                       "packaging/p/llvm-project-1.0.0.src.tar.xz.part"
                                        "packaging/p/p-1.0.0-7-x86_64.pkg.tar.zst"
                                        "packaging/p/p-2.0.0-2-x86_64.pkg.tar.zst")
                                  #'string<)))))
