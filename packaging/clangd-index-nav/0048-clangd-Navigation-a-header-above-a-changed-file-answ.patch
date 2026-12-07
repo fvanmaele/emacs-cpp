@@ -1,0 +1,250 @@
+From 9e85bdd4c5daedf22de98732a3136d5c3f6d256c Mon Sep 17 00:00:00 2001
+From: Ferdinand Vanmaele <ferdinand-joseph.vanmaele@uni-a.de>
+Date: Mon, 7 Dec 2026 23:32:27 +0100
+Subject: [PATCH] [clangd] Navigation: a header above a changed file answers
+ from the parse
+
+A header that did not change but includes one that did holds references
+resolved against the old content until a reindexed TU rewrites its
+shard (0043). Navigation from the index answered from that shard
+meanwhile: the main-file path declines a TU queued for reindex, the
+header path checked only its includer's command.
+
+The header path now waits for the stored shards' load (which marks such
+headers), as the main-file path does, and declines while the header is
+marked, or rewritten by a TU whose reindex is not served yet; the parse
+answers meanwhile (emacs-cpp T-247, D-269).
+---
+ clang-tools-extra/clangd/ClangdServer.cpp     |  12 ++
+ clang-tools-extra/clangd/index/Background.cpp |  24 +++-
+ clang-tools-extra/clangd/index/Background.h   |  10 ++
+ .../clangd/unittests/BackgroundIndexTests.cpp | 113 ++++++++++++++++++
+ 4 files changed, 158 insertions(+), 1 deletion(-)
+
+diff --git a/clang-tools-extra/clangd/ClangdServer.cpp b/clang-tools-extra/clangd/ClangdServer.cpp
+index e6284e5..0b65a48 100644
+--- a/clang-tools-extra/clangd/ClangdServer.cpp
++++ b/clang-tools-extra/clangd/ClangdServer.cpp
+@@ -1114,6 +1114,18 @@ ClangdServer::navigationShard(PathRef File,
+            File, *Includer);
+       return std::nullopt;
+     }
++    // A header above a file changed on disk holds references resolved against
++    // the file's old content until a reindexed TU rewrites its shard; the
++    // stored shards are checked for that when they load, so wait for that
++    // first, as for a main file (emacs-cpp T-247, D-269).
++    if (!waitForNavigationIndex(Answered))
++      return std::nullopt;
++    if (BackgroundIdx->aboveChangedPending(File)) {
++      vlog("Navigation in {0} needs the AST: a file it includes changed and "
++           "its shard is not rewritten yet",
++           File);
++      return std::nullopt;
++    }
+   }
+   return NavigationShard{std::move(Shard), std::move(Draft),
+                          std::move(IndexedPath)};
+diff --git a/clang-tools-extra/clangd/index/Background.cpp b/clang-tools-extra/clangd/index/Background.cpp
+index 84f454d..aa41351 100644
+--- a/clang-tools-extra/clangd/index/Background.cpp
++++ b/clang-tools-extra/clangd/index/Background.cpp
+@@ -452,6 +452,7 @@ void BackgroundIndex::update(
+       // collected it rewrites its shard, not each (emacs-cpp T-179, D-262).
+       std::lock_guard<std::mutex> Lock(ReindexingMu);
+       if (AboveChanged.erase(*AbsPath)) {
++        AboveRewriting[*AbsPath] = MainFile.str();
+         Deliberate.insert(*AbsPath);
+         FilesToUpdate[IGN.URI] = {std::move(*AbsPath), IGN.Digest};
+       }
+@@ -461,7 +462,8 @@ void BackgroundIndex::update(
+     std::lock_guard<std::mutex> Lock(ReindexingMu);
+     for (const auto &FileIt : FilesToUpdate) {
+       // Written against the current content of the files it includes.
+-      AboveChanged.erase(FileIt.getValue().first);
++      if (AboveChanged.erase(FileIt.getValue().first))
++        AboveRewriting[FileIt.getValue().first] = MainFile.str();
+       if (Rewrite)
+         RewrittenForCommand.insert(FileIt.getValue().first);
+     }
+@@ -948,6 +950,26 @@ llvm::StringRef BackgroundIndex::reindexPending(PathRef File) {
+   return "";
+ }
+ 
++bool BackgroundIndex::aboveChangedPending(PathRef File) {
++  std::string Real = realDirectoryPath(File);
++  std::lock_guard<std::mutex> Lock(ReindexingMu);
++  if (AboveChanged.contains(Real))
++    return true;
++  auto It = AboveRewriting.find(Real);
++  if (It == AboveRewriting.end())
++    return false;
++  // The TU's entry is erased once its reindex was found served
++  // (reindexPending()); a failed reindex stays pending.
++  auto TU = Reindexing.find(It->second);
++  if (TU == Reindexing.end() ||
++      (TU->second != 0 && TU->second != ReindexFailed &&
++       Rebuilder.servedTUs() >= TU->second)) {
++    AboveRewriting.erase(It);
++    return false;
++  }
++  return true;
++}
++
+ void BackgroundIndex::profile(MemoryTree &MT) const {
+   IndexedSymbols.profile(MT.child("slabs"));
+   // We don't want to mix memory used by index and symbols, so call base class.
+diff --git a/clang-tools-extra/clangd/index/Background.h b/clang-tools-extra/clangd/index/Background.h
+index d282e70..1b60bcb 100644
+--- a/clang-tools-extra/clangd/index/Background.h
++++ b/clang-tools-extra/clangd/index/Background.h
+@@ -198,6 +198,13 @@ public:
+   /// state is recorded before waitForLoadedShards() returns.
+   llvm::StringRef reindexPending(PathRef File);
+ 
++  /// Whether the stored shard of the header \p File holds references resolved
++  /// against the old content of a file it includes, changed on disk: the
++  /// header is above such a file (marked before waitForLoadedShards()
++  /// returns) and no reindexed TU has rewritten its shard yet, or the TU that
++  /// did is not in the served index yet (emacs-cpp T-247, D-269).
++  bool aboveChangedPending(PathRef File);
++
+   /// Waits until the stored shards of every project the compile database has
+   /// handed over are loaded into the index (after includerOf's wait ends: the
+   /// shards are read, then merged and the index rebuilt). No time limit: gives
+@@ -312,6 +319,9 @@ private:
+   // the old content. Each is rewritten by the first reindexed TU that collected
+   // it while it was here, and taken out by any write of its shard.
+   llvm::StringSet<> AboveChanged;
++  // Such headers taken out of AboveChanged by a TU's write -> that TU (real
++  // directory path): pending until its reindex is served (Reindexing).
++  llvm::StringMap<std::string> AboveRewriting;
+   std::mutex ReindexingMu;
+   // For index(): whether \p MainFile was queued for its command; if so, the
+   // files already rewritten (RewrittenForCommand).
+diff --git a/clang-tools-extra/clangd/unittests/BackgroundIndexTests.cpp b/clang-tools-extra/clangd/unittests/BackgroundIndexTests.cpp
+index 950436a..17586a0 100644
+--- a/clang-tools-extra/clangd/unittests/BackgroundIndexTests.cpp
++++ b/clang-tools-extra/clangd/unittests/BackgroundIndexTests.cpp
+@@ -3091,6 +3091,119 @@ TEST_F(BackgroundIndexTest, IndexAnswersOnlyWhileTheLastParseIsTheDraft) {
+   llvm::sys::fs::remove_directories(Root);
+ }
+ 
++// T-247 (emacs-cpp, D-269): foo.h changed while clangd was not running;
++// mid.h, which includes it, did not, and its stored shard says f(1) calls
++// f(long). Until A.cc's reindex rewrites mid.h's shard and is served, a
++// definition in mid.h comes from the parse; after it, from the index.
++TEST_F(BackgroundIndexTest, HeaderAboveAChangedHeaderAnswersFromTheParse) {
++  T189Log Log;
++  LoggingSession Session(Log);
++  llvm::SmallString<128> Temp, Root;
++  ASSERT_FALSE(llvm::sys::fs::createUniqueDirectory("clangd-t247", Temp));
++  ASSERT_FALSE(llvm::sys::fs::real_path(Temp, Root));
++  std::string Main = (Root + "/A.cc").str(), Mid = (Root + "/mid.h").str(),
++              Foo = (Root + "/foo.h").str();
++  Annotations MidCode(R"cpp(#pragma once
++    #include "foo.h"
++    inline int y() { return ^f(1); }
++  )cpp");
++  Annotations FooChanged("#pragma once\n\nint $decl[[f]](int);\n");
++  ASSERT_TRUE(writeT189File(Foo, "#pragma once\nint f(long);\n"));
++  ASSERT_TRUE(writeT189File(Mid, MidCode.code()));
++  ASSERT_TRUE(writeT189File(Main, "#include \"mid.h\"\nint z = y();\n"));
++  ASSERT_TRUE(writeT189File((Root + "/compile_commands.json").str(),
++                            "[{\"directory\": \"" + Root.str().str() +
++                                "\", \"file\": \"" + Main +
++                                "\", \"command\": \"clang++ -c " + Main +
++                                "\"}]"));
++  RealThreadsafeFS FS;
++  DirectoryBasedGlobalCompilationDatabase::Options DBOpts(FS);
++  // While HoldAST, mid.h's AST worker waits until the index path has answered
++  // or declined. While HoldReindex, A.cc's reindex waits (its index task, on a
++  // background worker after the shard load logged the reindex).
++  std::atomic<bool> HoldAST{false}, HoldReindex{false};
++  std::atomic<unsigned> HoldUntil{0};
++  auto IndexDone = [&] {
++    return Log.count("mid.h answered from the index shard") +
++           Log.count("needs the AST");
++  };
++  auto Opts = ClangdServer::optsForTest();
++  Opts.BackgroundIndex = true;
++  Opts.ContextProvider = [&](PathRef Path) {
++    llvm::SmallString<64> Thread;
++    llvm::get_thread_name(Thread);
++    auto Until = std::chrono::steady_clock::now() + std::chrono::seconds(10);
++    if (HoldAST && Thread.str().starts_with("ASTWorker:"))
++      while (IndexDone() < HoldUntil &&
++             std::chrono::steady_clock::now() < Until)
++        std::this_thread::sleep_for(std::chrono::milliseconds(10));
++    if (HoldReindex && Path == Main &&
++        Thread.str().starts_with("background-worker-") &&
++        Log.count("files that include changed files"))
++      while (HoldReindex && std::chrono::steady_clock::now() < Until)
++        std::this_thread::sleep_for(std::chrono::milliseconds(10));
++    return Context::current().clone();
++  };
++  {
++    // The first session writes the shards (under Root/.cache).
++    DirectoryBasedGlobalCompilationDatabase Base(DBOpts);
++    OverlayCDB CDB(&Base, /*FallbackFlags=*/{}, CommandMangler::forTests());
++    ClangdServer Server(CDB, FS, Opts);
++    Server.addDocument(Main, "#include \"mid.h\"\nint z = y();\n");
++    ASSERT_TRUE(Server.blockUntilIdleForTest());
++  }
++  ASSERT_TRUE(writeT189File(Foo, FooChanged.code()));
++  Opts.NavigationFromIndex = true;
++  HoldReindex = true;
++  DirectoryBasedGlobalCompilationDatabase Base(DBOpts);
++  OverlayCDB CDB(&Base, /*FallbackFlags=*/{}, CommandMangler::forTests());
++  ClangdServer Server(CDB, FS, Opts);
++  auto Locate = [&] {
++    HoldUntil = IndexDone() + 1;
++    HoldAST = true;
++    std::vector<LocatedSymbol> Got;
++    Notification Answered;
++    Server.locateSymbolAt(
++        Mid, MidCode.point(),
++        [&](llvm::Expected<std::vector<LocatedSymbol>> Result) {
++          if (!Result)
++            ADD_FAILURE() << llvm::toString(Result.takeError());
++          else
++            Got = std::move(*Result);
++          Answered.notify();
++        });
++    Answered.wait();
++    HoldAST = false;
++    return Got;
++  };
++  auto IsFInt = [&](const std::vector<LocatedSymbol> &Got) {
++    return Got.size() == 1 && Got[0].PreferredDeclaration.uri.file() == Foo &&
++           Got[0].PreferredDeclaration.range == FooChanged.range("decl");
++  };
++  // mid.h opened: the database finds the project and the stored shards load;
++  // A.cc is queued for foo.h, its reindex held: mid.h's shard is the stale one.
++  Server.addDocument(Mid, MidCode.code());
++  auto Loaded = std::chrono::steady_clock::now() + std::chrono::seconds(10);
++  while (!Log.count("Reindexing 1 files that include changed files") &&
++         std::chrono::steady_clock::now() < Loaded)
++    std::this_thread::sleep_for(std::chrono::milliseconds(10));
++  ASSERT_EQ(Log.count("Reindexing 1 files that include changed files"), 1u);
++  auto Got = Locate();
++  EXPECT_TRUE(IsFInt(Got));
++  EXPECT_EQ(Log.count("mid.h answered from the index shard"), 0u);
++  HoldReindex = false;
++  ASSERT_TRUE(Server.blockUntilIdleForTest());
++  // Once A.cc's reindex is served, the index answers, with f(int).
++  auto Until = std::chrono::steady_clock::now() + std::chrono::seconds(10);
++  do
++    Got = Locate();
++  while (!Log.count("mid.h answered from the index shard") &&
++         std::chrono::steady_clock::now() < Until);
++  EXPECT_EQ(Log.count("mid.h answered from the index shard"), 1u);
++  EXPECT_TRUE(IsFInt(Got));
++  llvm::sys::fs::remove_directories(Root);
++}
++
+ // T-221 (emacs-cpp, D-252): before the stored shards load, the server's index
+ // holds only the open files; an answer from the parse that uses it (the
+ // references, a definition in another file) waits for them, then is complete.
+-- 
+2.56.1
+
