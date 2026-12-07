@@ -22,6 +22,11 @@
 
 (require 'cl-lib)
 (require 'subr-x)
+(require 'emacs-cpp-internals)
+
+;; jsonrpc's accessor of a connection's process, read when clangd connects (T-193).
+(with-eval-after-load 'jsonrpc
+  (emacs-cpp-check-internals 'jsonrpc "lisp/emacs-cpp-library-index.el" 'jsonrpc--process))
 
 (defvar emacs-cpp-root)
 (defvar emacs-cpp-default-library-include-dir)
@@ -185,16 +190,22 @@ declarations, not %s's definitions; run `%s'"
   "Ask SERVER for STAMP's probe symbol until a result lies in LIBRARY's sources.
 Repeats every `emacs-cpp-library-index-probe-interval' seconds until DEADLINE
 \(a `float-time'); warns when it passes or the request fails (D-131 (e))."
-  (let ((sources (concat "file://" (file-name-as-directory (plist-get stamp :sources))))
+  (let ((sources (file-name-as-directory (plist-get stamp :sources)))
         (fallback "`M-.' gives declarations until clangd loads the index by itself"))
     (jsonrpc-async-request
      server :workspace/symbol (list :query (plist-get stamp :probe))
      :success-fn
      (lambda (symbols)
        (cond
+        ;; Paths, not URIs: a URI spells a space or a non-ASCII letter of the
+        ;; sources' path percent-encoded (T-193).
         ((cl-some (lambda (symbol)
-                    (string-prefix-p sources (plist-get (plist-get symbol :location) :uri)))
+                    (string-prefix-p
+                     sources
+                     (eglot-uri-to-path (plist-get (plist-get symbol :location) :uri))))
                   symbols))
+        ;; A server that ended is asked no more (T-193).
+        ((not (jsonrpc-running-p server)))
         ((< (float-time) deadline)
          (run-at-time emacs-cpp-library-index-probe-interval nil
                       #'emacs-cpp-library-index--probe server library stamp deadline))
@@ -213,10 +224,15 @@ Repeats every `emacs-cpp-library-index-probe-interval' seconds until DEADLINE
 
 (defun emacs-cpp-library-index-on-connect (server)
   "Start the probe and the stderr watch when SERVER has a library index.
-For `eglot-connect-hook'."
+For `eglot-connect-hook'.  Only the clangd started with the index's flag takes
+the project's pending entry: another server of the project (ty) may connect
+first (T-193)."
   (let* ((root (expand-file-name (project-root (eglot--project server))))
          (checked (gethash root emacs-cpp-library-index--pending)))
-    (when checked
+    (when (and checked
+               (cl-subsetp (emacs-cpp-library-index-flags checked)
+                           (process-command (jsonrpc--process server))
+                           :test #'equal))
       (remhash root emacs-cpp-library-index--pending)
       (emacs-cpp-library-index--watch-stderr server (car checked))
       (emacs-cpp-library-index--probe server (car checked) (cdr checked)
@@ -224,7 +240,10 @@ For `eglot-connect-hook'."
                                          emacs-cpp-library-index-probe-timeout)))))
 
 (declare-function eglot--project "eglot")
+(declare-function eglot-uri-to-path "eglot")
+(declare-function jsonrpc--process "jsonrpc")
 (declare-function jsonrpc-async-request "jsonrpc")
+(declare-function jsonrpc-running-p "jsonrpc")
 (declare-function jsonrpc-stderr-buffer "jsonrpc")
 (declare-function project-root "project")
 

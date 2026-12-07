@@ -13,6 +13,8 @@
 (require 'emacs-cpp-presets-test)
 (require 'emacs-cpp-library-index)
 (require 'jsonrpc)
+;; The probe reads a symbol's URI with eglot's `eglot-uri-to-path' (T-193).
+(require 'eglot)
 
 (defvar emacs-cpp-root)
 (defvar emacs-cpp-default-library-include-dir)
@@ -22,9 +24,11 @@
 SPEC is a plist: :index (content of indexes/dealii.dex, nil for none), :stamp
 \(a plist written to indexes/dealii.stamp), :installed (deal.II version in the
 temporary include directory's config.h, nil for none).  Binds `warnings', the
-warnings shown, newest first, as (LEVEL MESSAGE)."
+warnings shown, newest first, as (LEVEL MESSAGE).  The pending probes are a fresh
+table, so no test leaves one behind (T-198)."
   (declare (indent 1))
-  `(let* ((top (file-name-as-directory (make-temp-file "emacs-cpp-library-index" t)))
+  `(let* ((emacs-cpp-library-index--pending (make-hash-table :test #'equal))
+          (top (file-name-as-directory (make-temp-file "emacs-cpp-library-index" t)))
           (emacs-cpp-root (expand-file-name "repo/" top))
           (emacs-cpp-default-library-include-dir (expand-file-name "include/" top))
           (spec (list ,@spec))
@@ -125,9 +129,10 @@ with an error naming the problem and what to do."
           (should (string-match-p "Can't open /x/indexes/dealii.dex" (cadr (car warnings)))))
       (kill-buffer stderr))))
 
-(defun emacs-cpp-library-index-test--probe (replies)
+(defun emacs-cpp-library-index-test--probe (replies &optional ended)
   "Run the probe against a stub server answering REPLIES in turn; return warnings.
-Each reply is a list of symbols, `empty', `error' or `timeout'; the last repeats."
+Each reply is a list of symbols, `empty', `error' or `timeout'; the last repeats.
+ENDED non-nil: the server is no longer running."
   (let ((emacs-cpp-library-index-probe-interval 0.01)
         (emacs-cpp-library-index-probe-timeout 0.2)
         (asked 0)
@@ -141,6 +146,7 @@ Each reply is a list of symbols, `empty', `error' or `timeout'; the last repeats
                      ('timeout (funcall (plist-get args :timeout-fn)))
                      ('empty (funcall (plist-get args :success-fn) []))
                      (_ (funcall (plist-get args :success-fn) (vconcat reply)))))))
+              ((symbol-function 'jsonrpc-running-p) (lambda (_server) (not ended)))
               ((symbol-function 'display-warning)
                (lambda (_type message &optional level _buffer)
                  (push (list level message) warnings))))
@@ -170,14 +176,62 @@ one, an error or a timeout warn, saying what `M-.' does meanwhile."
         (should (= 1 (length warnings)))
         (should (string-match-p "probe of the dealii index" (cadr (car warnings))))))))
 
+(ert-deftest emacs-cpp-library-index-probe-decodes-and-stops ()
+  "T-193: a sources path with a space matches the symbol's percent-encoded URI; a
+server that ended is asked once and nothing is warned."
+  (let ((emacs-cpp-library-index-test--stamp
+         '(:library dealii :version "9.8.0" :sources "/src/deal ii-9.8.0/"
+           :probe "n_active_cells")))
+    (pcase-let ((`(,asked ,warnings)
+                 (emacs-cpp-library-index-test--probe
+                  (list (list '(:name "n_active_cells"
+                                :location
+                                (:uri "file:///src/deal%20ii-9.8.0/source/grid/tria.cc")))))))
+      (should (= asked 1))
+      (should-not warnings)))
+  (pcase-let ((`(,asked ,warnings) (emacs-cpp-library-index-test--probe (list 'empty) t)))
+    (should (= asked 1))
+    (should-not warnings)))
+
+(ert-deftest emacs-cpp-library-index-on-connect-takes-only-its-clangd ()
+  "T-193: the project's pending entry waits for the clangd started with the
+index's flag; another server of the project connecting first (ty) sends nothing
+and leaves the entry."
+  (emacs-cpp-library-index-test--with
+      (:index "RIFF0000" :stamp emacs-cpp-library-index-test--stamp :installed "9.8.0")
+    (let* ((emacs-cpp-library-index--pending (make-hash-table :test #'equal))
+           (checked (cons 'dealii emacs-cpp-library-index-test--stamp))
+           (root (expand-file-name "project/" top))
+           (commands `((ty "ty" "server")
+                       (clangd "clangd" "--rename-file-limit=0"
+                               ,@(emacs-cpp-library-index-flags checked))))
+           requests)
+      (emacs-cpp-library-index-expect root checked)
+      (cl-letf (((symbol-function 'eglot--project)
+                 (lambda (_server) (cons 'transient root)))
+                ((symbol-function 'jsonrpc--process) (lambda (server) server))
+                ((symbol-function 'process-command)
+                 (lambda (server) (alist-get server commands)))
+                ((symbol-function 'jsonrpc-stderr-buffer) (lambda (_server) nil))
+                ((symbol-function 'jsonrpc-async-request)
+                 (lambda (&rest args) (push args requests))))
+        (emacs-cpp-library-index-on-connect 'ty)
+        (should-not requests)
+        (should (gethash (expand-file-name root) emacs-cpp-library-index--pending))
+        (emacs-cpp-library-index-on-connect 'clangd)
+        (should (= 1 (length requests)))
+        (should-not (gethash (expand-file-name root) emacs-cpp-library-index--pending))))))
+
 ;; The owner, 2026-10-21: "ensure this functionality is entirely optional".
 (ert-deftest emacs-cpp-library-index-optional ()
   "With no library named, nothing of T-118 runs: no index, stamp or include
 directory is needed, no flag is added, nothing is warned, and the connect hook
-sends nothing."
+sends nothing; an entry left by an earlier start with a library is forgotten
+(T-198: the connect is for the project's own root)."
   (let* ((top (file-name-as-directory (make-temp-file "emacs-cpp-library-index" t)))
          (emacs-cpp-root (expand-file-name "no-repo/" top))
          (emacs-cpp-default-library-include-dir nil)
+         (emacs-cpp-library-index--pending (make-hash-table :test #'equal))
          warnings requests)
     (unwind-protect
         (cl-letf (((symbol-function 'display-warning)
@@ -185,13 +239,26 @@ sends nothing."
                      (push (list level message) warnings)))
                   ((symbol-function 'jsonrpc-async-request)
                    (lambda (&rest args) (push args requests))))
-          (let ((contact (emacs-cpp-library-index-test--contact nil)))
-            (should (equal (nth 2 contact) "--rename-file-limit=0"))
-            ;; The command's three words, then the file status option (D-232).
-            (should (= 3 (length (seq-take-while #'stringp contact)))))
+          (emacs-cpp-presets-test--with-project
+              `(("CMakePresets.json" . ,emacs-cpp-presets-test--presets)
+                ("build/debug/compile_commands.json"
+                 . "[{\"file\": \"a.cc\", \"command\": \"c++ -std=c++20 -c a.cc\"}]"))
+            (puthash (expand-file-name root)
+                     (cons 'dealii emacs-cpp-library-index-test--stamp)
+                     emacs-cpp-library-index--pending)
+            (let* ((emacs-cpp-project-libraries nil)
+                   (contact (emacs-cpp-presets-clangd-contact nil (cons 'transient root)))
+                   (command (seq-take-while #'stringp contact)))
+              (should (equal (nth 2 contact) "--rename-file-limit=0"))
+              ;; The command's three words, then the file status option (D-232).
+              (should (= 3 (length command)))
+              (should-not (gethash (expand-file-name root) emacs-cpp-library-index--pending))
+              (cl-letf (((symbol-function 'eglot--project)
+                         (lambda (_server) (cons 'transient root)))
+                        ((symbol-function 'jsonrpc--process) (lambda (server) server))
+                        ((symbol-function 'process-command) (lambda (_server) command)))
+                (emacs-cpp-library-index-on-connect 'server))))
           (should-not (file-exists-p (expand-file-name "indexes" emacs-cpp-root)))
-          (cl-letf (((symbol-function 'eglot--project) (lambda (_server) (cons 'transient top))))
-            (emacs-cpp-library-index-on-connect 'server))
           (should-not requests)
           (should-not warnings))
       (delete-directory top t))))
