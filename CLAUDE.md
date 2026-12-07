@@ -172,6 +172,15 @@ T-025 and T-026 researched. The owner ruled O-111 .. O-130 and O-90 the same day
 D-261): the clangd fixes go into one pkgrel with the 23.1.7 pin (D-248); O-114 waits on a
 measurement (T-223); new rows T-223 - T-227 (the doctor among them); T-168 (CTest
 commands) open.
+Then the ruled rows in the suggested order (29 commits 0bb9e1a .. 05fcf31): T-194, T-201,
+T-200 (dape patch 0001), T-227 (a shadowing init file warned at startup); T-225 measured
+(no later shard load); T-223 measured, O-114 ruled (a) (D-262), O-131 .. O-133 ruled (a)
+(D-263 - D-265); clangd 23.1.7-1: the 23.1.7 pin and patches 0029 - 0043 (0180;
+ClangdTests whole on the Mac; installs H-50 on the Mac, H-42 on Arch); `make doctor`
+(T-226, D-260, 0181); CTest commands `C-c p c n` / `c f` / `c F` and `C-x C-a C-t`
+(T-168, D-261, 0182); `make clangd` on Arch removes other versions' files (T-220, its
+run in H-42). New rows: T-230 (breakpoints under a linked path), T-231 (an Arch rebuild
+at the same pin, UNVERIFIED).
 
 2026-10-20: review of 5a23316 folded in (0084): MIT license (D-122), the Arch clangd
 followed pacman's LLVM through `make clangd` (D-123, T-111; superseded by D-207), match
@@ -425,7 +434,7 @@ Answer from the docs, not from memory; a miss means re-read, not edit.
 - New logic ships with tests. `make test` before committing code, on the machine at
   hand, Arch or the Mac (D-058). Docs-only commits skip it. Test in the profile you
   ship. `make test` runs in a temporary HOME; `REAL_HOME=1` uses the real one (D-104).
-- The suite runs in 98 - 115 s on the Mac (224 tests, 2026-12-05) and leaves nothing: its
+- The suite runs in 82 - 86 s on the Mac (266 tests, 2026-12-07) and leaves nothing: its
   HOME and its own TMPDIR are removed at exit (D-222). `make leftovers-check` fails when
   `packaging/` holds sources of a version no PKGBUILD builds.
 
