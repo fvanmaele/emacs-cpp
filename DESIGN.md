@@ -3471,6 +3471,31 @@ list is offered when the owner asks where things stand.
   platform, a dry run, restoring a backup, shell or Emacs Lisp. Findings in; O-130.
 
 ## Open questions ledger (LIVING)
+- O-133 (OPEN 2026-12-07; T-184, D-249, D-235, 0180): patch 0024's check at the shard
+  load reindexes a TU whose stored command differs from its current one. For a TU the
+  database no longer lists (a source now in a unity build), the current command is
+  inferred, and interpolation drops `-o` (`InterpolatingCompilationDatabase.cpp`), so it
+  never matches the stored one: such a TU is indexed once with an inferred command,
+  D-249's case by another path (UNVERIFIED, from reading; the fix step starts with a
+  failing case). Options:
+  (a) 0024's check also takes only TUs the database lists (the lookup it makes already
+  says so), ~20 min with a ClangdTests case, in 23.1.7-1. Against: an unlisted TU's
+  shard keeps its old command (navigation declines it, as today).
+  (b) as built. Against: an inferred command's errors in the index, once per unlisted
+  source.
+  Recommendation: (a).
+- O-132 (OPEN 2026-12-07; T-178, D-243, 0180): D-243 matches a workspace-symbol query
+  holding `~` or `<` without mid-word matches (patch 0031). An operator's `<` is part of
+  its name, which the ruling did not name: probed on patch 0031's build, `<<`, `<` and
+  `op<<` find the operators, `r<<` and `tor<<` (a query starting inside the name) find
+  nothing; without `<`, `erator` still finds them mid-word. Options:
+  (a) as built. Against: a query starting inside an operator's name and holding `<`
+  finds nothing.
+  (b) mid-word matches kept for operator names only: the index asked with them, the
+  other names' mid-word matches dropped after (~40 min with a case, in 23.1.7-1).
+  Against: one more rule in the workspace-symbol path, and the mid-word scan for every
+  such query.
+  Recommendation: (a).
 - O-131 (OPEN 2026-12-07; T-224, T-228, D-241, 0180): with patch 0041 a header waiting
   for its includer gives its parse slot back. On RMO's copy with 11 headers opened before
   a source, the source's first diagnostics came at 6.6 - 10.3 s against 4.7 - 5.1 s alone
