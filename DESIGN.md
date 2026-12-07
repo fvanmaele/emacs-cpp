@@ -6957,6 +6957,7 @@ existing `~/.emacs` shadows `~/.emacs.d/init.el`); `custom-file` lives outside t
 | D-267 | 2026-12-07 | O-93 (e): patch 0009's retry stays; a flagged header through a clean includer, the upstream in-memory fix, a log line counting the retries | 7 | O-93, owner, T-155, T-233, T-234 |
 | D-268 | 2026-12-07 | O-135 (a): the reverter matches by one normalized key per buffer; buffers outside the true root go to auto-revert | 12 | O-135, owner, S29, T-235 |
 | D-269 | 2026-12-07 | O-136 (b): a header above a changed file answers navigation from the parse until its shard is rewritten | 7 | O-136, owner, T-247 |
+| D-270 | 2026-12-08 | the standard's 2.24.0 held at 2.21.0 as 2.23.0 was (D-226): its checker still does not compile under macOS awk; the handoff rewritten | Conventions | owner, T-173, T-169, D-226 |
 
 ## Parity verdicts (from RESEARCH_*.md)
 Per row in section 1 (D-126). From research: refactorings, `RESEARCH_refactoring.md`
@@ -7005,3 +7006,14 @@ cite D-nnn; Makefile/justfile default target = help.
   two more found in the upgrade (`Makefile` and `makefile` counted twice on a
   case-insensitive disk, `commit-msg.sh` misreading renamed paths), are in the handoff of
   2026-12-05 in the standard's checkout, which the session fast-forwarded to 2.23.0 first.
+- DECIDED D-270 (owner 2026-12-08: "Update llm_standard to latest version", then "(a)
+  Handoff"): the upgrade to the standard's latest release, 2.24.0 (origin 1d5c836, fetched
+  2026-12-08), is held at 2.21.0 as D-226 held 2.23.0. 2.24.0's `check-standard.sh`,
+  `commit-msg.sh` and `migrate-settings.sh` are 2.23.0's unchanged: its checker stops with
+  `awk: syntax error at source line 114`, run from a scratch copy against this repository,
+  and the handoff's six asks of 2026-12-05 all reproduce at 2.24.0 (the parenthesized copy
+  fails only on D-223's `W-2145` and prints `tr: Illegal byte sequence` 7 times). The
+  handoff in the standard's checkout is rewritten for 2.24.0 (2026-12-08); T-173 upgrades
+  to the first release that carries its items 3 - 5. Case against: this repository stays
+  at 2.21.0 (2.22.0 - 2.24.0's rule changes, rule 33's among them, not adopted here) until
+  a session in the standard applies the handoff.

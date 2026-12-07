@@ -195,7 +195,8 @@ T-237 - T-244 fixed (tier 1 commits 7397a6b .. 5c71290).
 0052 (T-233, T-234, T-155 of D-267; T-245 - T-250 of the review, D-269 among them);
 ClangdTests 1477 / 1477 on the Mac; T-233's upstream report drafted
 (`packaging/clangd-index-nav/upstream/T-233.md`, sending is H-54, parked); installed on
-the Mac 2026-12-08 (H-53), Arch in H-42.
+the Mac 2026-12-08 (H-53), Arch in H-42. The standard's 2.24.0 (the latest) held the
+same way as 2.23.0, the handoff rewritten (D-270, T-173).
 
 2026-10-20: review of 5a23316 folded in (0084): MIT license (D-122), the Arch clangd
 followed pacman's LLVM through `make clangd` (D-123, T-111; superseded by D-207), match
