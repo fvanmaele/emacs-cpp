@@ -131,16 +131,20 @@ watcher's base lies; GLOB is relative to it."
 
 (defun emacs-cpp-eglot-fswatch--matchers (watchers root)
   "Return (REGEXP . KIND) for the WATCHERS of a registration; ROOT is the project.
-Watchers based outside ROOT are left out (D-121)."
-  (cl-loop
-   for watcher across watchers
-   for pattern = (plist-get watcher :globPattern)
-   for glob = (if (consp pattern) (plist-get pattern :pattern) pattern)
-   for base = (emacs-cpp-eglot-fswatch--watcher-base pattern)
-   when (or (null base) (file-in-directory-p base root))
-   collect (cons (emacs-cpp-eglot-fswatch-glob-regexp
-                  glob (and base (emacs-cpp-eglot-fswatch--prefix base root)))
-                 (or (plist-get watcher :kind) emacs-cpp-eglot-fswatch--all-kinds))))
+Watchers based outside ROOT are left out (D-121).  A base is made relative to
+ROOT's true name, as fswatch's records are: either may be spelled through a
+symbolic link (T-192)."
+  (let ((real-root (file-truename root)))
+    (cl-loop
+     for watcher across watchers
+     for pattern = (plist-get watcher :globPattern)
+     for glob = (if (consp pattern) (plist-get pattern :pattern) pattern)
+     for base = (emacs-cpp-eglot-fswatch--watcher-base pattern)
+     when (or (null base) (file-in-directory-p base root))
+     collect (cons (emacs-cpp-eglot-fswatch-glob-regexp
+                    glob (and base (emacs-cpp-eglot-fswatch--prefix
+                                    (file-truename base) real-root)))
+                   (or (plist-get watcher :kind) emacs-cpp-eglot-fswatch--all-kinds)))))
 
 ;;;; Records to changes
 

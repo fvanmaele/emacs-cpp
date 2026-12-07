@@ -35,6 +35,35 @@
     (should-not (funcall match "*.py" "m.py" "sub/"))
     (should-error (emacs-cpp-eglot-fswatch-glob-regexp "{a,b"))))
 
+;; T-192: macOS's temporary directory is itself reached through a link (/var ->
+;; /private/var); the root and the base are each spelled both ways here.
+(ert-deftest emacs-cpp-eglot-fswatch-base-uri-through-a-link ()
+  "T-192: a base and a root spelled through a symbolic link still give the base's
+prefix relative to the root's true name, the name fswatch's records carry."
+  (init-test--load)
+  (require 'emacs-cpp-eglot-fswatch)
+  (let* ((top (file-name-as-directory
+               (file-truename (make-temp-file "emacs-cpp-fswatch-link" t))))
+         (real (expand-file-name "real/" top))
+         (link (expand-file-name "link/" top)))
+    (unwind-protect
+        (progn
+          (make-directory (expand-file-name "sub" real) t)
+          (make-symbolic-link (directory-file-name real) (directory-file-name link))
+          (dolist (case (list (cons link real) (cons real link) (cons link link)))
+            (let* ((root (car case))
+                   (matchers
+                    (emacs-cpp-eglot-fswatch--matchers
+                     (vector (list :globPattern
+                                   (list :baseUri (eglot-path-to-uri
+                                                   (expand-file-name "sub" (cdr case)))
+                                         :pattern "*.py")))
+                     root))
+                   (case-fold-search nil))
+              (should (= 1 (length matchers)))
+              (should (string-match-p (car (car matchers)) "sub/m.py")))))
+      (delete-directory top t))))
+
 (ert-deftest emacs-cpp-eglot-fswatch-base-uri-watchers ()
   "T-198: a watcher with a baseUri, a string or a WorkspaceFolder, matches under
 its base, its kind kept; one based outside the root is left out (D-121)."
