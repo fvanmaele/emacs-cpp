@@ -1,0 +1,86 @@
+From 194c46bc14b54dd14519460db2d9a2db338b6649 Mon Sep 17 00:00:00 2001
+From: Ferdinand Vanmaele <ferdinand-joseph.vanmaele@uni-a.de>
+Date: Mon, 7 Dec 2026 23:25:07 +0100
+Subject: [PATCH] [clangd] Background index: an unlisted TU above a changed
+ file rewritten
+
+A file whose shard is flagged as a TU but which the compile database no
+longer lists (a source now part of a unity build) is not reindexed when a
+header it includes changes (T-184). Its shard kept the references it
+resolved against the header's old content, and the listed TU that
+includes it did not rewrite it either.
+
+Such a file is now marked like a header above the change: the first
+listed TU reindexed that includes it rewrites its shard, as a file it
+includes, so the shard is no longer flagged as a TU
+(emacs-cpp T-249, D-262).
+---
+ clang-tools-extra/clangd/index/Background.cpp  | 18 +++++++++++-------
+ .../clangd/unittests/BackgroundIndexTests.cpp  | 11 +++++++++--
+ 2 files changed, 20 insertions(+), 9 deletions(-)
+
+diff --git a/clang-tools-extra/clangd/index/Background.cpp b/clang-tools-extra/clangd/index/Background.cpp
+index fb75843..84f454d 100644
+--- a/clang-tools-extra/clangd/index/Background.cpp
++++ b/clang-tools-extra/clangd/index/Background.cpp
+@@ -869,23 +869,27 @@ BackgroundIndex::loadProject(std::vector<std::string> MainFiles) {
+   // part of a unity build, a removed or excluded one), which would be indexed
+   // with an inferred command (emacs-cpp T-184, D-249). Every reached TU was
+   // looked up above (a reached file's shard has include edges and the flag).
++  // Such a file is marked like a header instead: a listed TU that includes it
++  // rewrites its shard, as a file it includes (emacs-cpp T-249, D-262).
+   FilesReaching Reached = filesReaching(Result, StaleShards);
+-  if (!Reached.Headers.empty()) {
+-    vlog("Rewriting the shards of {0} headers that include changed files",
+-         Reached.Headers.size());
+-    std::lock_guard<std::mutex> Lock(ReindexingMu);
+-    for (PathRef Header : Reached.Headers)
+-      AboveChanged.insert(Header);
+-  }
++  std::vector<PathRef> Above = Reached.Headers;
+   size_t Reaching = 0;
+   for (PathRef TU : Reached.TUs) {
+     if (!ListedTUs.contains(TU)) {
+       vlog("Not reindexing {0}: the compile database does not list it", TU);
++      Above.push_back(TU);
+       continue;
+     }
+     TUsToIndex.insert(TU);
+     ++Reaching;
+   }
++  if (!Above.empty()) {
++    vlog("Rewriting the shards of {0} files that include changed files",
++         Above.size());
++    std::lock_guard<std::mutex> Lock(ReindexingMu);
++    for (PathRef File : Above)
++      AboveChanged.insert(File);
++  }
+   if (Reaching)
+     log("Reindexing {0} files that include changed files", Reaching);
+ 
+diff --git a/clang-tools-extra/clangd/unittests/BackgroundIndexTests.cpp b/clang-tools-extra/clangd/unittests/BackgroundIndexTests.cpp
+index 4c4f83a..950436a 100644
+--- a/clang-tools-extra/clangd/unittests/BackgroundIndexTests.cpp
++++ b/clang-tools-extra/clangd/unittests/BackgroundIndexTests.cpp
+@@ -675,9 +675,16 @@ TEST(NavigationFromShard, ChangedHeaderReindexesOnlyTheDatabasesTUs) {
+                       BackgroundIndex::Options{});
+   CDB.announce({Command(UnityPath)});
+   ASSERT_TRUE(Idx.blockUntilIdleForTest());
+-  // U.cc, the database's TU, is indexed again; B.cc not on its own.
++  // U.cc, the database's TU, is indexed again; B.cc not on its own, but its
++  // shard, whose references name foo(int), is rewritten by U.cc's run as a
++  // file U.cc includes (T-249, review 0185 B#2, D-262): once, not a TU.
+   EXPECT_EQ(MSS.Stores.lookup(UnityPath), 1u);
+-  EXPECT_EQ(MSS.Stores.lookup(BPath), 0u);
++  EXPECT_EQ(MSS.Stores.lookup(BPath), 1u);
++  auto B = MSS.loadShard(BPath);
++  ASSERT_TRUE(B && B->Sources);
++  auto Node = B->Sources->find(URI::create(BPath).toString());
++  ASSERT_NE(Node, B->Sources->end());
++  EXPECT_FALSE(Node->getValue().Flags & IncludeGraphNode::SourceFlag::IsTU);
+ }
+ 
+ TEST(NavigationFromShard, CommandCheckReindexesOnlyTheDatabasesTUs) {
+-- 
+2.56.1
+
