@@ -1,0 +1,281 @@
+From 3a7c64d98c40e5a81e9c311dbe353268c172aa9d Mon Sep 17 00:00:00 2001
+From: Ferdinand Vanmaele <ferdinand-joseph.vanmaele@uni-a.de>
+Date: Mon, 7 Dec 2026 10:26:32 +0100
+Subject: [PATCH] [clangd] Index navigation: answer only while the last parse
+ is the draft
+
+The server's dynamic index holds an open file's locations from its last
+parse. After an edit that moves lines and an undo back to the stored
+content, the draft matches the shard again but the dynamic index (above
+the stored one) still holds the edited draft's lines until the next
+parse ends; the index path answered with those. The server now records
+the digest of each open file's last indexed parse and leaves navigation
+to the AST while the draft differs from it; before any parse the shard
+answers as before (emacs-cpp T-180, D-245).
+
+Test: IndexAnswersOnlyWhileTheLastParseIsTheDraft (dynamic index on).
+---
+ clang-tools-extra/clangd/ClangdServer.cpp     |  46 +++++++-
+ clang-tools-extra/clangd/ClangdServer.h       |  19 ++++
+ .../clangd/unittests/BackgroundIndexTests.cpp | 102 ++++++++++++++++++
+ 3 files changed, 163 insertions(+), 4 deletions(-)
+
+diff --git a/clang-tools-extra/clangd/ClangdServer.cpp b/clang-tools-extra/clangd/ClangdServer.cpp
+index 94a34b7..be7702c 100644
+--- a/clang-tools-extra/clangd/ClangdServer.cpp
++++ b/clang-tools-extra/clangd/ClangdServer.cpp
+@@ -140,13 +140,16 @@ static constexpr trace::Metric TweakAvailable(
+ 
+ // Update the FileIndex with new ASTs and plumb the diagnostics responses.
+ struct UpdateIndexCallbacks : public ParsingCallbacks {
++  using ParsedDraftsFn = std::function<void(PathRef, FileDigest)>;
+   UpdateIndexCallbacks(FileIndex *FIndex,
+                        ClangdServer::Callbacks *ServerCallbacks,
+                        const ThreadsafeFS &TFS, AsyncTaskRunner *Tasks,
+-                       bool CollectInactiveRegions)
++                       bool CollectInactiveRegions,
++                       ParsedDraftsFn OnMainIndexed = nullptr)
+       : FIndex(FIndex), ServerCallbacks(ServerCallbacks), TFS(TFS),
+         Stdlib{std::make_shared<StdLibSet>()}, Tasks(Tasks),
+-        CollectInactiveRegions(CollectInactiveRegions) {}
++        CollectInactiveRegions(CollectInactiveRegions),
++        OnMainIndexed(std::move(OnMainIndexed)) {}
+ 
+   void onPreambleAST(
+       PathRef Path, llvm::StringRef Version, CapturedASTCtx ASTCtx,
+@@ -206,8 +209,13 @@ struct UpdateIndexCallbacks : public ParsingCallbacks {
+   }
+ 
+   void onMainAST(PathRef Path, ParsedAST &AST, PublishFn Publish) override {
+-    if (FIndex)
++    if (FIndex) {
+       FIndex->updateMain(Path, AST);
++      if (OnMainIndexed) {
++        const auto &SM = AST.getSourceManager();
++        OnMainIndexed(Path, digest(SM.getBufferData(SM.getMainFileID())));
++      }
++    }
+ 
+     if (ServerCallbacks)
+       Publish([&]() {
+@@ -244,6 +252,7 @@ private:
+   std::shared_ptr<StdLibSet> Stdlib;
+   AsyncTaskRunner *Tasks;
+   bool CollectInactiveRegions;
++  ParsedDraftsFn OnMainIndexed;
+ };
+ 
+ class DraftStoreFS : public ThreadsafeFS {
+@@ -320,7 +329,11 @@ ClangdServer::ClangdServer(const GlobalCompilationDatabase &CDB,
+                         std::make_unique<UpdateIndexCallbacks>(
+                             DynamicIdx.get(), Callbacks, TFS,
+                             IndexTasks ? &*IndexTasks : nullptr,
+-                            PublishInactiveRegions));
++                            PublishInactiveRegions,
++                            [Parsed = LastParsed](PathRef File,
++                                                  FileDigest Digest) {
++                              Parsed->set(File, Digest);
++                            }));
+   // Adds an index to the stack, at higher priority than existing indexes.
+   auto AddIndex = [&](SymbolIndex *Idx) {
+     if (this->Index != nullptr) {
+@@ -535,7 +548,26 @@ ClangdServer::createConfiguredContextProvider(const config::Provider *Provider,
+   };
+ }
+ 
++void ClangdServer::ParsedDrafts::set(PathRef File, FileDigest Digest) {
++  std::lock_guard<std::mutex> Lock(Mu);
++  Digests[File] = Digest;
++}
++
++void ClangdServer::ParsedDrafts::forget(PathRef File) {
++  std::lock_guard<std::mutex> Lock(Mu);
++  Digests.erase(File);
++}
++
++std::optional<FileDigest> ClangdServer::ParsedDrafts::get(PathRef File) const {
++  std::lock_guard<std::mutex> Lock(Mu);
++  auto It = Digests.find(File);
++  if (It == Digests.end())
++    return std::nullopt;
++  return It->second;
++}
++
+ void ClangdServer::removeDocument(PathRef File) {
++  LastParsed->forget(File);
+   DraftMgr.removeDraft(File);
+   WorkScheduler->remove(File);
+   if (SchedulerCDB)
+@@ -983,6 +1015,12 @@ ClangdServer::navigationShard(PathRef File,
+     vlog("Navigation in {0} needs the AST: the file is not open", File);
+     return std::nullopt;
+   }
++  // The server's index answers this file's locations from its last parse.
++  if (auto Parsed = LastParsed->get(File); Parsed && *Parsed != digest(*Draft)) {
++    vlog("Navigation in {0} needs the AST: its last parse is of another draft",
++         File);
++    return std::nullopt;
++  }
+   std::shared_ptr<IndexFileIn> Shard = BackgroundIdx->loadShard(File);
+   if (!Shard) {
+     vlog("Navigation in {0} needs the AST: no stored index shard", File);
+diff --git a/clang-tools-extra/clangd/ClangdServer.h b/clang-tools-extra/clangd/ClangdServer.h
+index f436b78..0fe041f 100644
+--- a/clang-tools-extra/clangd/ClangdServer.h
++++ b/clang-tools-extra/clangd/ClangdServer.h
+@@ -21,6 +21,7 @@
+ #include "ModulesBuilder.h"
+ #include "Protocol.h"
+ #include "SemanticHighlighting.h"
++#include "SourceCode.h"
+ #include "TUScheduler.h"
+ #include "XRefs.h"
+ #include "index/Background.h"
+@@ -39,6 +40,7 @@
+ #include <atomic>
+ #include <functional>
+ #include <memory>
++#include <mutex>
+ #include <optional>
+ #include <string>
+ #include <tuple>
+@@ -587,6 +589,23 @@ private:
+   // Callbacks::onIncluderCommandsKnown was called and
+   // reparseFilesGivenIncluders has not run since.
+   std::atomic<bool> ReparseAsked{false};
++  /// The digest of the text each open file's last parse put into the dynamic
++  /// index. The server's index answers a file's locations from that parse, so
++  /// navigation from the index answers only while the draft is that text, or
++  /// before any parse (emacs-cpp T-180): after an undo back to the stored
++  /// content the dynamic index still holds the previous draft's lines.
++  class ParsedDrafts {
++  public:
++    void set(PathRef File, FileDigest Digest);
++    void forget(PathRef File);
++    std::optional<FileDigest> get(PathRef File) const;
++
++  private:
++    mutable std::mutex Mu;
++    llvm::StringMap<FileDigest> Digests;
++  };
++  // Shared with the parse callbacks WorkScheduler owns.
++  std::shared_ptr<ParsedDrafts> LastParsed = std::make_shared<ParsedDrafts>();
+   std::optional<TUScheduler> WorkScheduler;
+   // Invalidation policy used for actions that we assume are "transient".
+   TUScheduler::ASTActionInvalidation Transient;
+diff --git a/clang-tools-extra/clangd/unittests/BackgroundIndexTests.cpp b/clang-tools-extra/clangd/unittests/BackgroundIndexTests.cpp
+index 8f479a3..7b55e80 100644
+--- a/clang-tools-extra/clangd/unittests/BackgroundIndexTests.cpp
++++ b/clang-tools-extra/clangd/unittests/BackgroundIndexTests.cpp
+@@ -2413,6 +2413,108 @@ TEST_F(BackgroundIndexTest, NavigationFromIndexOnlyWithItsOptionAnsweredOnce) {
+   llvm::sys::fs::remove_directories(Root);
+ }
+ 
++// emacs-cpp T-180 (D-245): after an undo back to the stored content the
++// dynamic index still holds the last parsed draft's lines, and the server's
++// index puts it on top. Navigation from the index answers only while the
++// file's last parse was of the current draft (or before any parse).
++TEST_F(BackgroundIndexTest, IndexAnswersOnlyWhileTheLastParseIsTheDraft) {
++  T189Log Log;
++  LoggingSession Session(Log);
++  llvm::SmallString<128> Temp, Root;
++  ASSERT_FALSE(llvm::sys::fs::createUniqueDirectory("clangd-t180", Temp));
++  ASSERT_FALSE(llvm::sys::fs::real_path(Temp, Root));
++  std::string Main = (Root + "/A.cc").str();
++  Annotations Code(R"cpp(
++    int $def[[foo]]() { return 1; }
++    int y = ^foo();
++  )cpp");
++  std::string Edited = "// edited\n// twice\n" + Code.code().str();
++  ASSERT_TRUE(writeT189File(Main, Code.code()));
++  ASSERT_TRUE(writeT189File((Root + "/compile_commands.json").str(),
++                            "[{\"directory\": \"" + Root.str().str() +
++                                "\", \"file\": \"" + Main +
++                                "\", \"command\": \"clang++ -c " + Main +
++                                "\"}]"));
++  RealThreadsafeFS FS;
++  DirectoryBasedGlobalCompilationDatabase::Options DBOpts(FS);
++  DirectoryBasedGlobalCompilationDatabase Base(DBOpts);
++  OverlayCDB CDB(&Base, /*FallbackFlags=*/{}, CommandMangler::forTests());
++  // While Hold, the file's AST worker waits (each of its tasks asks for the
++  // context on its thread) until the index path has answered or declined.
++  std::atomic<bool> Hold{false};
++  auto IndexDone = [&] {
++    return Log.count("answered from the index shard") +
++           Log.count("its last parse is of another draft");
++  };
++  std::atomic<unsigned> HoldUntil{0};
++  auto Opts = ClangdServer::optsForTest();
++  Opts.BackgroundIndex = true;
++  // As clangd runs: the open files' parses in an index above the stored one.
++  Opts.BuildDynamicSymbolIndex = true;
++  Opts.ContextProvider = [&](PathRef) {
++    llvm::SmallString<64> Thread;
++    llvm::get_thread_name(Thread);
++    if (Hold && Thread.str().starts_with("ASTWorker:")) {
++      auto Until = std::chrono::steady_clock::now() + std::chrono::seconds(10);
++      while (IndexDone() < HoldUntil &&
++             std::chrono::steady_clock::now() < Until)
++        std::this_thread::sleep_for(std::chrono::milliseconds(10));
++    }
++    return Context::current().clone();
++  };
++  {
++    // The first session writes A.cc's shard (under Root/.cache).
++    ClangdServer Server(CDB, FS, Opts);
++    Server.addDocument(Main, Code.code());
++    ASSERT_TRUE(Server.blockUntilIdleForTest());
++  }
++  Opts.NavigationFromIndex = true;
++  ClangdServer Server(CDB, FS, Opts);
++  // An edit, parsed: the dynamic index holds A.cc two lines lower.
++  Server.addDocument(Main, Edited, "1");
++  ASSERT_TRUE(Server.blockUntilIdleForTest());
++  // A definition request with the AST worker held until the index path is
++  // done; returns the answer.
++  auto Locate = [&] {
++    HoldUntil = IndexDone() + 1;
++    Hold = true;
++    std::vector<LocatedSymbol> Got;
++    Notification Answered;
++    Server.locateSymbolAt(
++        Main, Code.point(),
++        [&](llvm::Expected<std::vector<LocatedSymbol>> Result) {
++          if (!Result)
++            ADD_FAILURE() << llvm::toString(Result.takeError());
++          else
++            Got = std::move(*Result);
++          Answered.notify();
++        });
++    Answered.wait();
++    Hold = false;
++    EXPECT_TRUE(Server.blockUntilIdleForTest());
++    return Got;
++  };
++  auto IsFoo = [&](const std::vector<LocatedSymbol> &Got) {
++    return Got.size() == 1 && Got[0].PreferredDeclaration.uri.file() == Main &&
++           Got[0].PreferredDeclaration.range == Code.range("def");
++  };
++  // Undo back to the stored content; its parse waits behind the hold.
++  unsigned Declined = Log.count("its last parse is of another draft");
++  unsigned FromIndex = Log.count("answered from the index shard");
++  HoldUntil = IndexDone() + 1;
++  Hold = true;
++  Server.addDocument(Main, Code.code(), "2");
++  auto Got = Locate();
++  EXPECT_TRUE(IsFoo(Got));
++  EXPECT_EQ(Log.count("its last parse is of another draft"), Declined + 1);
++  EXPECT_EQ(Log.count("answered from the index shard"), FromIndex);
++  // Once the stored content is parsed, the index answers again.
++  Got = Locate();
++  EXPECT_TRUE(IsFoo(Got));
++  EXPECT_EQ(Log.count("answered from the index shard"), FromIndex + 1);
++  llvm::sys::fs::remove_directories(Root);
++}
++
+ // 0005's database when the includer the index knows has no command of its
+ // own (it left the compile database): the header keeps the guessed command,
+ // reported as a guess, and is not reported as one an includer would fix.
+-- 
+2.56.1
+

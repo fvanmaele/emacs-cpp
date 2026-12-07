@@ -733,6 +733,8 @@ Known defects: none yet (nothing built).
   index path answers only when the file's last parse was of the current draft, or there
   was none; otherwise the parse answers. Case against: after an undo back to the stored
   content `M-.` waits for the reparse; the server tracks the version its index saw.
+  Built 2026-12-07 as patch 0036 (T-180, 0180): the digest of each open file's last
+  indexed parse, for definitions and references.
 - DECIDED D-244 (owner 2026-12-07: "Measure and compare practical cases for (a) and
   (b)" for O-114; T-223, T-179): before the ruling, O-114's (a) (a reindex rewrites the
   shards of every header above a changed one) and (b) (a closure check per query) are
@@ -3732,8 +3734,8 @@ list is offered when the owner asks where things stand.
   unchanged header's (`BackgroundIndex::update` writes a header only when its digest
   changed), so its references name the old symbol, across sessions, until the header
   itself changes. ClangdTests `HeaderShardFollowsAChangedHeaderItIncludes`
-  (`next/T-179-test.patch`): mid.h's shard names `f(long)`. Options:
-  Measured 2026-12-07 on RMO's copy with prototypes (T-223, 0179), asked again:
+  (`next/T-179-test.patch`): mid.h's shard names `f(long)`. Options, measured 2026-12-07
+  on RMO's copy with prototypes (T-223, 0179), asked again:
   (a) a reindexed TU also rewrites the shards of its files that include a changed file,
   directly or not (the TU's include graph), each by one TU. Measured: 3, 8 and 25 more
   shards (33, 98, 254 KB) for a leaf, a mid-level and the most included header; the
