@@ -3312,6 +3312,48 @@ list is offered when the owner asks where things stand.
   the Mac. Nothing on Arch. Findings in; O-92 -> D-210.
 
 ## Open questions ledger (LIVING)
+- O-128 (OPEN 2026-12-07; T-158, D-213, D-119): `C-c l s` with an abbreviated
+  qualifier ranks every loose match alike: a symbol whose scope is not the query's
+  exact one gets one penalty (`InBaseClass`), however well each segment matched
+  (`looseScopeMatch` only says yes or no), so "geom::vert" ranks
+  `GeometryInfo::vertices_per_cell` by its name alone among all scopes that match.
+  D-213 deferred it until a measurement as S15. Proposed spike S29 (loose-qualifier
+  rank), on RMO with deal.II's library index: 20 qualified names RMO's sources use,
+  each abbreviated to the first three or four letters of every segment; the intended
+  symbol's rank today and with the qualifier's fuzzy score added to the relevance (a
+  prototype in the spike's own clangd build). Criteria: (1) with the score, the
+  intended symbol among the first 5 for at least 18 of 20; (2) today's ranks recorded
+  (if today meets (1), T-158 is dropped); (3) an exact-scope match still ranks above
+  every loose one; (4) reply time at 10000 results within 10 % of today's (median of 5).
+  Options:
+  (a) run S29 now (about half a working day, a clangd build in scratch). Against: no
+  bad ranking has been seen in use; the work may confirm the flat ranking is enough.
+  (b) defer T-158 until a loose query ranks badly in use; S29 stays written here.
+  Against: a bad ranking may go unnoticed (the right symbol is in the list, lower).
+  (c) drop T-158; the flat ranking accepted in DESIGN 7. Against: closes the question
+  without the measurement D-213 asked for.
+  Recommendation: (b).
+- O-127 (OPEN 2026-12-07; T-156, D-214, 0174): a header's includer is recorded once per
+  session (the first translation unit that reaches it, `recordIncluders`); when that
+  file leaves the compile database during the session (a reconfigure that drops it),
+  the header keeps clangd's guessed command (ClangdTests
+  `IncluderWithoutACommandLeavesTheGuess`, `next/T-189-test.patch`). At the next start
+  the record comes from the files the database lists (the loader reads only their
+  shards; read in `loadProject`, not tested), and a preset switch restarts clangd
+  (D-018). Options:
+  (a) keep up to four includers per header and give the header the first with a
+  command of its own. Against: more memory per header (deal.II's tree: thousands of
+  headers, about 100 bytes per path); the header's flags may come from another flag
+  group than before (T-183's case).
+  (b) when a file's command leaves the database, forget it as includer and record
+  another from the stored shards' include graphs (patch 0022's walk, kept after the
+  load). Against: the graph kept in memory for the session; a second path that
+  records includers.
+  (c) as today, the limit written in DESIGN 7.4: the guess until the next start.
+  Against: a header parsed with guessed flags for the rest of that session, without
+  the reparse T-203 gives once an includer is known.
+  Recommendation: (c): the case needs a reconfigure that drops a file while its header
+  is open, and a restart ends it.
 - O-126 (OPEN 2026-12-07; T-222, D-212, 0174): with the cursor on a destructor's name
   after `~` (`b.~Base()`, `Derived::~Derived()`), the shard's reference there is the
   class's, so the index path lists the class's references; the parse lists the
