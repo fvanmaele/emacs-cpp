@@ -677,6 +677,7 @@ Known defects: none yet (nothing built).
   changed command only when the compile database lists it (a command not inferred), as
   D-249 for the TUs reached from a changed file. Case against: an unlisted TU's shard
   keeps its old command (navigation from the index declines it, as before).
+  Built 2026-12-07 as patch 0042 (T-229, 0180).
 - DECIDED D-264 (owner 2026-12-07: "(a) As built" for O-132; T-178, D-243): a
   workspace-symbol query holding `<` stays without mid-word matches, operator names too
   (patch 0031): `<<`, `<`, `op<<` find the operators, `r<<` and `tor<<` nothing. Case

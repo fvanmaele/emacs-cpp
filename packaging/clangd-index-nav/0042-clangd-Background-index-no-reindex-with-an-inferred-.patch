@@ -1,0 +1,100 @@
+From 9b60d8065a72c2e0f39fe87305c56546eb149354 Mon Sep 17 00:00:00 2001
+From: Ferdinand Vanmaele <ferdinand-joseph.vanmaele@uni-a.de>
+Date: Mon, 7 Dec 2026 14:14:30 +0100
+Subject: [PATCH] [clangd] Background index: no reindex with an inferred
+ command
+
+The shard load reindexes a TU whose stored command differs from its
+current one. A TU the database no longer lists (a source now part of a
+unity build) gets an inferred command, which never matches the stored
+one (interpolation drops the output file): it was indexed once with
+that command. It is now left out, as a TU reached from a changed file
+is (emacs-cpp T-229, D-265).
+
+Test: CommandCheckReindexesOnlyTheDatabasesTUs.
+---
+ clang-tools-extra/clangd/index/Background.cpp | 10 ++--
+ .../clangd/unittests/BackgroundIndexTests.cpp | 46 +++++++++++++++++++
+ 2 files changed, 53 insertions(+), 3 deletions(-)
+
+diff --git a/clang-tools-extra/clangd/index/Background.cpp b/clang-tools-extra/clangd/index/Background.cpp
+index ea5cebc..eaeac6d 100644
+--- a/clang-tools-extra/clangd/index/Background.cpp
++++ b/clang-tools-extra/clangd/index/Background.cpp
+@@ -729,9 +729,13 @@ BackgroundIndex::loadProject(std::vector<std::string> MainFiles) {
+     if (ContextProvider)
+       WithProvidedContext.emplace(ContextProvider(LS.AbsolutePath));
+     auto Current = CDB.getCompileCommand(LS.AbsolutePath);
+-    if (Current && Current->Heuristic.empty())
+-      ListedTUs.insert(LS.AbsolutePath);
+-    if (!Current || shardCommandMatches(*LS.Shard, Current))
++    // A TU the database no longer lists gets an inferred command, which never
++    // matches the stored one (interpolation drops the output file): it is not
++    // indexed with it (emacs-cpp T-229, D-265), as below (T-184, D-249).
++    if (!Current || !Current->Heuristic.empty())
++      continue;
++    ListedTUs.insert(LS.AbsolutePath);
++    if (shardCommandMatches(*LS.Shard, Current))
+       continue;
+     vlog("Reindexing {0}: its shard was indexed with another compile command",
+          LS.AbsolutePath);
+diff --git a/clang-tools-extra/clangd/unittests/BackgroundIndexTests.cpp b/clang-tools-extra/clangd/unittests/BackgroundIndexTests.cpp
+index ea4703b..da15386 100644
+--- a/clang-tools-extra/clangd/unittests/BackgroundIndexTests.cpp
++++ b/clang-tools-extra/clangd/unittests/BackgroundIndexTests.cpp
+@@ -680,6 +680,52 @@ TEST(NavigationFromShard, ChangedHeaderReindexesOnlyTheDatabasesTUs) {
+   EXPECT_EQ(MSS.Stores.lookup(BPath), 0u);
+ }
+ 
++TEST(NavigationFromShard, CommandCheckReindexesOnlyTheDatabasesTUs) {
++  // T-229 (emacs-cpp, D-265): patch 0024 reindexes a TU whose stored command
++  // differs from its current one. B.cc was a TU of its own, with a flag of its
++  // own; now only U.cc's unity build includes it and the database no longer
++  // lists it: its inferred command never matches the stored one.
++  MockFS FS;
++  llvm::StringMap<std::string> Storage;
++  size_t CacheHits = 0;
++  MemoryShardStorage MSS(Storage, CacheHits);
++  std::string HeaderPath = testPath("root/foo.h");
++  std::string UnityPath = testPath("root/U.cc");
++  std::string BPath = testPath("root/B.cc");
++  FS.Files[HeaderPath] = "int foo(int);";
++  FS.Files[BPath] = "#include \"foo.h\"\nint y = foo(1);";
++  FS.Files[UnityPath] = "#include \"B.cc\"\n";
++  auto Command = [&](const std::string &Main,
++                     std::vector<std::string> Flags = {}) {
++    tooling::CompileCommand Cmd;
++    Cmd.Filename = Main;
++    Cmd.Directory = testPath("root");
++    Cmd.CommandLine = {"clang++"};
++    for (auto &Flag : Flags)
++      Cmd.CommandLine.push_back(Flag);
++    Cmd.CommandLine.push_back(Main);
++    return Cmd;
++  };
++  {
++    InferringCDB CDB(UnityPath);
++    BackgroundIndex Idx(FS, CDB, [&](llvm::StringRef) { return &MSS; },
++                        BackgroundIndex::Options{});
++    CDB.announce({Command(BPath, {"-DB_OWN"})});
++    ASSERT_TRUE(Idx.blockUntilIdleForTest());
++    CDB.announce({Command(UnityPath)});
++    ASSERT_TRUE(Idx.blockUntilIdleForTest());
++  }
++  MSS.Stores.clear();
++  InferringCDB CDB(UnityPath);
++  BackgroundIndex Idx(FS, CDB, [&](llvm::StringRef) { return &MSS; },
++                      BackgroundIndex::Options{});
++  CDB.announce({Command(UnityPath)});
++  ASSERT_TRUE(Idx.blockUntilIdleForTest());
++  // Nothing changed on disk; B.cc is not indexed with an inferred command.
++  EXPECT_EQ(MSS.Stores.lookup(BPath), 0u);
++  EXPECT_EQ(MSS.Stores.lookup(UnityPath), 0u);
++}
++
+ TEST(NavigationFromShard, ShardOfAnotherCommandIsReindexed) {
+   // T-212: A.cc and C.cc were indexed with -DONE and are now compiled with
+   // -DTWO (as an SDK or LLVM update changes what clangd adds to every
+-- 
+2.56.1
+
