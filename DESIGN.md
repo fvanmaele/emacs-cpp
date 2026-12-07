@@ -356,6 +356,11 @@ Observed on the owner's Mac, 2026-10-09 (D-050):
   (`ruff`), no new package source. Build: T-124. DEFERRED 2026-10-21 (owner: "until
   performance with ty alone becomes an actual problem, due to additional maintenance
   overhead from ignore lists").
+- DECIDED D-259 (owner 2026-12-07: "(c) Close; patch if seen" for O-129; T-025, D-045,
+  D-182): T-025 closed: debugpy started within dape's fixed 3 s connect wait in 10 of 10
+  loaded runs on the Mac (RESEARCH_python_macos 5); a dape patch file making the wait
+  longer is written when "Unable to connect to dap server" is seen again. Case against:
+  the owner meets that failure once before the patch exists.
 - DECIDED D-055 (owner 2026-10-09, T-024): defaults that differ by platform live in one
   file per platform (NEW, `lisp/defaults-<platform>.el`), loaded by `init.el` for
   `system-type` before the modules; they hold choices only, e.g. the debugger offered
@@ -391,6 +396,18 @@ Observed on the owner's Mac, 2026-10-09 (D-050):
   (a theme-proof colour on one face is a choice, on `default` it hides the theme).
   Built 2026-12-07 (T-165, 0176): `emacs-cpp-ui-check-default-face` in
   `lisp/init-ui.el`, called in `init.el` right after `custom.el` loads.
+- DECIDED D-260 (owner 2026-12-07: "(a)+(c) Doctor + warning" for O-130; T-026, T-226,
+  T-227; DESIGN 4 principle 1, D-003): (a) every check the modules make, at startup and
+  on use, becomes a named function in one file that loads no package
+  (`lisp/emacs-cpp-checks.el`, NEW); the modules call them, so startup stops as today;
+  `make doctor` runs them all in `emacs --batch`, before or after `make packages`, with
+  the checks nothing makes today (a shadowing init file, the two links pointing at this
+  clone, submodules at their pins, `emacs-cpp-clangd-program` the patched build), lists
+  each failure with its fix and exits 1 on any. (c) `early-init.el` warns when
+  `~/.emacs`, `~/.emacs.el`, `~/_emacs` or `~/.emacs.d/init.elc` exists (it still loads
+  with `~/.emacs`, tried 2026-12-07). No setup script (option (b)). Case against: it
+  helps mainly at a new install, and both machines are set up; nine files touched and a
+  test per check; two places name the shadowing files.
 - DECIDED D-041 (owner 2026-10-08): built-in `recentf-mode` is on, 200 files, Emacs's
   state files under `~/.emacs.d/.cache/` left out. `C-x b` (consult) lists recent
   files below the buffers, `C-x C-r` is `consult-recent-file` (instead of
@@ -541,6 +558,11 @@ Known defects: none yet (nothing built).
   a generated project (header, two sources, `geom` to `shapes`): header and source
   moved, `geom::` and `::geom::` in main.cc replaced through the list; saved, it built
   and ran. Built (T-072, 0065).
+- DECIDED D-253 (owner 2026-12-07: "(a) Response file" for O-123; T-201, D-097): `C-c l
+  N` passes the sources to clang-change-namespace in a response file (`@file`), written
+  next to the project's `compile_commands.json` and removed when the run ends; the
+  config's only write into a build directory. Case against: a run killed before its end
+  leaves the file there.
 - DECIDED D-026 (owner 2026-10-08, after S8 PASS): the config keeps clangd and can run
   the patched clangd that answers navigation from its index (O-11):
   `emacs-cpp-clangd-program` nil = system clangd; a path = that program with
@@ -645,6 +667,73 @@ Known defects: none yet (nothing built).
   Built in T-033 (0042, pkgrel 7): on RMO (Mac) one session rewrote the five flagged
   shards; after a restart their first `M-.` took 5 ms - 2.7 s instead of 7.4 - 12.6 s;
   ClangdTests 1414 / 1414. pkgrel 7 on Arch, S9 run 4 unchanged (owner 2026-10-09).
+- DECIDED D-258 (owner 2026-12-07: "(b) Defer until seen" for O-128; T-158, D-213): the
+  loose qualifier's flat rank stays; T-158 waits until a loose qualified query ranks
+  badly in use; spike S29 stays written in O-128 with its criteria. Case against: a bad
+  ranking may go unnoticed (the right symbol is in the list, lower).
+- DECIDED D-257 (owner 2026-12-07: "(c) Keep, document" for O-127; T-156, D-214): a
+  header whose recorded includer leaves the compile database during a session keeps
+  clangd's guessed command until clangd restarts (`C-c l P`, a preset switch); a limit,
+  DESIGN 7.4. Case against: guessed flags for that header for the rest of the session.
+- DECIDED D-256 (owner 2026-12-07: "(b) Decline, parse answers" for O-126; T-222): the
+  index path answers nothing at a name that follows `~`; the parse answers, as on `~`
+  itself. Case against: those sites wait for the parse.
+- DECIDED D-255 (owner 2026-12-07: "(b) Patch: cut at limit" for O-125; T-186; corrects
+  D-213's case against): a qualified workspace symbol query still asks the index for 5
+  times its limit and its results are cut at the limit (a clangd patch). Case against:
+  stock's answer to every qualified query changes (100 instead of 500 at clangd's
+  default limit); one more patch to carry.
+- DECIDED D-252 (owner 2026-12-07: "(a)+(c) Hold, speed load" for O-122; T-221, T-225,
+  0173): (a) the patched clangd holds an answer from the parse (`M-?`, and `M-.` when
+  the definition lies in another file) until the stored shards load, then answers from
+  the parse merged with them, the hold ended as D-236's wait; (c) the patched build's
+  later shard load (0.4 - 0.7 s after an unpatched build's of the same release) is
+  placed and, if a patch causes it, removed. Case against: the first answer comes as
+  late as the shard load (at most 2.9 s on RMO; Arch and deal.II UNVERIFIED); a patch
+  of the cross-file answer paths stock leaves alone.
+- DECIDED D-251 (owner 2026-12-07: "(a) Read in config" for O-121; T-187): navigation
+  from the index asks the compile database inside the file's config context (the
+  includer's for a header), as the background index does. Case against: a config
+  evaluation per navigation request (clangd caches parsed `.clangd` files; cost
+  UNVERIFIED).
+- DECIDED D-250 (owner 2026-12-07: "(a) Resolve real path" for O-120; T-185, D-114):
+  the server resolves a file's real path before it loads the file's shard. Case
+  against: a path resolution per navigation request (a few `lstat` calls; under an
+  on-access scanner UNVERIFIED).
+- DECIDED D-249 (owner 2026-12-07: "(a) Only listed TUs" for O-119; T-184, D-219): a
+  TU reached from a changed header is queued for reindexing only when the compile
+  database lists it (a command not inferred). Case against: a source listed only by
+  interpolation is left out (none is indexed as a TU in the first place).
+- DECIDED D-248 (owner 2026-12-07: "(b) With the fixes" for O-118; T-177, D-207): the
+  pin moves to LLVM 23.1.7 in the pkgrel that carries the fixes ruled 2026-12-07, one
+  rebuild and one install per machine. Case against: the pin stays two releases behind
+  until then; a 23.1.8 meanwhile restarts the check.
+- DECIDED D-247 (owner 2026-12-07: "(b) Decline, parse answers" for O-117; T-182): the
+  index path answers nothing at a method's declaration that has overrides; the parse
+  answers (stock lists a pure virtual method's overrides). Case against: `M-.` there
+  waits for the parse.
+- DECIDED D-246 (owner 2026-12-07: "(a) Drop constructor" for O-116; T-181, D-212): the
+  index path drops a constructor where another symbol is referenced at the same range
+  (the class at a call, the variable at `Abc a(1)`); a form the tests show differing
+  from stock's declines and the parse answers. Case against: a rule over index data
+  that must match stock's choice in every form (three forms tested).
+- DECIDED D-245 (owner 2026-12-07: "(b) Index only if current" for O-115; T-180): the
+  index path answers only when the file's last parse was of the current draft, or there
+  was none; otherwise the parse answers. Case against: after an undo back to the stored
+  content `M-.` waits for the reparse; the server tracks the version its index saw.
+- DECIDED D-244 (owner 2026-12-07: "Measure and compare practical cases for (a) and
+  (b)" for O-114; T-223, T-179): before the ruling, O-114's (a) (a reindex rewrites the
+  shards of every header above a changed one) and (b) (a closure check per query) are
+  measured on practical cases. Case against: stale header shards answer until then.
+- DECIDED D-243 (owner 2026-12-07: "(a) Plain fuzzy" for O-113; T-178, D-213): a
+  workspace symbol query holding `~` or `<` is matched without mid-word matches, by the
+  fuzzy match over the full name, as before patch 0019. Case against: no mid-word
+  matches for such a query.
+- DECIDED D-241 (owner 2026-12-07: "(b) Release slot" for O-111; T-224, T-188, D-238): a
+  header waiting for its includer gives its parse slot back while it waits and takes
+  one again before it parses (a new patch). Case against: one more patch in
+  `TUScheduler.cpp`'s run loop beside 0023 and 0028; the waiting headers' parses then
+  compete with the sources already running.
 - DECIDED D-240 (owner 2026-12-06: "O-110 (d), add some make install or similar so this
   can be easily done"; T-218, 0165, T-219; amends D-052, D-239): the Mac's patched clangd
   lives in `/opt/clangd-index-nav`, Arch's path (`/opt` root:wheel 755), excluded from
@@ -1013,7 +1102,9 @@ Known defects: none yet (nothing built).
   loose qualifier's flat ranking (T-158, needs a measurement as S15). Not taken: byte
   counts for non-ASCII queries, FuzzyMatcher's 127-character word limit, the remote
   index (not built, `CLANGD_ENABLE_REMOTE=OFF`). Case against: `C-c l s` with a
-  qualifier may list up to 10000 symbols; a client that sent 1 or 2 now gets an error.
+  qualifier may list up to 10000 symbols (corrected 2026-12-07: up to 50000, stock
+  keeps 5 times the limit for a qualified query; D-255 cuts it at the limit); a client
+  that sent 1 or 2 now gets an error.
 - DECIDED D-118 (owner 2026-10-19, O-66 (a)): with a project root, `M-o`'s `s`
   symbols (the project's only, D-082) are headed "Project Symbol (server)", narrow
   label "Project Symbol", as "Project File"; without a root `s` (every symbol) stays
@@ -1506,6 +1597,10 @@ includer with a command of its own.
 - **Not taken.** A thread-safe update path in clangd's scheduler (a larger patch over its
   locking); a timer on the main thread (clangd's transport loop has none); the S27
   prototype's reparse of every open file (written fresh, D-230).
+- **Limit (D-257, 2026-12-07).** A header's includer is recorded once per session. When
+  that source leaves the compile database during the session (a reconfigure that
+  drops it), the header keeps clangd's guessed command until clangd restarts (`C-c l
+  P`, a preset switch); at the next start the includer comes from the listed files.
 
 ### 7.5 A TU reindexed when its compile command changed (D-235, 2026-12-05)
 Patch 0017 (D-212 (5)) declines a source's shard indexed with another compile command.
@@ -1659,6 +1754,16 @@ from the stored index (patches 0006, 0018) and waits for the shards to load unti
   (`--target X`); a picker is deferred. Errors jump to source: Ninja passes absolute
   source paths.
 
+- DECIDED D-261 (owner 2026-12-07: "(e) CTest commands" for O-90; T-168, D-035, D-056;
+  RESEARCH_test_runner 8): CTest-level commands, no test framework assumed, own Lisp
+  beside the presets module: run one CTest test picked by name from `ctest
+  --show-only=json-v1`, run the current file's tests (its target from the file API, the
+  tests whose command runs that target's executable), rerun the failed ones, debug one
+  test under dape with its own command, arguments and working directory. A framework's
+  test at point (GoogleTest, pytest) waits until a project uses one. Case against: own
+  Lisp, about an M; the file-to-test join untried; results stay CTest's text. Tier 2:
+  its DESIGN section and done when before code.
+
 ## 9. Debugger (dape)
 - DECIDED D-002: dape is the debugger front-end; gdb 17 via its native DAP interpreter
   is the default adapter, lldb-dap the alternate.
@@ -1745,6 +1850,10 @@ from the stored index (patches 0006, 0018) and waits for the shards to load unti
   example change from `dape-command` to the variable; the owner's two projects change
   theirs (H-41). Case against: one more variable; only arguments, not other launch
   options; a `dape-command` left in a project still wins.
+- DECIDED D-254 (owner 2026-12-07: "(c) Message after 10 s" for O-124; T-200, D-069):
+  dape's launch and attach keep upstream's wait without a limit; a dape patch file shows
+  a message after 10 s without an answer, naming `C-x C-a q` (`dape-quit`), tested with
+  a stub adapter. Case against: one more patch to rebase at each dape update.
 - DECIDED D-215 (owner 2026-11-22: "Numbers toggle too", after H-39 step 4: "Clicking
   the line number also does not set a breakpoint"; tier 2, T-159, 0143): in C and C++
   buffers a click on the line-number column toggles the line's breakpoint, as CLion's
@@ -3019,6 +3128,13 @@ backend's process handling (7.1), its reverting rewritten from S20's
   D-015: the own glue stays regardless of size; borg is not revisited unless the glue
   fails a task.
   REJECTED: straight.el, elpaca, package-vc (owner ruling 2026-10-07).
+- DECIDED D-242 (owner 2026-12-07: "(a) Tier 2" for O-112; T-194, D-153, D-163): the
+  reverter's buffer state (`emacs-cpp-reverter--root`, `--stale`, `--answered`) is
+  `permanent-local`, kept across a major-mode change. Tier 2 by the owner's exception
+  to the risk register's tier 3 (no step, filter or queue changes); done when the ERT
+  test `emacs-cpp-reverter-state-survives-a-mode-change` passes unmarked, `make test`
+  passes, a journal entry. Case against: every buffer-local the reverter adds later is
+  weighed the same way.
 - DECIDED D-007 (superseded by D-014): network access happens only when the owner runs
   `git submodule update` or adds a submodule; Emacs makes no network calls at startup.
 - DECIDED D-014: network access happens only when adding or updating submodules (by the
@@ -3326,12 +3442,12 @@ list is offered when the owner asks where things stand.
   platform, a dry run, restoring a backup, shell or Emacs Lisp. Findings in; O-130.
 
 ## Open questions ledger (LIVING)
-- O-130 (OPEN 2026-12-07; T-026, DESIGN 4 principles 1 and 5, D-003): a setup wizard.
-  Startup stops at the first missing piece and names its fix; nothing reports them all
-  at once, the on-use tools (pandoc, gdb or `lldb-dap`, clang-tidy, `claude`,
-  `epdfinfo`) are found missing at first use, and an `~/.emacs` or `~/.emacs.d/init.elc`
-  makes Emacs skip the config without any message (tried 2026-12-07,
-  RESEARCH_setup_wizard 2). Options:
+- O-130 (RESOLVED 2026-12-07 with D-260: (a) + (c); owner: "(a)+(c) Doctor + warning";
+  T-026, DESIGN 4 principles 1 and 5, D-003): a setup wizard. Startup stops at the first
+  missing piece and names its fix; nothing reports them all at once, the on-use tools
+  (pandoc, gdb or `lldb-dap`, clang-tidy, `claude`, `epdfinfo`) are found missing at first
+  use, and an `~/.emacs` or `~/.emacs.d/init.elc` makes Emacs skip the config without any
+  message (tried 2026-12-07, RESEARCH_setup_wizard 2). Options:
   (a) `make doctor`: Emacs Lisp in batch, report only, every check at once with its fix,
   plus the unchecked ones (a shadowing init file, the two links pointing at this clone,
   submodules at their pins, `emacs-cpp-clangd-program` the patched build); the modules'
@@ -3351,12 +3467,13 @@ list is offered when the owner asks where things stand.
   init file stays silent; a reinstall meets the missing pieces one restart at a time.
   Recommendation: (a) with (c) (the doctor reports the shadow when run, the warning
   without it). Against the pair: two places name the shadowing files.
-- O-129 (OPEN 2026-12-07; T-025, D-045, D-182): debugpy and dape's fixed 3 s connect
-  wait. Round 1 (2026-10-09) missed it 7 of 10 times under load; on 2026-12-07 the
-  adapter starts in 1.96 - 2.80 s with 11 cores busy (0 of 10 over) and the suite's
-  debugpy session stops at its breakpoint 5 of 5 times loaded (RESEARCH_python_macos
-  5); why it got faster is UNVERIFIED (scan exclusions, Python and macOS updates). The
-  language-server half of T-025 is settled by D-180 - D-182 (ty). Options:
+- O-129 (RESOLVED 2026-12-07 with D-259: (c); owner: "(c) Close; patch if seen"; T-025,
+  D-045, D-182): debugpy and dape's fixed 3 s connect wait. Round 1 (2026-10-09) missed it 7
+  of 10 times under load; on 2026-12-07 the adapter starts in 1.96 - 2.80 s with 11 cores
+  busy (0 of 10 over) and the suite's debugpy session stops at its breakpoint 5 of 5 times
+  loaded (RESEARCH_python_macos 5); why it got faster is UNVERIFIED (scan exclusions, Python
+  and macOS updates). The language-server half of T-025 is settled by D-180 - D-182 (ty).
+  Options:
   (a) close T-025 as met. Against: the slowest loaded start leaves 0.2 s; a slower day
   brings back "Unable to connect", and Arch is not measured.
   (b) a dape patch file (D-069) making the connect wait a setting, 10 s here. Against:
@@ -3364,10 +3481,10 @@ list is offered when the owner asks where things stand.
   (c) close T-025 now; the patch (b) is written when "Unable to connect" is seen again.
   Against: the owner meets the failure once before the patch exists.
   Recommendation: (c).
-- O-128 (OPEN 2026-12-07; T-158, D-213, D-119): `C-c l s` with an abbreviated
-  qualifier ranks every loose match alike: a symbol whose scope is not the query's
-  exact one gets one penalty (`InBaseClass`), however well each segment matched
-  (`looseScopeMatch` only says yes or no), so "geom::vert" ranks
+- O-128 (RESOLVED 2026-12-07 with D-258: (b); owner: "(b) Defer until seen"; T-158, D-213,
+  D-119): `C-c l s` with an abbreviated qualifier ranks every loose match alike: a symbol
+  whose scope is not the query's exact one gets one penalty (`InBaseClass`), however well
+  each segment matched (`looseScopeMatch` only says yes or no), so "geom::vert" ranks
   `GeometryInfo::vertices_per_cell` by its name alone among all scopes that match.
   D-213 deferred it until a measurement as S15. Proposed spike S29 (loose-qualifier
   rank), on RMO with deal.II's library index: 20 qualified names RMO's sources use,
@@ -3385,12 +3502,12 @@ list is offered when the owner asks where things stand.
   (c) drop T-158; the flat ranking accepted in DESIGN 7. Against: closes the question
   without the measurement D-213 asked for.
   Recommendation: (b).
-- O-127 (OPEN 2026-12-07; T-156, D-214, 0174): a header's includer is recorded once per
-  session (the first translation unit that reaches it, `recordIncluders`); when that
-  file leaves the compile database during the session (a reconfigure that drops it),
-  the header keeps clangd's guessed command (ClangdTests
-  `IncluderWithoutACommandLeavesTheGuess`, `next/T-189-test.patch`). At the next start
-  the record comes from the files the database lists (the loader reads only their
+- O-127 (RESOLVED 2026-12-07 with D-257: (c); owner: "(c) Keep, document"; T-156, D-214,
+  0174): a header's includer is recorded once per session (the first translation unit that
+  reaches it, `recordIncluders`); when that file leaves the compile database during the
+  session (a reconfigure that drops it), the header keeps clangd's guessed command
+  (ClangdTests `IncluderWithoutACommandLeavesTheGuess`, `next/T-189-test.patch`). At the
+  next start the record comes from the files the database lists (the loader reads only their
   shards; read in `loadProject`, not tested), and a preset switch restarts clangd
   (D-018). Options:
   (a) keep up to four includers per header and give the header the first with a
@@ -3406,12 +3523,13 @@ list is offered when the owner asks where things stand.
   the reparse T-203 gives once an includer is known.
   Recommendation: (c): the case needs a reconfigure that drops a file while its header
   is open, and a restart ends it.
-- O-126 (OPEN 2026-12-07; T-222, D-212, 0174): with the cursor on a destructor's name
-  after `~` (`b.~Base()`, `Derived::~Derived()`), the shard's reference there is the
-  class's, so the index path lists the class's references; the parse lists the
-  destructor's and its overrides'. On `~` itself the index already declines (no
-  reference of its own there that the index path matches). ClangdTests
-  `DestructorNameAnswersTheDestructorsReferences` (`next/T-222-test.patch`). Options:
+- O-126 (RESOLVED 2026-12-07 with D-256: (b); owner: "(b) Decline, parse answers"; T-222,
+  D-212, 0174): with the cursor on a destructor's name after `~` (`b.~Base()`,
+  `Derived::~Derived()`), the shard's reference there is the class's, so the index path
+  lists the class's references; the parse lists the destructor's and its overrides'. On `~`
+  itself the index already declines (no reference of its own there that the index path
+  matches). ClangdTests `DestructorNameAnswersTheDestructorsReferences`
+  (`next/T-222-test.patch`). Options:
   (a) the index path takes the destructor where the name follows `~` in the draft (the
   class's destructor from the shard). Against: a rule over the text that must choose
   as the parse does in every spelling (a qualified `~A::B`, a template's destructor:
@@ -3419,11 +3537,12 @@ list is offered when the owner asks where things stand.
   (b) the index path answers nothing at a name after `~`; the parse answers. Against:
   those sites wait for the parse (destructor names are rare navigation sites).
   Recommendation: (b): the same answer as on `~`, no new rule.
-- O-125 (OPEN 2026-12-07; T-186, D-213): a workspace symbol query with a qualifier
-  (no leading `::`) returns up to 5 times its `:limit`: stock clangd asks the index for
-  5 times the limit, so that the qualifier's check after the index leaves enough, and
-  keeps as many (unpatched 23.1.5, `getWorkspaceSymbols`). With D-213's 10000 `C-c l
-  s` may list 50000 symbols; D-213's case against says 10000. Options:
+- O-125 (RESOLVED 2026-12-07 with D-255: (b); owner: "(b) Patch: cut at limit"; T-186,
+  D-213): a workspace symbol query with a qualifier (no leading `::`) returns up to 5 times
+  its `:limit`: stock clangd asks the index for 5 times the limit, so that the qualifier's
+  check after the index leaves enough, and keeps as many (unpatched 23.1.5,
+  `getWorkspaceSymbols`). With D-213's 10000 `C-c l s` may list 50000 symbols; D-213's case
+  against says 10000. Options:
   (a) D-213's case against corrected to 50000, clangd unchanged. Against: a list five
   times as long as asked for, to sort and show in Emacs (the cost UNVERIFIED).
   (b) a clangd patch: the index still asked for 5 times the limit, the results cut at
@@ -3433,10 +3552,11 @@ list is offered when the owner asks where things stand.
   are cut at 10000 before the qualifier's check, D-213's reason for 10000; a short
   qualifier on deal.II could come back thinner.
   Recommendation: (b), with D-213's text corrected.
-- O-124 (OPEN 2026-12-07; T-200, D-069): dape (d4c2a11) waits for a launch or attach
-  answer without a limit (upstream: an adapter may answer only after compiling). With
-  an adapter that never answers, the session waits silently, state `starting`;
-  `C-x C-a q` ends it in 3.2 s, the tool bar's Stop in 10.2 s. Options:
+- O-124 (RESOLVED 2026-12-07 with D-254: (c); owner: "(c) Message after 10 s"; T-200,
+  D-069): dape (d4c2a11) waits for a launch or attach answer without a limit (upstream: an
+  adapter may answer only after compiling). With an adapter that never answers, the session
+  waits silently, state `starting`; `C-x C-a q` ends it in 3.2 s, the tool bar's Stop in
+  10.2 s. Options:
   (a) as upstream; the keys written in DESIGN 9. Against: a silent wait, against the
   config's fail-loudly rule; the owner has to know the key.
   (b) a limit on launch and attach (a dape patch file, D-069; for example 30 s, then
@@ -3447,11 +3567,11 @@ list is offered when the owner asks where things stand.
   patch file, D-069, tested with a stub adapter). Against: one more patch to rebase
   at each dape bump.
   Recommendation: (c).
-- O-123 (OPEN 2026-12-07; T-201, D-097): `C-c l N` passes every source of the
-  database to `sh -c` in one argument; Linux refuses one argument over 131072 bytes.
-  deal.II's own list is about 27 KiB (420 sources); a database above about 1200
-  entries of 100-byte paths fails on Arch with "Argument list too long" (this
-  repository's LLVM build: 581 KiB). Options:
+- O-123 (RESOLVED 2026-12-07 with D-253: (a); owner: "(a) Response file"; T-201, D-097):
+  `C-c l N` passes every source of the database to `sh -c` in one argument; Linux refuses
+  one argument over 131072 bytes. deal.II's own list is about 27 KiB (420 sources); a
+  database above about 1200 entries of 100-byte paths fails on Arch with "Argument list too
+  long" (this repository's LLVM build: 581 KiB). Options:
   (a) the sources in a response file (`@file`, read by the tool: checked on the Mac with
   the installed clang-change-namespace, same output), written to the project's build
   directory next to `compile_commands.json` and removed when the run ends. Against: a
@@ -3460,11 +3580,12 @@ list is offered when the owner asks where things stand.
   (b) as today, the limit written in DESIGN. Against: a large project fails on Arch
   with the shell's error and nothing renamed.
   Recommendation: (a).
-- O-122 (OPEN 2026-12-07; T-221, D-236, 0173): a first `M-?` answered by the parse
-  before the stored shards load lists only the open file's references: on RMO 4 of 12
-  sessions gave 1 location of 11 (stock 23.1.6 once, the patched binary three times);
-  the parse took 2.5 - 3.1 s, the shard load 0.7 - 2.9 s or longer. Patch 0026's wait
-  ends at the parse's answer (D-236), so the patched clangd answers as stock does.
+- O-122 (RESOLVED 2026-12-07 with D-252: (a) + (c); owner: "(a)+(c) Hold, speed load";
+  T-221, D-236, 0173): a first `M-?` answered by the parse before the stored shards load
+  lists only the open file's references: on RMO 4 of 12 sessions gave 1 location of 11
+  (stock 23.1.6 once, the patched binary three times); the parse took 2.5 - 3.1 s, the shard
+  load 0.7 - 2.9 s or longer. Patch 0026's wait ends at the parse's answer (D-236), so the
+  patched clangd answers as stock does.
   Options:
   (a) the patched clangd holds an answer from the parse (`M-?`, and `M-.` when the
   definition lies in another file) until the stored shards load, then answers from the
@@ -3477,12 +3598,12 @@ list is offered when the owner asks where things stand.
   (c) the patched binary's shard load made as fast as the unpatched one's (0.4 - 0.7 s
   later today). Against: makes the case rarer, never gone (stock has it too).
   Recommendation: (a); (c) measured with it, since (a) waits on the load.
-- O-121 (OPEN 2026-12-07; T-187, D-212, 0172): navigation from the index compares a
-  shard's stored command with the database's current one (patches 0017, 0020); the
-  background index asks the database inside the file's config context (`.clangd`,
-  `CompileFlags`), the server outside it. Any `CompileFlags` in a `.clangd` therefore
-  makes every shard "indexed with another compile command", and `M-.` / `M-?` wait for
-  the parse in every file (the owner's configuration has none today, traced).
+- O-121 (RESOLVED 2026-12-07 with D-251: (a); owner: "(a) Read in config"; T-187, D-212,
+  0172): navigation from the index compares a shard's stored command with the database's
+  current one (patches 0017, 0020); the background index asks the database inside the file's
+  config context (`.clangd`, `CompileFlags`), the server outside it. Any `CompileFlags` in a
+  `.clangd` therefore makes every shard "indexed with another compile command", and `M-.` /
+  `M-?` wait for the parse in every file (the owner's configuration has none today, traced).
   ClangdTests `NavigationFromShardWithConfigCompileFlags` (`next/T-187-test.patch`, a
   server with a config adding `-DFROM_CONFIG=1`): the second session declines the
   shard. Options:
@@ -3492,12 +3613,12 @@ list is offered when the owner asks where things stand.
   (b) as today, the limit written in DESIGN 7. Against: one line in `.clangd` turns the
   fast path off for the whole project without a sign.
   Recommendation: (a).
-- O-120 (OPEN 2026-12-07; T-185, D-026, D-114, 0172): the server asks for a file's shard
-  by the editor's spelling of its path, while the background index stores shards under
-  the real path (patch 0010); a project opened through a symlinked directory (on the
-  Mac `/tmp` and `/var` are links) never answers from the index, without a sign.
-  ClangdTests `ShardOfAFileNamedThroughASymlink` (`next/T-185-test.patch`): the shard
-  found by the real path, not by the link's. Options:
+- O-120 (RESOLVED 2026-12-07 with D-250: (a); owner: "(a) Resolve real path"; T-185, D-026,
+  D-114, 0172): the server asks for a file's shard by the editor's spelling of its path,
+  while the background index stores shards under the real path (patch 0010); a project
+  opened through a symlinked directory (on the Mac `/tmp` and `/var` are links) never
+  answers from the index, without a sign. ClangdTests `ShardOfAFileNamedThroughASymlink`
+  (`next/T-185-test.patch`): the shard found by the real path, not by the link's. Options:
   (a) the server resolves the file's real path before it loads the shard. Against: a
   path resolution per navigation request (a few `lstat`s; under an on-access scanner
   UNVERIFIED).
@@ -3506,11 +3627,11 @@ list is offered when the owner asks where things stand.
   (c) as today; open projects by their real path. Against: the fast path silently off
   for a symlinked checkout (the owner's trees have none, UNVERIFIED).
   Recommendation: (a).
-- O-119 (OPEN 2026-12-07; T-184, D-219, 0172): after a header changed, patch 0022
-  reindexes every TU whose shard reaches it through include edges, including files the
-  compile database no longer lists (a source now part of a unity build, a removed or
-  excluded source): they are indexed with an inferred command, their errors in the
-  index, their shards still flagged as TUs. ClangdTests
+- O-119 (RESOLVED 2026-12-07 with D-249: (a); owner: "(a) Only listed TUs"; T-184, D-219,
+  0172): after a header changed, patch 0022 reindexes every TU whose shard reaches it
+  through include edges, including files the compile database no longer lists (a source now
+  part of a unity build, a removed or excluded source): they are indexed with an inferred
+  command, their errors in the index, their shards still flagged as TUs. ClangdTests
   `ChangedHeaderReindexesOnlyTheDatabasesTUs` (`next/T-184-test.patch`): B.cc, no
   longer listed, indexed again. Options:
   (a) a reached TU is queued only when the database lists it (a command not inferred).
@@ -3519,18 +3640,18 @@ list is offered when the owner asks where things stand.
   (b) as today. Against: wasted indexing and an inferred command's errors in the index
   for every unlisted file a changed header reaches.
   Recommendation: (a).
-- O-118 (OPEN 2026-12-07; T-177, D-207): when the clangd pin moves from LLVM 23.1.5 to
-  23.1.7 (released 2026-12-02). Checked in the session's scratch directory: the
-  release tarball's sha256 `dad1251b...6923c` matches GitHub's asset digest; all 28
-  patches apply to 23.1.7's clangd sources in order with no offset and no fuzz; clangd's
-  own sources differ from 23.1.5 in two files, `index/SymbolCollector.cpp` and
-  `CodeComplete.cpp` (declarations inside `export`, `extern "C"` and unscoped enums are
-  indexed under the enclosing scope: a C++20 modules fix), and two test files; the rest
-  of LLVM (clang's parser) changed too, not read. The work, whenever it is done:
-  `pkgver=23.1.7`, `pkgrel=1`, the new sha256 in the PKGBUILD; `make clangd` on the Mac
-  (about 15 min, 0139; T-170 then removes 23.1.5's tree, tarball and test build); the
-  test build configured again from the new tree and ClangdTests run whole (its build
-  time UNVERIFIED); `make test`; the owner's `make clangd-install` on the Mac and the
+- O-118 (RESOLVED 2026-12-07 with D-248: (b); owner: "(b) With the fixes"; T-177, D-207):
+  when the clangd pin moves from LLVM 23.1.5 to 23.1.7 (released 2026-12-02). Checked in the
+  session's scratch directory: the release tarball's sha256 `dad1251b...6923c` matches
+  GitHub's asset digest; all 28 patches apply to 23.1.7's clangd sources in order with no
+  offset and no fuzz; clangd's own sources differ from 23.1.5 in two files,
+  `index/SymbolCollector.cpp` and `CodeComplete.cpp` (declarations inside `export`, `extern
+  "C"` and unscoped enums are indexed under the enclosing scope: a C++20 modules fix), and
+  two test files; the rest of LLVM (clang's parser) changed too, not read. The work,
+  whenever it is done: `pkgver=23.1.7`, `pkgrel=1`, the new sha256 in the PKGBUILD; `make
+  clangd` on the Mac (about 15 min, 0139; T-170 then removes 23.1.5's tree, tarball and test
+  build); the test build configured again from the new tree and ClangdTests run whole (its
+  build time UNVERIFIED); `make test`; the owner's `make clangd-install` on the Mac and the
   Arch install (H-42). Options:
   (a) now, alone. Against: one more install on both machines before the fixes of
   O-113 - O-117 need another; nothing the owner uses is in the change (no modules).
@@ -3542,10 +3663,10 @@ list is offered when the owner asks where things stand.
   grows with every skipped release; Arch's LLVM moves on (D-207 pins clangd alone, so
   only the patches' rebase is at stake).
   Recommendation: (b).
-- O-117 (OPEN 2026-12-07; T-182, D-026, S26, 0170): `M-.` on a pure virtual method's
-  declaration: stock answers the method and its overrides (`XRefs.cpp`,
-  `isPureVirtual`, clangd's D92299), so the cursor moves; the index path answers the
-  method alone and the cursor stays. ClangdTests
+- O-117 (RESOLVED 2026-12-07 with D-247: (b); owner: "(b) Decline, parse answers"; T-182,
+  D-026, S26, 0170): `M-.` on a pure virtual method's declaration: stock answers the method
+  and its overrides (`XRefs.cpp`, `isPureVirtual`, clangd's D92299), so the cursor moves;
+  the index path answers the method alone and the cursor stays. ClangdTests
   `PureVirtualDeclarationListsItsOverrides` (`next/T-182-test.patch`): 1 target against
   the parse's 2. Options:
   (a) the index path adds the `OverriddenBy` relations' methods at a method's own
@@ -3557,12 +3678,12 @@ list is offered when the owner asks where things stand.
   when the file was just opened).
   Recommendation: (b): stock's answer exactly, and a declaration is rarely where
   `M-.` starts.
-- O-116 (OPEN 2026-12-07; T-181, D-212, 0170): at a constructor call (`Abc(1)`, `new
-  Abc`, `Abc{}`) the shard records the class and the constructor at the same range; the
-  index path answers both, stock the class alone; references from there add the
-  constructor's references, also unspelled ones (a variable's name, `make_unique`).
-  ClangdTests `ConstructorCallsMatchTheAST` (`next/T-181-test.patch`): two targets
-  against the parse's one at all three calls. Options:
+- O-116 (RESOLVED 2026-12-07 with D-246: (a); owner: "(a) Drop constructor"; T-181, D-212,
+  0170): at a constructor call (`Abc(1)`, `new Abc`, `Abc{}`) the shard records the class
+  and the constructor at the same range; the index path answers both, stock the class alone;
+  references from there add the constructor's references, also unspelled ones (a variable's
+  name, `make_unique`). ClangdTests `ConstructorCallsMatchTheAST` (`next/T-181-test.patch`):
+  two targets against the parse's one at all three calls. Options:
   (a) the index path drops a constructor where another symbol is referenced at the same
   range (the class at a call, the variable at `Abc a(1)`). Against: a rule over index
   data that must match stock's choice in every form (`make_unique`, a conversion, a
@@ -3571,12 +3692,13 @@ list is offered when the owner asks where things stand.
   symbol; the parse answers. Against: every constructor call waits for the parse,
   and they are among the commonest `M-.` sites in C++.
   Recommendation: (a), with (b) as the fallback for a form the tests show differs.
-- O-115 (OPEN 2026-12-07; T-180, D-026, 0170): navigation from the index answers when the
-  draft equals the stored file (patches 0001, 0002), but takes locations from clangd's
-  merged index, where the file's last parse (the dynamic index) wins. After an undo or a
-  checkout back to the stored content, until the reparse ends, `M-.` and `M-?` answer
-  the previous draft's lines. ClangdTests `DraftBackAtTheStoredContentAnswersItsLines`
-  (`next/T-180-test.patch`): the definition at line 3 against the file's line 2.
+- O-115 (RESOLVED 2026-12-07 with D-245: (b); owner: "(b) Index only if current"; T-180,
+  D-026, 0170): navigation from the index answers when the draft equals the stored file
+  (patches 0001, 0002), but takes locations from clangd's merged index, where the file's
+  last parse (the dynamic index) wins. After an undo or a checkout back to the stored
+  content, until the reparse ends, `M-.` and `M-?` answer the previous draft's lines.
+  ClangdTests `DraftBackAtTheStoredContentAnswersItsLines` (`next/T-180-test.patch`): the
+  definition at line 3 against the file's line 2.
   Options:
   (a) the index path takes the current file's locations from the shard, other files'
   from the merged index. Against: two sources per answer in patch 0001's path; the
@@ -3585,9 +3707,10 @@ list is offered when the owner asks where things stand.
   (or there was none); else the parse answers. Against: after an undo, `M-.` waits for
   the reparse (stock's time); the server tracks the version its index last saw.
   Recommendation: (b): the window is a reparse long, and the parse's answer is right.
-- O-114 (OPEN 2026-12-07; T-179, D-217, 0170): a header opened directly answers from its
-  shard; when a header it includes changed (`f(long)` to `f(int)`), the TU's reindex
-  rewrites the changed header's shard and the main file's (patch 0022), not the
+- O-114 (OPEN 2026-12-07; owner 2026-12-07: "Measure and compare practical cases for
+  (a) and (b)" (D-244, T-223); T-179, D-217, 0170): a header opened directly answers
+  from its shard; when a header it includes changed (`f(long)` to `f(int)`), the TU's
+  reindex rewrites the changed header's shard and the main file's (patch 0022), not the
   unchanged header's (`BackgroundIndex::update` writes a header only when its digest
   changed), so its references name the old symbol, across sessions, until the header
   itself changes. ClangdTests `HeaderShardFollowsAChangedHeaderItIncludes`
@@ -3601,26 +3724,27 @@ list is offered when the owner asks where things stand.
   the stale shard stays stale for the next session.
   (c) as today. Against: wrong answers without a sign, with no time limit.
   Recommendation: (a): it fixes the data where it is written.
-- O-113 (OPEN 2026-12-07; T-178, D-213, 0170): workspace symbols with mid-word matches
-  (patch 0019, queries of 3 or more characters) compare the query with the name
-  without `~` and template arguments, but the query keeps them: `~Vector` and
-  `Holder<Vec` find nothing, where the plain fuzzy match found the destructor and the
-  constructor. ClangdTests `MiddleMatchKeepsDestructorsAndTemplateArguments`
-  (`next/T-178-test.patch`): empty against one result each. Options:
+- O-113 (RESOLVED 2026-12-07 with D-243: (a); owner: "(a) Plain fuzzy"; T-178, D-213, 0170):
+  workspace symbols with mid-word matches (patch 0019, queries of 3 or more characters)
+  compare the query with the name without `~` and template arguments, but the query keeps
+  them: `~Vector` and `Holder<Vec` find nothing, where the plain fuzzy match found the
+  destructor and the constructor. ClangdTests
+  `MiddleMatchKeepsDestructorsAndTemplateArguments` (`next/T-178-test.patch`): empty against
+  one result each. Options:
   (a) a query holding `~` or `<` is matched as without mid-word matches (the fuzzy
   match over the full name). Against: no mid-word matches for such a query.
   (b) the query loses `~` and `<...>` as the name does. Against: `~Vector` then lists
   the class and its destructor alike; what the `~` asked for is dropped.
   Recommendation: (a): such a query names the whole name, and before 0019 it worked.
-- O-112 (OPEN 2026-12-07; T-194, D-153, D-163, S20): the reverter's buffer state
-  (`emacs-cpp-reverter--root`, `--stale`, `--answered` in `lisp/emacs-cpp-reverter.el`)
-  is buffer-local, not permanent: a major-mode change without a file visit (`M-x
-  c++-mode` in a header, `M-x fundamental-mode`) drops it. `emacs-cpp-reverter-covers-p`
-  still answers t (it reads the file name), so auto-revert leaves the buffer alone and
-  the reverter no longer reverts it: the buffer stops following its file without a word,
-  and killing it, the root's last, leaves the root's fswatch running. `revert-buffer`
-  re-adopts (its `after-find-file` runs `find-file-hook`). The ERT test
-  `emacs-cpp-reverter-state-survives-a-mode-change` fails today (marked as expected).
+- O-112 (RESOLVED 2026-12-07 with D-242: (a) at tier 2; owner: "(a) Tier 2"; T-194, D-153,
+  D-163, S20): the reverter's buffer state (`emacs-cpp-reverter--root`, `--stale`,
+  `--answered` in `lisp/emacs-cpp-reverter.el`) is buffer-local, not permanent: a major-mode
+  change without a file visit (`M-x c++-mode` in a header, `M-x fundamental-mode`) drops it.
+  `emacs-cpp-reverter-covers-p` still answers t (it reads the file name), so auto-revert
+  leaves the buffer alone and the reverter no longer reverts it: the buffer stops following
+  its file without a word, and killing it, the root's last, leaves the root's fswatch
+  running. `revert-buffer` re-adopts (its `after-find-file` runs `find-file-hook`). The ERT
+  test `emacs-cpp-reverter-state-survives-a-mode-change` fails today (marked as expected).
   Options:
   (a) the three variables `permanent-local`, kept across a mode change. Against: none
   found for the reverter's use (it follows files, not modes); every other buffer-local
@@ -3634,16 +3758,16 @@ list is offered when the owner asks where things stand.
   done when (a)'s three declarations make the test pass unmarked, `make test` passes, a
   journal entry. Against tier 2: the rule's exception is the owner's to make.
   Recommendation: (a) at tier 2.
-- O-111 (OPEN 2026-12-07; T-188, 0169, D-238): a header waiting for its includer holds
-  one of clangd's parse slots (11 on the Mac) for the whole wait. Measured on RMO's copy:
-  with 11 headers opened before any source, the source's first diagnostics came at
-  14.8 - 21.1 s against 5.0 - 5.6 s with none; the wait was 0.7 - 8.4 s of that, the rest
-  a header's parse and its own parse beside the other ten, which a stock clangd's
-  guessed parses would cost too. It needs as many headers as slots opened first (an
-  eglot reconnect or a restored session with 11 open headers); a stalled load (D-238's
-  case against) then holds every source, not only the headers. A stop during the wait
-  parses the header with a guess before clangd exits (3.7 - 4.4 s; Emacs's jsonrpc
-  deletes the process after 0.3 s with a warning). Options:
+- O-111 (RESOLVED 2026-12-07 with D-241: (b); owner: "(b) Release slot"; T-188, 0169,
+  D-238): a header waiting for its includer holds one of clangd's parse slots (11 on the
+  Mac) for the whole wait. Measured on RMO's copy: with 11 headers opened before any source,
+  the source's first diagnostics came at 14.8 - 21.1 s against 5.0 - 5.6 s with none; the
+  wait was 0.7 - 8.4 s of that, the rest a header's parse and its own parse beside the other
+  ten, which a stock clangd's guessed parses would cost too. It needs as many headers as
+  slots opened first (an eglot reconnect or a restored session with 11 open headers); a
+  stalled load (D-238's case against) then holds every source, not only the headers. A stop
+  during the wait parses the header with a guess before clangd exits (3.7 - 4.4 s; Emacs's
+  jsonrpc deletes the process after 0.3 s with a warning). Options:
   (a) as today; D-238's case against carries the numbers. Against: the sources wait the
   whole load, without end in a stall, when 11 headers come first.
   (b) a new patch: the header's task gives its slot back while it waits and takes one
@@ -4056,15 +4180,15 @@ list is offered when the owner asks where things stand.
   Against: a second prompt, no way back to the other sources.
   (d) nothing. Against: the gap to CLion's Text tab stays.
   The session recommended (a), then (c) once internals were to be avoided.
-- O-90 (OPEN 2026-11-12; owner request 2026-11-12: "Research neotest equivalent";
-  RESEARCH_test_runner): what this config does for tests beyond `C-c p c t` (whole
-  CTest suite in a compilation buffer, D-035). No Emacs package gives neotest's tree,
-  status at the definition or failures as diagnostics (RESEARCH_test_runner 5).
-  Reviewed 2026-12-03 (owner: "Review O-90"; RESEARCH_test_runner 8). Premises checked
-  on the Mac: RMO-drafts registers 10 tests with plain `add_test`, each its own
-  executable with its own `check.h` (`PASS` / `FAIL  name  (detail)`, no file or line,
-  exit 0 / 1); no test framework, no `*_discover_tests` in any owner tree found; pytest
-  in no owner project found (upstream clones only). `compile` already takes
+- O-90 (RESOLVED 2026-12-07 with D-261: (e); owner: "(e) CTest commands"; owner request
+  2026-11-12: "Research neotest equivalent"; RESEARCH_test_runner): what this config does
+  for tests beyond `C-c p c t` (whole CTest suite in a compilation buffer, D-035). No Emacs
+  package gives neotest's tree, status at the definition or failures as diagnostics
+  (RESEARCH_test_runner 5). Reviewed 2026-12-03 (owner: "Review O-90"; RESEARCH_test_runner
+  8). Premises checked on the Mac: RMO-drafts registers 10 tests with plain `add_test`, each
+  its own executable with its own `check.h` (`PASS` / `FAIL  name  (detail)`, no file or
+  line, exit 0 / 1); no test framework, no `*_discover_tests` in any owner tree found;
+  pytest in no owner project found (upstream clones only). `compile` already takes
   GoogleTest's `file:line: Failure` as a location; RMO's failures carry none. The whole
   RMO suite runs 51 - 61 s, one test 4 - 19 s. `ctest --show-only=json-v1` gives each
   test's command, arguments and working directory; the file API lists each test
@@ -6369,6 +6493,27 @@ existing `~/.emacs` shadows `~/.emacs.d/init.el`); `custom-file` lives outside t
 | D-239 | 2026-12-06 | O-109 (b): the patched clangd stays in `~/opt`; the scan's cost measured from a scanned copy before the owner drops the `~/opt` exclusion; the MacPorts port only if it costs | 7 | O-109, owner, T-218 |
 | D-240 | 2026-12-06 | O-110 (d): the Mac's patched clangd in `/opt/clangd-index-nav` (root-owned, excluded), the session's builds in `packaging/clangd-index-nav/src/install`, `make clangd-install` copies with `sudo`; amends D-052, D-239 | 7, 7.9 | O-110, owner, T-219 |
 | D-228 | 2026-12-05 | O-100 (c): a header gets its includer's command once the shards load, its shard keeps the includer's command; spike S27 first | 7 | O-100, owner, S26 |
+| D-241 | 2026-12-07 | O-111 (b): a header waiting for its includer gives its parse slot back during the wait (a new patch) | 7, 7.8 | O-111, owner, T-188, T-224 |
+| D-242 | 2026-12-07 | O-112 (a) at tier 2: the reverter's buffer state `permanent-local` | 12 | O-112, owner, T-194 |
+| D-243 | 2026-12-07 | O-113 (a): a workspace symbol query with `~` or `<` matched without mid-word matches | 7 | O-113, owner, T-178 |
+| D-244 | 2026-12-07 | O-114: (a) and (b) measured on practical cases before the ruling | 7 | O-114, owner, T-223 |
+| D-245 | 2026-12-07 | O-115 (b): the index answers only when the file's last parse was of the current draft | 7 | O-115, owner, T-180 |
+| D-246 | 2026-12-07 | O-116 (a): the index drops a constructor where another symbol shares its range; a differing form declines | 7 | O-116, owner, T-181 |
+| D-247 | 2026-12-07 | O-117 (b): the index declines at a method's declaration that has overrides | 7 | O-117, owner, T-182 |
+| D-248 | 2026-12-07 | O-118 (b): the pin to LLVM 23.1.7 in the pkgrel with the fixes ruled 2026-12-07 | 7 | O-118, owner, T-177 |
+| D-249 | 2026-12-07 | O-119 (a): a TU reached from a changed header reindexed only when the database lists it | 7 | O-119, owner, T-184 |
+| D-250 | 2026-12-07 | O-120 (a): the server resolves a file's real path before loading its shard | 7 | O-120, owner, T-185 |
+| D-251 | 2026-12-07 | O-121 (a): navigation from the index asks the database inside the file's config context | 7 | O-121, owner, T-187 |
+| D-252 | 2026-12-07 | O-122 (a) + (c): the parse's cross-file answer held until the shards load; the patched build's later shard load placed | 7 | O-122, owner, T-221, T-225 |
+| D-253 | 2026-12-07 | O-123 (a): `C-c l N` passes its sources in a response file next to `compile_commands.json` | 7 | O-123, owner, T-201 |
+| D-254 | 2026-12-07 | O-124 (c): dape's launch and attach wait kept; a message after 10 s naming `C-x C-a q` (patch file) | 9 | O-124, owner, T-200 |
+| D-255 | 2026-12-07 | O-125 (b): a qualified workspace symbol query's results cut at its limit (a clangd patch); corrects D-213's case against | 7 | O-125, owner, T-186 |
+| D-256 | 2026-12-07 | O-126 (b): the index declines at a name after `~` | 7 | O-126, owner, T-222 |
+| D-257 | 2026-12-07 | O-127 (c): an includer that leaves the database keeps the header's guess until a restart; a limit | 7, 7.4 | O-127, owner, T-156 |
+| D-258 | 2026-12-07 | O-128 (b): the loose qualifier's flat rank kept until a bad ranking is seen; S29 stays written | 7 | O-128, owner, T-158 |
+| D-259 | 2026-12-07 | O-129 (c): T-025 closed; a dape connect-wait patch only when the failure is seen again | 5 | O-129, owner, T-025 |
+| D-260 | 2026-12-07 | O-130 (a) + (c): `make doctor` over one checks file; an `early-init.el` warning for a shadowing init file | 5 | O-130, owner, T-026, T-226, T-227 |
+| D-261 | 2026-12-07 | O-90 (e): CTest-level test commands (one test, the file's tests, rerun failed, debug one) | 8 | O-90, owner, T-168 |
 
 ## Parity verdicts (from RESEARCH_*.md)
 Per row in section 1 (D-126). From research: refactorings, `RESEARCH_refactoring.md`
