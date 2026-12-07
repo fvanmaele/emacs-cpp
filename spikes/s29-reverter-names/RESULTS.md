@@ -1,5 +1,8 @@
 Verdict: PASS (2026-12-07, the Mac) with R1c + R2; the shipped reverter never reverts 8
 of the 11 name forms.
+Corrected 2026-12-08 (section "Criterion 3 like for like"): R1c adds 7.7 ms, over the
+5 ms limit; R1 with a per-call folder pre-filter adds at most 1.4 ms, so the verdict is
+PASS with R1 + the pre-filter + R2.
 
 # S29 results - buffers the reverter claims but never reverts (T-195)
 
@@ -90,7 +93,30 @@ above; the key at adoption; C7 needs the predicate, not the key.
 - Arch (ext4: case kept, names as bytes): C1, C2, C3, C8 cannot arise (the probe prints
   `n/a`); C5, C6u, C7 depend on links alone and are UNVERIFIED there (H-52).
 
-## Disk
+## Criterion 3 like for like (2026-12-08, run 5)
+The table above timed the shipped handler with the probe's record logger around it (an
+`:before` advice on `emacs-cpp-reverter--handle` that walks all 5000 records, about 4 ms)
+and R1c without it, so its "added" column is too small. Rerun with every advice on the
+handler removed (`advice-mapc` before `s29-bench`), three runs, the median of 5 each,
+interpreted as shipped (D-134), the Mac:
+
+| Handler | ASCII root | Decomposed root |
+|---|---|---|
+| shipped (HEAD 1697307) | 6.3 ms | 5.6 ms (finds 0 of 200 buffers) |
+| R1c, as T-235 wrote it (the module's `--handle`) | 14.0 ms | 13.4 - 13.5 ms |
+| R1 + a per-call folder pre-filter (scratch variant) | 5.4 ms | 6.9 - 7.1 ms |
+
+- R1c adds 7.7 ms (ASCII) and 7.8 ms: criterion 3 FAILS for it. Inlining the ASCII branch
+  (no function call per record) changes nothing (13.6 - 13.9 ms).
+- Per 5000 paths, interpreted: `downcase` 3.5 ms, the non-ASCII test 1.4 ms, the old
+  prefix + substring + concat 1.5 ms. R1c pays the first two on every record.
+- The pre-filter keys only a record whose folder holds a buffer: a table of the buffers'
+  folders, each record's raw folder looked up once per call (`file-name-directory` with
+  `file-name-handler-alist` nil). It adds at most 1.4 ms: criterion 3 PASSES for it.
+  Criteria 1 and 2 are unchanged (the probe's `base` lines with T-235's module: 11 of 11
+  `ok`, 2026-12-08).
+- Lift the shape, not the scratch code (T-251).
+
 `du -sk` of the four run directories in the session's scratchpad: 1184 + 3 x 2200 =
 7784 kB (before: none). The probe leaves each run's directory in place and names it.
 

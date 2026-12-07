@@ -3394,6 +3394,10 @@ backend's process handling (7.1), its reverting rewritten from S20's
   visit keeps its old key until the file is visited again; `downcase` may fold some
   non-ASCII letters otherwise than APFS (UNVERIFIED); Arch's link forms unmeasured
   (H-52).
+  Amended 2026-12-08 (T-235, T-251): S29's criterion 3 measured like for like (no
+  advice on the handler) fails for R1c: +7.7 ms per 5000-record call against the 5 ms
+  limit; a per-call folder pre-filter (only records whose folder holds a buffer are
+  keyed) adds at most 1.4 ms (S29 RESULTS, run 5). T-235's code waits on it.
 - DECIDED D-242 (owner 2026-12-07: "(a) Tier 2" for O-112; T-194, D-153, D-163): the
   reverter's buffer state (`emacs-cpp-reverter--root`, `--stale`, `--answered`) is
   `permanent-local`, kept across a major-mode change. Tier 2 by the owner's exception
