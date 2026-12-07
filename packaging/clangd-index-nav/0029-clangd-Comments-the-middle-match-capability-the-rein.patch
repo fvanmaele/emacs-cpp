@@ -1,13 +1,40 @@
-T-190: stale comments (FindSymbols.h, Index.h, Protocol.h, FuzzyMatch.h), the
-middle-match capability announced as 3, the load's reindex log counting only the
-includers of changed files and the include graph walked only when a shard is stale;
-two ClangdTests cases that fail on pkgrel 11 (patches 0001 - 0028) and pass with it.
-Apply with `patch -Np1` in the extracted LLVM tree.
-See packaging/clangd-index-nav/next/README.md.
+From 15548b5dbf9d77c8d25c938ac1beb9cf91be3270 Mon Sep 17 00:00:00 2001
+From: Ferdinand Vanmaele <ferdinand-joseph.vanmaele@uni-a.de>
+Date: Mon, 7 Dec 2026 09:52:05 +0100
+Subject: [PATCH] [clangd] Comments, the middle-match capability, the reindex
+ log and the graph
 
+Repairs from a review of this series (emacs-cpp T-190):
+
+- Comments in FindSymbols.h, index/Index.h and Protocol.h said a mid-word
+  match ranks after every fuzzy match; since the tiers it ranks after the
+  matches contiguous from a word start only. FuzzyMatch.h's example of a
+  scattered match used template arguments, which are no longer searched.
+- workspaceSymbolMatchesProvider.middleMatch is announced as 3, the least
+  threshold, not true: the field takes a number.
+- "Reindexing N files that include changed files" counted a changed source
+  itself; the walk returns only translation units reached through an
+  include (a changed source is still reindexed for its own shard).
+- The reverse include graph is built only when a loaded shard is stale.
+
+Tests: ReindexLogCountsTheIncludersOfChangedFiles,
+WorkspaceSymbolMatchesProviderAnnouncesTheLeastThreshold.
+---
+ clang-tools-extra/clangd/ClangdLSPServer.cpp  |  2 +-
+ clang-tools-extra/clangd/FindSymbols.h        | 27 +++----
+ clang-tools-extra/clangd/FuzzyMatch.h         |  4 +-
+ clang-tools-extra/clangd/Protocol.h           | 13 ++--
+ clang-tools-extra/clangd/index/Background.cpp | 23 ++++--
+ clang-tools-extra/clangd/index/Index.h        | 10 +--
+ .../clangd/unittests/BackgroundIndexTests.cpp | 70 +++++++++++++++++++
+ .../clangd/unittests/ClangdLSPServerTests.cpp | 21 +++++-
+ 8 files changed, 137 insertions(+), 33 deletions(-)
+
+diff --git a/clang-tools-extra/clangd/ClangdLSPServer.cpp b/clang-tools-extra/clangd/ClangdLSPServer.cpp
+index a5d7bf7..4f47555 100644
 --- a/clang-tools-extra/clangd/ClangdLSPServer.cpp
 +++ b/clang-tools-extra/clangd/ClangdLSPServer.cpp
-@@ -637,7 +637,7 @@
+@@ -637,7 +637,7 @@ void ClangdLSPServer::onInitialize(const InitializeParams &Params,
        {"workspaceSymbolProvider", true},
        // emacs-cpp extension: workspace/symbol fields a client may send.
        {"workspaceSymbolMatchesProvider",
@@ -16,9 +43,11 @@ See packaging/clangd-index-nav/next/README.md.
        {"referencesProvider", true},
        {"astProvider", true}, // clangd extension
        {"typeHierarchyProvider", true},
+diff --git a/clang-tools-extra/clangd/FindSymbols.h b/clang-tools-extra/clangd/FindSymbols.h
+index 48c12ce..bf3b198 100644
 --- a/clang-tools-extra/clangd/FindSymbols.h
 +++ b/clang-tools-extra/clangd/FindSymbols.h
-@@ -39,6 +39,21 @@
+@@ -39,6 +39,21 @@ llvm::Expected<Location> indexToLSPLocation(const SymbolLocation &Loc,
  llvm::Expected<Location> symbolToLocation(const Symbol &Sym,
                                            llvm::StringRef TUPath);
  
@@ -40,7 +69,7 @@ See packaging/clangd-index-nav/next/README.md.
  /// Searches for the symbols matching \p Query. The syntax of \p Query can be
  /// the non-qualified name or fully qualified of a symbol. For example,
  /// "vector" will match the symbol std::vector and "std::vector" would also
-@@ -49,18 +64,6 @@
+@@ -49,18 +64,6 @@ llvm::Expected<Location> symbolToLocation(const Symbol &Sym,
  /// \p Limit limits the number of results returned (0 means no limit).
  /// \p HintPath This is used when resolving URIs. If empty, URI resolution can
  /// fail if a hint path is required for the scheme of a specific URI.
@@ -59,9 +88,11 @@ See packaging/clangd-index-nav/next/README.md.
  llvm::Expected<std::vector<SymbolInformation>>
  getWorkspaceSymbols(llvm::StringRef Query, int Limit,
                      const SymbolIndex *const Index, llvm::StringRef HintPath,
+diff --git a/clang-tools-extra/clangd/FuzzyMatch.h b/clang-tools-extra/clangd/FuzzyMatch.h
+index 02b4db4..1994fe6 100644
 --- a/clang-tools-extra/clangd/FuzzyMatch.h
 +++ b/clang-tools-extra/clangd/FuzzyMatch.h
-@@ -71,8 +71,8 @@
+@@ -71,8 +71,8 @@ CharTypeSet calculateRoles(llvm::StringRef Text,
  // contiguously from a word start of the identifier (the name before any
  // template arguments, without a destructor's `~`), scored as FuzzyMatcher
  // scores them.  The second holds the others: fuzzy matches scattered over word
@@ -72,9 +103,11 @@ See packaging/clangd-index-nav/next/README.md.
  // scored by the share of the identifier the query covers, doubled when the
  // match ends a word segment, or by the fuzzy score if that is higher.  None
  // when neither matches.
+diff --git a/clang-tools-extra/clangd/Protocol.h b/clang-tools-extra/clangd/Protocol.h
+index 3c6ad2a..6c18c4e 100644
 --- a/clang-tools-extra/clangd/Protocol.h
 +++ b/clang-tools-extra/clangd/Protocol.h
-@@ -1251,17 +1251,18 @@
+@@ -1251,17 +1251,18 @@ struct WorkspaceSymbolParams {
  
    /// Abbreviated qualifiers: each segment of the query's qualifier may
    /// fuzzy-match a segment of the symbol's scope, in order ("geom::" finds
@@ -99,9 +132,11 @@ See packaging/clangd-index-nav/next/README.md.
    int middleMatch = 0;
  };
  bool fromJSON(const llvm::json::Value &, WorkspaceSymbolParams &,
+diff --git a/clang-tools-extra/clangd/index/Background.cpp b/clang-tools-extra/clangd/index/Background.cpp
+index 34f3037..9d70f9c 100644
 --- a/clang-tools-extra/clangd/index/Background.cpp
 +++ b/clang-tools-extra/clangd/index/Background.cpp
-@@ -79,11 +79,15 @@
+@@ -79,11 +79,15 @@ llvm::SmallString<128> getAbsolutePath(const tooling::CompileCommand &Cmd) {
    return AbsolutePath;
  }
  
@@ -120,7 +155,7 @@ See packaging/clangd-index-nav/next/README.md.
    llvm::StringMap<size_t> Position;
    for (size_t I = 0; I < Shards.size(); ++I)
      Position[Shards[I].AbsolutePath] = I;
-@@ -108,24 +112,29 @@
+@@ -108,24 +112,29 @@ std::vector<PathRef> tusReaching(llvm::ArrayRef<LoadedShard> Shards,
      }
    }
    std::vector<char> Visited(Shards.size());
@@ -154,9 +189,11 @@ See packaging/clangd-index-nav/next/README.md.
    return TUs;
  }
  
+diff --git a/clang-tools-extra/clangd/index/Index.h b/clang-tools-extra/clangd/index/Index.h
+index 48be1b0..a1131b6 100644
 --- a/clang-tools-extra/clangd/index/Index.h
 +++ b/clang-tools-extra/clangd/index/Index.h
-@@ -42,10 +42,12 @@
+@@ -42,10 +42,12 @@ struct FuzzyFindRequest {
    std::optional<uint32_t> Limit;
    /// If set to true, only symbols for completion support will be considered.
    bool RestrictForCodeCompletion = false;
@@ -173,50 +210,8 @@ See packaging/clangd-index-nav/next/README.md.
    unsigned MiddleMatch = 0;
    /// Contextually relevant files (e.g. the file we're code-completing in).
    /// Paths should be absolute.
---- a/clang-tools-extra/clangd/unittests/ClangdLSPServerTests.cpp
-+++ b/clang-tools-extra/clangd/unittests/ClangdLSPServerTests.cpp
-@@ -69,7 +69,8 @@
-     EXPECT_FALSE(Server) << "Already initialized";
-     Server.emplace(Client.transport(), FS, Opts);
-     ServerThread.emplace([&] { EXPECT_TRUE(Server->run()); });
--    Client.call("initialize", llvm::json::Object{});
-+    InitializeResult =
-+        Client.call("initialize", llvm::json::Object{}).takeValue();
-     return Client;
-   }
- 
-@@ -88,6 +89,9 @@
-       stop();
-   }
- 
-+  // The server's answer to initialize.
-+  llvm::json::Value InitializeResult = nullptr;
-+
-   MockFS FS;
-   ClangdLSPServer::Options Opts;
-   FeatureModuleSet FeatureModules;
-@@ -169,6 +173,21 @@
-   EXPECT_EQ(Middle.getAsArray()->size(), 1u);
- }
- 
-+TEST_F(LSPTest, WorkspaceSymbolMatchesProviderAnnouncesTheLeastThreshold) {
-+  // T-190 (emacs-cpp): the capability names the fields a client may send:
-+  // looseScope, and middleMatch with its least threshold (the field is an
-+  // int).
-+  start();
-+  const auto *Result = InitializeResult.getAsObject();
-+  ASSERT_TRUE(Result);
-+  const auto *Caps = Result->getObject("capabilities");
-+  ASSERT_TRUE(Caps);
-+  const auto *Matches = Caps->getObject("workspaceSymbolMatchesProvider");
-+  ASSERT_TRUE(Matches);
-+  EXPECT_EQ(Matches->getBoolean("looseScope"), std::optional<bool>(true));
-+  EXPECT_EQ(Matches->getInteger("middleMatch"), std::optional<int64_t>(3));
-+}
-+
- TEST_F(LSPTest, Diagnostics) {
-   auto &Client = start();
-   Client.didOpen("foo.cpp", "void main(int, char**);");
+diff --git a/clang-tools-extra/clangd/unittests/BackgroundIndexTests.cpp b/clang-tools-extra/clangd/unittests/BackgroundIndexTests.cpp
+index ffc5b38..d0a483c 100644
 --- a/clang-tools-extra/clangd/unittests/BackgroundIndexTests.cpp
 +++ b/clang-tools-extra/clangd/unittests/BackgroundIndexTests.cpp
 @@ -22,6 +22,7 @@
@@ -227,12 +222,10 @@ See packaging/clangd-index-nav/next/README.md.
  #include <thread>
  
  using ::testing::_;
-@@ -2111,7 +2112,76 @@
-   tooling::CompileCommand CmdStored = *MSS.loadShard(testPath("A.cc"))->Cmd;
-   EXPECT_EQ(CmdStored.CommandLine, Cmd.CommandLine);
+@@ -2113,6 +2114,75 @@ TEST_F(BackgroundIndexTest, CmdLineHash) {
    EXPECT_EQ(CmdStored.Directory, Cmd.Directory);
-+}
-+
+ }
+ 
 +// T-190 (review 0156, emacs-cpp): the load's reindex log counts the
 +// translation units that include a changed file, not a changed source file
 +// itself; with nothing changed the include graph is not walked.
@@ -299,8 +292,58 @@ See packaging/clangd-index-nav/next/README.md.
 +  Session_();
 +  EXPECT_EQ(Log.count("Reindexing 2 " + Including), 1u);
 +  EXPECT_EQ(Log.count(IndexingAlone), 2u);
- }
++}
 +// End of T-190's case.
- 
++
  TEST_F(BackgroundIndexTest, Reindex) {
    MockFS FS;
+   llvm::StringMap<std::string> Storage;
+diff --git a/clang-tools-extra/clangd/unittests/ClangdLSPServerTests.cpp b/clang-tools-extra/clangd/unittests/ClangdLSPServerTests.cpp
+index c79cafc..48dbeb7 100644
+--- a/clang-tools-extra/clangd/unittests/ClangdLSPServerTests.cpp
++++ b/clang-tools-extra/clangd/unittests/ClangdLSPServerTests.cpp
+@@ -69,7 +69,8 @@ protected:
+     EXPECT_FALSE(Server) << "Already initialized";
+     Server.emplace(Client.transport(), FS, Opts);
+     ServerThread.emplace([&] { EXPECT_TRUE(Server->run()); });
+-    Client.call("initialize", llvm::json::Object{});
++    InitializeResult =
++        Client.call("initialize", llvm::json::Object{}).takeValue();
+     return Client;
+   }
+ 
+@@ -88,6 +89,9 @@ protected:
+       stop();
+   }
+ 
++  // The server's answer to initialize.
++  llvm::json::Value InitializeResult = nullptr;
++
+   MockFS FS;
+   ClangdLSPServer::Options Opts;
+   FeatureModuleSet FeatureModules;
+@@ -169,6 +173,21 @@ TEST_F(LSPTest, WorkspaceSymbolMatchOptions) {
+   EXPECT_EQ(Middle.getAsArray()->size(), 1u);
+ }
+ 
++TEST_F(LSPTest, WorkspaceSymbolMatchesProviderAnnouncesTheLeastThreshold) {
++  // T-190 (emacs-cpp): the capability names the fields a client may send:
++  // looseScope, and middleMatch with its least threshold (the field is an
++  // int).
++  start();
++  const auto *Result = InitializeResult.getAsObject();
++  ASSERT_TRUE(Result);
++  const auto *Caps = Result->getObject("capabilities");
++  ASSERT_TRUE(Caps);
++  const auto *Matches = Caps->getObject("workspaceSymbolMatchesProvider");
++  ASSERT_TRUE(Matches);
++  EXPECT_EQ(Matches->getBoolean("looseScope"), std::optional<bool>(true));
++  EXPECT_EQ(Matches->getInteger("middleMatch"), std::optional<int64_t>(3));
++}
++
+ TEST_F(LSPTest, Diagnostics) {
+   auto &Client = start();
+   Client.didOpen("foo.cpp", "void main(int, char**);");
+-- 
+2.56.1
+

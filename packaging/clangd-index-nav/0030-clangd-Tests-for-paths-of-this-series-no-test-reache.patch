@@ -1,8 +1,31 @@
-T-189: ClangdTests cases for paths of the series no test reached; they pass
-on pkgrel 11 (patches 0001 - 0028) and go into the next pkgrel with its fixes.
-Apply with `patch -Np1` in the extracted LLVM tree.
-See packaging/clangd-index-nav/next/README.md.
+From ee656cdade96c1c7015fb0a751c17c5de9ad5c39 Mon Sep 17 00:00:00 2001
+From: Ferdinand Vanmaele <ferdinand-joseph.vanmaele@uni-a.de>
+Date: Mon, 7 Dec 2026 09:53:08 +0100
+Subject: [PATCH] [clangd] Tests for paths of this series no test reached
 
+Cases for paths a review of this series found untested (emacs-cpp T-189);
+they pass without any change to clangd:
+
+- NavigationFromIndexOnlyWithItsOptionAnsweredOnce: a real project and
+  server; without --navigation-from-index the index never answers; with it,
+  the AST worker held, the index answers and the request's callback runs
+  once.
+- IncluderWithoutACommandLeavesTheGuess: the includer the index knows left
+  the compile database; the header keeps the guessed command, reported as
+  one.
+- ShardStillWithErrorsIsReindexedAtEveryStart: three starts, three
+  reindexes, the shard still flagged.
+- ConversionFunctionPointsAreLeftToTheAST: at a call and at the definition
+  of a conversion function the index declines.
+- FailedReindexIsDeclinedForTheSession: the file is gone when its reindex
+  runs; navigation declines it as "its reindex failed", also when asked
+  again.
+---
+ .../clangd/unittests/BackgroundIndexTests.cpp | 321 ++++++++++++++++++
+ 1 file changed, 321 insertions(+)
+
+diff --git a/clang-tools-extra/clangd/unittests/BackgroundIndexTests.cpp b/clang-tools-extra/clangd/unittests/BackgroundIndexTests.cpp
+index d0a483c..dc93450 100644
 --- a/clang-tools-extra/clangd/unittests/BackgroundIndexTests.cpp
 +++ b/clang-tools-extra/clangd/unittests/BackgroundIndexTests.cpp
 @@ -9,6 +9,8 @@
@@ -14,8 +37,8 @@ See packaging/clangd-index-nav/next/README.md.
  #include "index/Background.h"
  #include "index/BackgroundRebuild.h"
  #include "index/MemIndex.h"
-@@ -24,6 +26,8 @@
- #include <optional>
+@@ -25,6 +27,8 @@
+ #include "support/Logger.h"
  #include <thread>
  
 +#include "llvm/Support/Threading.h"
@@ -23,12 +46,10 @@ See packaging/clangd-index-nav/next/README.md.
  using ::testing::_;
  using ::testing::AllOf;
  using ::testing::Contains;
-@@ -2082,8 +2086,325 @@
-   EXPECT_THAT(Shard->Sources->lookup("unittest:///A.cc"), Not(hadErrors()));
-   EXPECT_THAT(Shard->Sources->keys(),
+@@ -2085,6 +2089,323 @@ TEST_F(BackgroundIndexTest, ReindexesShardsIndexedWithErrors) {
                UnorderedElementsAre("unittest:///A.cc", "unittest:///B.h"));
-+}
-+
+ }
+ 
 +// T-189 (review 0156, emacs-cpp): paths of the series no test reached. Each
 +// case passes today and holds the behaviour a later patch keeps or changes on
 +// purpose.
@@ -157,8 +178,8 @@ See packaging/clangd-index-nav/next/README.md.
 +  EXPECT_TRUE(IsFoo(Got));
 +  EXPECT_EQ(Log.count("answered from the index shard"), FromIndex + 1);
 +  llvm::sys::fs::remove_directories(Root);
- }
- 
++}
++
 +// 0005's database when the includer the index knows has no command of its
 +// own (it left the compile database): the header keeps the guessed command,
 +// reported as a guess, and is not reported as one an includer would fix.
@@ -349,3 +370,6 @@ See packaging/clangd-index-nav/next/README.md.
  TEST_F(BackgroundIndexTest, CmdLineHash) {
    MockFS FS;
    llvm::StringMap<std::string> Storage;
+-- 
+2.56.1
+
