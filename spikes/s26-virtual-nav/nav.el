@@ -8,6 +8,7 @@
 ;; T-202 (after the run): S26_KIND `noflags' runs S26_CLANGD without the patched flags;
 ;; S26_CLANGD_LOG, when set, receives clangd's log; each result line gives clangd's CPU
 ;; time (`ps') right after the first answer; S26_EXTRA_ARGS adds clangd arguments.
+;; T-205: S26_KIND `unpatched' runs S26_CLANGD, built without the patches, as stock.
 (require 'init-test)
 (init-test--load)
 (require 'eglot)
@@ -23,10 +24,10 @@
 (setq emacs-cpp-presets-state-file (getenv "S26_STATE"))
 (pcase s26-kind
   ("patched" (setq emacs-cpp-clangd-program s26-clangd))
-  ((or "stock" "noflags") (setq emacs-cpp-clangd-program nil)
+  ((or "stock" "noflags" "unpatched") (setq emacs-cpp-clangd-program nil)
    (advice-add 'emacs-cpp-presets--clangd-program :override
                (lambda () (list s26-clangd))))
-  (_ (error "s26: S26_KIND is %S, not patched, stock or noflags" s26-kind)))
+  (_ (error "s26: S26_KIND is %S, not patched, stock, noflags or unpatched" s26-kind)))
 ;; The patched clangd says which path answered at the verbose level.
 (advice-add 'emacs-cpp-presets--clangd-command :filter-return
             (lambda (command)
@@ -69,7 +70,7 @@
 
 (defun s26-path (server from)
   "Which path the patched clangd says answered, from its log after FROM."
-  (if (member s26-kind '("stock" "noflags"))
+  (if (member s26-kind '("stock" "noflags" "unpatched"))
       s26-kind
     (with-current-buffer (jsonrpc-stderr-buffer server)
       (let ((text (buffer-substring-no-properties from (point-max))))

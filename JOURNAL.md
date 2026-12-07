@@ -32,6 +32,7 @@ A teaching + decision log that runs alongside `git log`. Two jobs:
 | 0170 | 2026-12-07 | Five wrong answers of the patched clangd proposed with failing tests | T-178 - T-182 | O-113 - O-117 |
 | 0171 | 2026-12-07 | T-170: build-macos.sh removes other LLVM versions' trees and tarballs | T-170 | D-222 |
 | 0172 | 2026-12-07 | Three lower clangd findings proposed with failing tests | T-184, T-185, T-187 | O-119 - O-121 |
+| 0173 | 2026-12-07 | T-205: an unpatched clangd of the pin as T-202's control; a partial first `M-?` | T-205, T-202, T-221 | O-122 |
 | 0161 | 2026-12-05 | T-212: a TU indexed with another compile command is reindexed at startup (patch 0024) | T-212 | D-235 |
 | 0160 | 2026-12-05 | S28: PASS, references of methods from the index with overrides through its relations | S28, T-209 | D-229, D-231, O-105 |
 | 0159 | 2026-12-05 | T-203: a header parsed with a guessed command is parsed again once its includer is known (patch 0023) | T-203, T-157 | D-230 |

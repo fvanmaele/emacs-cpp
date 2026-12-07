@@ -3307,6 +3307,23 @@ list is offered when the owner asks where things stand.
   the Mac. Nothing on Arch. Findings in; O-92 -> D-210.
 
 ## Open questions ledger (LIVING)
+- O-122 (OPEN 2026-12-07; T-221, D-236, 0173): a first `M-?` answered by the parse
+  before the stored shards load lists only the open file's references: on RMO 4 of 12
+  sessions gave 1 location of 11 (stock 23.1.6 once, the patched binary three times);
+  the parse took 2.5 - 3.1 s, the shard load 0.7 - 2.9 s or longer. Patch 0026's wait
+  ends at the parse's answer (D-236), so the patched clangd answers as stock does.
+  Options:
+  (a) the patched clangd holds an answer from the parse (`M-?`, and `M-.` when the
+  definition lies in another file) until the stored shards load, then answers from the
+  parse merged with them; no time limit, ended as D-236's wait. Against: the first
+  answer comes as late as the shard load (here at most 2.9 s, about as late as the
+  parse; on Arch and for deal.II's own tree UNVERIFIED); a patch of clangd's
+  cross-file answer paths, which stock does not change.
+  (b) as today, written as a limit in DESIGN 7.7. Against: a short list that looks
+  complete, in a third of the first queries here.
+  (c) the patched binary's shard load made as fast as the unpatched one's (0.4 - 0.7 s
+  later today). Against: makes the case rarer, never gone (stock has it too).
+  Recommendation: (a); (c) measured with it, since (a) waits on the load.
 - O-121 (OPEN 2026-12-07; T-187, D-212, 0172): navigation from the index compares a
   shard's stored command with the database's current one (patches 0017, 0020); the
   background index asks the database inside the file's config context (`.clangd`,

@@ -82,6 +82,23 @@ S stock; clangd's log and its CPU time (`ps`) at the first answer.
   how the system schedules clangd's threads (UNVERIFIED: the quality of service macOS
   gives a batch Emacs started from a shell), so they are soft; Arch's bind (D-057).
 
+## T-205: an unpatched 23.1.5 as a fourth configuration (2026-12-07, 0173)
+`S26_UNPATCHED` adds `U`: LLVM's clangd at the pin built without the patches, on stock's
+copy and index. A fresh `run.sh` work directory; three rounds; seconds from the request.
+
+| config | first `M-?` | locations | preamble | shards loaded |
+|---|---|---|---|---|
+| P | 3.16, 2.73, 2.75 | 1, 1, 11 | 3.09, 2.66, - | -, 2.89, 2.46 |
+| N | 2.86, 2.77, 2.72 | 11, 11, 1 | 2.77, 2.71, 2.66 | 2.52, 2.46, 2.81 |
+| S | 2.92, 2.57, 2.87 | 1, 11, 11 | 2.84, 2.54, 2.78 | -, 0.69, 2.05 |
+| U | 2.92, 2.89, 2.99 | 11, 11, 11 | 2.81, 2.81, 2.89 | 2.06, 2.08, 2.11 |
+
+- T-202's gap does not reproduce: the four answer within 0.6 s of each other; every
+  preamble takes 2.5 - 3.1 s (6.6 - 10.1 s on 2026-12-05; what changed is UNVERIFIED).
+- The patched binary loads its shards 0.4 - 0.7 s after the unpatched one.
+- A parse done before the shard load gives a first `M-?` of 1 location instead of 11, in
+  every clangd (T-221, O-122).
+
 ## Probes (session's scratch directory, not kept)
 `nav.el` with clangd's log written out, a delay before the query, a source opened
 first; `clangd --check` alternating patched and stock.
