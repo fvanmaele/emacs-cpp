@@ -154,6 +154,16 @@ is rebuilt), clangd/clangd#123 (header commands from parsed files or the backgro
 open), clangd/clangd#695, #519, #1800, #1868, llvm-project#69690 (guessed header commands)
 (R), clangd's FAQ and compile-commands design page (reopen or restart to reparse) (R); no
 reparse of open headers once the index loads, upstream or in a fork found.
+"doom emacs "doom doctor" what it checks doctor.el" (web, 2026-12-07, T-026); "emacs
+configuration health check command "doctor" dependencies check external programs
+package" (web, 2026-12-07); "spacemacs "dotspacemacs/test-dotfile" OR "SPC f e D" check
+configuration; prelude emacs installer script backup existing .emacs.d" (web,
+2026-12-07); Doom's `bin/doom-doctor` and `bin/doom-install` (doomemacs 8f3d0d4), the
+`doctor.el` of its `lang/cc`, `lang/python`, `tools/lsp` modules (doomemacs/modules
+e48c738) and Prelude's `utils/installer.sh` read from their repositories (2026-12-07,
+RESEARCH_setup_wizard). Tools named: doom doctor, doom install, Prelude's installer,
+Spacemacs's `dotspacemacs/test-dotfile` (R), pp-emacs-config's `ltl/doctor` (R),
+tecosaur's Doom `doctor.el` (R), Editora's "View: Doctor" (R; another editor).
 
 ## 2. Place in the ecosystem, non-goals
 For: one owner, an Arch Linux workstation and a macOS machine (D-050), C++ projects
@@ -3276,7 +3286,7 @@ list is offered when the owner asks where things stand.
   spends its time on the Mac; stale "indexed with errors" shards. Findings in; O-27.
 - `RESEARCH_python_macos.md` (owner request 2026-10-09, T-025): pyright and five
   alternatives through eglot, debugpy's start against dape's wait. First round in;
-  no ruling asked yet.
+  section 5 (2026-12-07): debugpy within dape's wait under load on the Mac; O-129.
 - `RESEARCH_python_ty.md` (owner request 2026-10-20, T-025 round 2): pyright against
   ty 0.0.90 on Arch: requests, watches, speed, what a migration touches. Findings in;
   O-72 open.
@@ -3310,8 +3320,50 @@ list is offered when the owner asks where things stand.
   (frame tool bar, window tool bar, tab bar), the macOS and GTK limits, icon sets and
   licenses, lucide-toolbar and visual-emacs read; one trial in a graphical Emacs on
   the Mac. Nothing on Arch. Findings in; O-92 -> D-210.
+- `RESEARCH_setup_wizard.md` (owner request 2026-10-09, T-026): what Doom's `doom
+  doctor` and `doom install` and Prelude's installer check and do, read from their
+  sources; what this config checks today and what nothing checks; the setup steps per
+  platform, a dry run, restoring a backup, shell or Emacs Lisp. Findings in; O-130.
 
 ## Open questions ledger (LIVING)
+- O-130 (OPEN 2026-12-07; T-026, DESIGN 4 principles 1 and 5, D-003): a setup wizard.
+  Startup stops at the first missing piece and names its fix; nothing reports them all
+  at once, the on-use tools (pandoc, gdb or `lldb-dap`, clang-tidy, `claude`,
+  `epdfinfo`) are found missing at first use, and an `~/.emacs` or `~/.emacs.d/init.elc`
+  makes Emacs skip the config without any message (tried 2026-12-07,
+  RESEARCH_setup_wizard 2). Options:
+  (a) `make doctor`: Emacs Lisp in batch, report only, every check at once with its fix,
+  plus the unchecked ones (a shadowing init file, the two links pointing at this clone,
+  submodules at their pins, `emacs-cpp-clangd-program` the patched build); the modules'
+  inline checks become named functions the module and the doctor both call, so each is
+  written once; tier 2. Against: it helps mainly at a new install, and both machines are
+  set up; the checks move out of eight modules' load-time forms.
+  (b) (a) plus `make setup` (`#!/bin/sh`): moves each file in the way aside (never
+  deletes; an existing backup name stops it), writes the restore commands next to them,
+  links, runs `make packages` and `make epdfinfo`, prints the system actions with
+  their commands; `--dry-run`; tier 2. Against: writes into the live `~/.emacs.d`
+  (principle 5: the owner runs it); code for a once-per-machine job with no machine to
+  run it on, tested only on copies.
+  (c) only a warning from `early-init.el` when `~/.emacs`, `~/.emacs.el`, `~/_emacs` or
+  `~/.emacs.d/init.elc` exists (it still loads with `~/.emacs`, tried; with `init.elc`
+  not tried); tier 1. Against: no list of the other missing pieces.
+  (d) close T-026; README's install sections stay the procedure. Against: a shadowing
+  init file stays silent; a reinstall meets the missing pieces one restart at a time.
+  Recommendation: (a) with (c) (the doctor reports the shadow when run, the warning
+  without it). Against the pair: two places name the shadowing files.
+- O-129 (OPEN 2026-12-07; T-025, D-045, D-182): debugpy and dape's fixed 3 s connect
+  wait. Round 1 (2026-10-09) missed it 7 of 10 times under load; on 2026-12-07 the
+  adapter starts in 1.96 - 2.80 s with 11 cores busy (0 of 10 over) and the suite's
+  debugpy session stops at its breakpoint 5 of 5 times loaded (RESEARCH_python_macos
+  5); why it got faster is UNVERIFIED (scan exclusions, Python and macOS updates). The
+  language-server half of T-025 is settled by D-180 - D-182 (ty). Options:
+  (a) close T-025 as met. Against: the slowest loaded start leaves 0.2 s; a slower day
+  brings back "Unable to connect", and Arch is not measured.
+  (b) a dape patch file (D-069) making the connect wait a setting, 10 s here. Against:
+  a patch to carry at each dape update for a failure not seen since October.
+  (c) close T-025 now; the patch (b) is written when "Unable to connect" is seen again.
+  Against: the owner meets the failure once before the patch exists.
+  Recommendation: (c).
 - O-128 (OPEN 2026-12-07; T-158, D-213, D-119): `C-c l s` with an abbreviated
   qualifier ranks every loose match alike: a symbol whose scope is not the query's
   exact one gets one penalty (`InBaseClass`), however well each segment matched

@@ -87,3 +87,34 @@ start (the debuggee connecting back to the adapter) also stalls.
   `DEBUGPY_LAUNCH_TIMEOUT`) and the antivirus as causes.
 - Any non-ported server needs a ruling against D-053 (MacPorts only) before it can be
   adopted on the Mac; pylsp is the only ported alternative to pyright.
+
+## 5. debugpy again, 2026-12-07 (T-025, section 4's second item)
+Same Mac; Python 3.14.10 from MacPorts (`/opt/local/bin/python3`), debugpy 1.8.20 in
+the user site-packages; dape at d4c2a11 (`lib/dape`), its connect loop unchanged (30
+tries, 0.1 s apart, then "Unable to connect to dap server"). Load: `yes` x 11 started
+and ended by their recorded pids (a probe in the session's scratch directory). G DATA's
+exclusions have changed since round 1 (H-48, journal 0173).
+
+Seconds from starting `python3 -m debugpy.adapter --port N` until its port accepts a
+connection, 10 runs each (the round-1 method, section 3):
+
+| Machine | median | range | over 3 s | round 1 (2026-10-09) |
+|---|---|---|---|---|
+| idle | 1.68 s | 1.28 - 2.02 s | 0 of 10 | 1.7 s, 0 of 10 |
+| 11 cores busy | 2.61 s | 1.96 - 2.80 s | 0 of 10 | 6.4 s, 7 of 10 |
+
+Whole sessions: the suite's test `init-python-debugpy-stops-at-a-breakpoint` (dape's
+`debugpy` configuration over TCP, a stop at a breakpoint), 2 runs idle and 5 under the
+same load: every run stopped at the breakpoint, idle in 5.8 - 6.6 s, loaded in 10.9 -
+13.5 s. Round 1's "Unable to connect" (2 of 3 loaded runs) did not occur.
+
+- The loaded adapter start is now under dape's 3 s in every run, but its slowest run
+  (2.80 s) leaves 0.2 s; the margin is not measured on Arch (budgets bind there, D-057).
+- Why the loaded start fell from 6.4 to 2.6 s is UNVERIFIED: the scan exclusions, the
+  Python update (3.14.8 -> 3.14.10) and macOS updates changed in between; round 1's
+  suspect (the antivirus scanning each new process) fits, not measured.
+- No other Debug Adapter Protocol server for Python found (section 1); `M-x pdb`
+  stays the non-DAP alternative.
+- Section 4's first item is settled elsewhere: ty, with MacPorts' Python and the user
+  site-packages, is the server on both machines (D-180 - D-182, `RESEARCH_python_ty.md`);
+  pyrefly was not revisited.

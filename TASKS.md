@@ -83,8 +83,8 @@ out of the `make progress` total.
 | T-022 | done 0035 | M | lldb-preset | D-051, O-22 | Arch session test 3 / 3 |
 | T-023 | done 0086 | M | macOS clangd build script | D-052, O-23 | run to `~/opt` 0086, again 0098 |
 | T-024 | done 0039 | M | platform defaults files | D-055 | built as T-031 |
-| T-025 | open | M | Python tools on macOS | owner | round 1 in RESEARCH doc; ty not adopted (D-132) |
-| T-026 | open | L | setup wizard (doom doctor) | owner | research; proposed |
+| T-025 | waits on O-129 | M | Python tools on macOS | owner | servers settled (D-182); debugpy within dape's wait on 2026-12-07 (RESEARCH 5) |
+| T-026 | waits on O-130 | L | setup wizard (doom doctor) | owner | `RESEARCH_setup_wizard.md` 2026-12-07 |
 | T-027 | done 0091 | S | load measurements, macOS | owner, O-24 | Mac 0038, Arch 0091 |
 | T-028 | done 0037 | S | review debug and presets code | owner | 5 taken, O-25 to rule |
 | T-029 | done | M | file watches on macOS | owner, D-054 | RESEARCH doc; O-26 ruled |
@@ -350,6 +350,10 @@ out of the `make progress` total.
   (no crash in 64 sessions; ty fastest but blind to user site-packages, pyrefly's
   references limited to the open file, pylsp the only ported alternative); debugpy
   misses dape's 3 s wait 7 of 10 times under load. Left: the items of its section 4.
+  Round 3 2026-12-07 (its section 5): the server item settled by D-180 - D-182 (ty);
+  debugpy started within dape's wait 10 of 10 times with 11 cores busy (median 2.61 s,
+  slowest 2.80 s) and the suite's session stopped 5 of 5 times loaded; O-129 asks
+  whether that closes the row.
 - T-026 (opened 2026-10-09, owner): research a setup wizard like Doom Emacs's `doom
   doctor` / `doom install`: initialize the submodules and `make packages`, offer to
   build the patched clangd (makepkg on Arch, `build-macos.sh` on macOS) and set
@@ -359,6 +363,7 @@ out of the `make progress` total.
   PROPOSED done when: `RESEARCH_setup_wizard.md` describing what doom's commands check
   and do, the checks this config needs on Arch and macOS, a dry-run mode, how a
   backup is restored, and shell vs Emacs Lisp; a DESIGN ruling before any code.
+  Written 2026-12-07 (`RESEARCH_setup_wizard.md`, sources read); options O-130.
 - T-027 (opened 2026-10-09, owner; O-24 b): further load measurements, macOS included
   in DESIGN 11. First number: startup 0.77 - 1.23 s on the Mac under load 4 (0034)
   against 0.15 s on Arch (D-038). PROPOSED done when: `scripts/measure-startup.sh`
