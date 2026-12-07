@@ -101,3 +101,41 @@ Size estimate: about 160 lines of code and 200 of tests without amendments 4, 7.
 A cheaper alternative from the review: 0009 with a backoff counter (restarts 1, 2, 4, 8)
 plus the manual command, about a tenth of the code; against: a generated header may wait
 several restarts.
+
+## 5. Rechecked 2026-12-07 (clangd 23.1.7-1, patches 0001 - 0043)
+The owner asked to revisit O-93 ("Revisit O-93"). Read and measured on the Mac:
+- **No flagged shard in the Mac's real indexes.** `spikes/s23-index-freshness/reproduce/
+  flagged.py` reads each shard's `srcs` chunk (flag byte: 1 a TU, 2 `HadErrors`;
+  `index/Serialization.cpp` 300 - 311). RMO-drafts `build/mac-debug` (3264 shards, 5 TUs)
+  and `build/mac-release` (4253, 23), step-1 `build-step-1-mac-debug` (4238, 11) and
+  `-mac-release` (4266, 13): 0 flagged TUs, 0 flagged headers. The TUs are the shards
+  stored, not the database's entries: mac-debug's newest shard is from 2026-11-04, its
+  database from 2026-11-19 (17 entries). Arch: not counted. The 150 never-compiling
+  deal.II sources of section 1 (about 1500 CPU-s) were a scenario, never observed.
+- **Positive control** (`flagged-control.py`, the installed `/opt/clangd-index-nav` clangd,
+  two runs): a stub `a.cc` including a missing header is counted flagged, and the second
+  session's log names 0009's reindex (`Reindexing a.cc: the shard of a.cc was indexed with
+  errors`).
+- **The shared-header trap, seen.** In the second run `a.cc` and `b.cc` were indexed at
+  the same time; `a.cc`'s snapshot lacked `common.h`, so it stored the header flagged
+  after `b.cc` had stored it clean (section 2, the condition before `storeShard`). At the
+  restart the loader gave the header `a.cc` as its TU (`Reindexing a.cc: the shard of
+  common.h ...`), so it stays flagged at every startup though the clean `b.cc` includes
+  it. In the first run the order differed and the header stayed clean. A flagged header's
+  shard is declined by navigation from the index (patch 0017): `M-.` there waits for the
+  parse.
+- **Half of the gate is built.** Patch 0024 reindexes a TU whose stored command differs
+  from its current one (`Background.cpp` 750 - 785, under `ContextProvider(TU)`:
+  amendment 3); patch 0021 rewrites the main file's shard at every reindex
+  (`Background.cpp` 425 - 434), so a retry that still errors stores a fresh `Cmd`
+  (amendment 1's first half). Left of the gated design: the `miss` chunk and its
+  candidates (amendment 2), routing a flagged header through a clean includer
+  (amendment 6), the upstream fix (5), the log line and command (7), the `stat` cost (8).
+- **The upstream bug is still there**, now `index/Background.cpp` 484: the clean shard
+  reaches the disk, the in-memory version keeps `HadErrors` until a restart.
+- **Checked and refuted:** that 0009 retries a source the database no longer lists. The
+  TU it queues is the loader's `DependentTU` (`BackgroundIndexLoader.cpp` 30, 66), one of
+  the main files the database announced (`Background.cpp` 249); unlisted TUs are reached
+  only by 0022's walk, which 0037 and 0042 filter.
+- **Where it shows:** 0009's line is a `vlog`, seen only with `--log=verbose`; no count
+  reaches the log at the default level or Emacs.

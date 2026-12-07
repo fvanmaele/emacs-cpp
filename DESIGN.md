@@ -4408,20 +4408,36 @@ list is offered when the owner asks where things stand.
   machine picking the debugger; against: one more variable, only arguments,
   `dape-command` must leave the projects. Recommended: (c). Any choice: the error for a
   missing gdb should name the setting that asked for it.
-- O-93 (OPEN 2026-11-22; owner 2026-11-22: "Defer to its own task", T-155): how
-  patch 0009 (D-060) should retry sources whose shard has errors. Today every startup
-  reparses each, about 1500 CPU-s for 150 deal.II sources that never compile
-  (estimate). Findings: `RESEARCH_errored_retry.md`. Options: (a) gated: record each
-  not-found include's candidate paths in a new shard chunk, retry only when the command
-  changed or a candidate appeared, with the review's amendments (section 4 there);
-  against: about 160 lines plus tests on top of 0001 - 0019, the startup `stat` cost
-  unmeasured. (b) 0009 with a backoff counter plus a manual retry command; against: a
-  generated header may wait several restarts. (c) 0009 as is; against: the full cost
-  at every startup. (d) stock clangd (no startup retry); against: a header built after
-  indexing is never picked up until the source is edited. Recommended: (a) after a
-  measurement of the `stat` cost (amendment 8); it combines (b)'s manual command
-  (amendment 7). Also found: the shared-header trap and the line-341 upstream bug,
-  both fixed only by (a)'s routing and fix.
+- O-93 (OPEN 2026-11-22; owner 2026-11-22: "Defer to its own task", T-155; owner
+  2026-12-07: "Revisit O-93"): how patch 0009 (D-060) should retry sources whose shard
+  has errors. Today every startup reparses each. Findings: `RESEARCH_errored_retry.md`;
+  rechecked 2026-12-07 (section 5 there, clangd 23.1.7-1): no flagged shard in the
+  Mac's four real indexes (RMO-drafts, step-1; 16021 shards), Arch not counted; the
+  earlier "1500 CPU-s for 150 deal.II sources" was a scenario, never observed. Seen in a
+  two-file stub: a header stored flagged by a source that never compiles stays flagged at
+  every startup though a clean source includes it (the shared-header trap; `M-.` in it
+  waits for the parse, patch 0017). Patch 0024 already reindexes a source whose command
+  changed (half of (a)'s gate); the upstream bug (`Background.cpp` 484, the in-memory
+  flag kept until a restart) is still there. Options:
+  (a) gated: each not-found include's candidate paths in a new `miss` shard chunk, a
+  flagged source retried only when one appears, a flagged header through a clean
+  includer, the upstream fix (RESEARCH_errored_retry 4). Against: about 130 lines plus
+  tests and a new chunk (UNVERIFIED), the startup `stat` cost unmeasured, for a cost not
+  seen on the Mac.
+  (b) 0009 with a backoff counter plus a manual retry command. Against: a generated
+  header may wait several restarts; the counter needs storage in the shard.
+  (c) 0009 as is. Against: a project with sources that never compile pays a parse per
+  source at every startup, seen only with `--log=verbose`; the trap stays.
+  (d) stock clangd (no startup retry). Against: a header built after indexing is never
+  picked up until the source is edited (D-060's bug back).
+  (e) (c) with three small changes: a flagged header retried through a clean includer
+  the database lists (the reverse walk patch 0022 has; its size UNVERIFIED), the upstream
+  fix, and one line at the default log level counting the sources retried for errors;
+  (a)'s gate only after a count shows the cost (Arch's count is the owner's, one
+  command). Against: a project with sources that never compile still pays at every
+  startup, now named in the log; two more patches to carry at each pin move.
+  Recommended: (e): it fixes the one problem seen (the trap) and the bug, makes the cost
+  visible, and spends no code on a cost not seen.
 - O-92 (RESOLVED 2026-11-20 with D-210: (b); owner: "O-92 (b)"; owner request
   2026-11-20: "meaningful icon toolbar for common functionality";
   RESEARCH_icon_toolbar): an icon bar for sidebar, `M-o`, text search,
