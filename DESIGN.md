@@ -757,6 +757,8 @@ Known defects: none yet (nothing built).
   one again before it parses (a new patch). Case against: one more patch in
   `TUScheduler.cpp`'s run loop beside 0023 and 0028; the waiting headers' parses then
   compete with the sources already running.
+  Built 2026-12-07 as patch 0041 (T-224, 0180); the waiting headers' parses then hold
+  the slots a source needs after its preamble (stock's first-preamble wait): O-131.
 - DECIDED D-240 (owner 2026-12-06: "O-110 (d), add some make install or similar so this
   can be easily done"; T-218, 0165, T-219; amends D-052, D-239): the Mac's patched clangd
   lives in `/opt/clangd-index-nav`, Arch's path (`/opt` root:wheel 755), excluded from
@@ -3469,6 +3471,25 @@ list is offered when the owner asks where things stand.
   platform, a dry run, restoring a backup, shell or Emacs Lisp. Findings in; O-130.
 
 ## Open questions ledger (LIVING)
+- O-131 (OPEN 2026-12-07; T-224, T-228, D-241, 0180): with patch 0041 a header waiting
+  for its includer gives its parse slot back. On RMO's copy with 11 headers opened before
+  a source, the source's first diagnostics came at 6.6 - 10.3 s against 4.7 - 5.1 s alone
+  (load 9 - 12; without the patch 14.8 - 21.1 s, 0169), so T-224's done when (within 1 s)
+  fails. The rest is stock's scheduling: a file's update request waits for its first
+  preamble inside its parse slot (`ASTWorker::update`), which is how stock bounds how many
+  preambles build at once (a preamble build takes no slot). When the load ends the 11
+  headers fill the slots, and the source's AST build after its preamble waits for the
+  first header to finish (clangd's log, round 2). Options:
+  (a) accept: T-224's done when becomes "the source is not held by the wait" (met).
+  Against: 11 files opened at once before a source still delay it by 1.5 - 5.6 s, as
+  stock would (UNVERIFIED for stock, read from its code).
+  (b) the update request also gives its slot back while it waits for its first preamble.
+  Against: the slots then no longer bound the preamble builds: every open file's first
+  preamble builds at once (100 - 160 MB each on RMO); stock's scheduling changed in every
+  session.
+  (c) measure stock 23.1.6 with 11 headers first (a probe without the patched flags,
+  ~15 min), then (a) or (b). Against: the time; the code already shows the cause.
+  Recommendation: (a).
 - O-130 (RESOLVED 2026-12-07 with D-260: (a) + (c); owner: "(a)+(c) Doctor + warning";
   T-026, DESIGN 4 principles 1 and 5, D-003): a setup wizard. Startup stops at the first
   missing piece and names its fix; nothing reports them all at once, the on-use tools

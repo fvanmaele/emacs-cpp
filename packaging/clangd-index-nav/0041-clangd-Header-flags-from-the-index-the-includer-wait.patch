@@ -1,0 +1,290 @@
+From bd2b0180e84f5af7ea9a47b616e8887510629467 Mon Sep 17 00:00:00 2001
+From: Ferdinand Vanmaele <ferdinand-joseph.vanmaele@uni-a.de>
+Date: Mon, 7 Dec 2026 14:02:44 +0100
+Subject: [PATCH] [clangd] Header flags from the index: the includer wait gives
+ its parse slot back
+
+A header opened before the stored shards load waits, inside its update
+request, for the index to name a source that includes it (no time
+limit); the request held its slot of AsyncThreadsCount meanwhile, so as
+many waiting headers as slots kept every source file from parsing. The
+wait now gives the slot back once it starts and takes one again before
+the header parses (TUScheduler::SlotGivenBack, which withSlotReleased
+now uses) (emacs-cpp T-224, D-241).
+
+NavigationFromShardWithConfigCompileFlags holds the parse until the
+index path is done: under load the parse answered first.
+
+Test: HeadersWaitingForTheirIncluderLeaveTheSlots.
+---
+ clang-tools-extra/clangd/ClangdServer.cpp     |   6 +
+ clang-tools-extra/clangd/TUScheduler.cpp      |  21 ++-
+ clang-tools-extra/clangd/TUScheduler.h        |  23 +++-
+ .../clangd/unittests/BackgroundIndexTests.cpp | 126 +++++++++++++++++-
+ 4 files changed, 164 insertions(+), 12 deletions(-)
+
+diff --git a/clang-tools-extra/clangd/ClangdServer.cpp b/clang-tools-extra/clangd/ClangdServer.cpp
+index f12e6c0..e6284e5 100644
+--- a/clang-tools-extra/clangd/ClangdServer.cpp
++++ b/clang-tools-extra/clangd/ClangdServer.cpp
+@@ -91,10 +91,16 @@ IncluderFromIndexCDB::getCompileCommand(PathRef File) const {
+       Report->Guessed = true;
+     return Cmd;
+   };
++  // While it waits, the request gives its parse slot back and takes one again
++  // before it parses (emacs-cpp T-224, D-241): headers waiting for the stored
++  // index must not keep source files from parsing.
++  TUScheduler::SlotGivenBack Slot;
+   auto Includer = Index->includerOf(File, Stop, [&] {
++    Slot.giveBack();
+     if (Report && Report->Waiting)
+       Report->Waiting();
+   });
++  Slot.takeAgain();
+   if (!Includer) {
+     vlog("Compile command for {0}: no source file includes it in the index",
+          File);
+diff --git a/clang-tools-extra/clangd/TUScheduler.cpp b/clang-tools-extra/clangd/TUScheduler.cpp
+index 8a213f8..c94aee9 100644
+--- a/clang-tools-extra/clangd/TUScheduler.cpp
++++ b/clang-tools-extra/clangd/TUScheduler.cpp
+@@ -1657,15 +1657,26 @@ struct TUScheduler::FileData {
+   ASTWorkerHandle Worker;
+ };
+ 
+-void TUScheduler::withSlotReleased(llvm::function_ref<void()> Wait) {
+-  std::unique_lock<Semaphore> *Slot = HeldSlot;
+-  if (!Slot || !Slot->owns_lock())
+-    return Wait();
++void TUScheduler::SlotGivenBack::giveBack() {
++  if (Slot || !HeldSlot || !HeldSlot->owns_lock())
++    return;
++  Slot = HeldSlot;
+   HeldSlot = nullptr;
+   Slot->unlock();
+-  Wait();
++}
++
++void TUScheduler::SlotGivenBack::takeAgain() {
++  if (!Slot)
++    return;
+   Slot->lock();
+   HeldSlot = Slot;
++  Slot = nullptr;
++}
++
++void TUScheduler::withSlotReleased(llvm::function_ref<void()> Wait) {
++  SlotGivenBack Slot;
++  Slot.giveBack();
++  Wait();
+ }
+ 
+ TUScheduler::TUScheduler(const GlobalCompilationDatabase &CDB,
+diff --git a/clang-tools-extra/clangd/TUScheduler.h b/clang-tools-extra/clangd/TUScheduler.h
+index 12f19a5..a790421 100644
+--- a/clang-tools-extra/clangd/TUScheduler.h
++++ b/clang-tools-extra/clangd/TUScheduler.h
+@@ -22,6 +22,7 @@
+ #include "llvm/ADT/StringRef.h"
+ #include <chrono>
+ #include <memory>
++#include <mutex>
+ #include <optional>
+ #include <string>
+ 
+@@ -220,10 +221,24 @@ public:
+ /// them. Each task has a name, used for tracing (should be UpperCamelCase).
+ class TUScheduler {
+ public:
+-  /// Runs \p Wait with the slot (of Options::AsyncThreadsCount) the current
+-  /// file request holds given back, and takes one again after it, so that
+-  /// other files' work runs meanwhile: for a request that waits for something
+-  /// else (emacs-cpp T-221). Elsewhere \p Wait just runs.
++  /// For a file request that waits for something else (emacs-cpp T-221,
++  /// T-224): giveBack() gives the slot (of Options::AsyncThreadsCount) the
++  /// request holds back, so that other files' work runs meanwhile;
++  /// takeAgain(), or the destructor, takes one again. On a thread with no
++  /// file request both do nothing.
++  class SlotGivenBack {
++  public:
++    SlotGivenBack() = default;
++    SlotGivenBack(const SlotGivenBack &) = delete;
++    SlotGivenBack &operator=(const SlotGivenBack &) = delete;
++    ~SlotGivenBack() { takeAgain(); }
++    void giveBack();
++    void takeAgain();
++
++  private:
++    std::unique_lock<Semaphore> *Slot = nullptr;
++  };
++  /// Runs \p Wait with the current file request's slot given back.
+   static void withSlotReleased(llvm::function_ref<void()> Wait);
+ 
+   struct Options {
+diff --git a/clang-tools-extra/clangd/unittests/BackgroundIndexTests.cpp b/clang-tools-extra/clangd/unittests/BackgroundIndexTests.cpp
+index 29c799d..ea4703b 100644
+--- a/clang-tools-extra/clangd/unittests/BackgroundIndexTests.cpp
++++ b/clang-tools-extra/clangd/unittests/BackgroundIndexTests.cpp
+@@ -1452,9 +1452,10 @@ TEST_F(BackgroundIndexTest, NavigationFromShardWithConfigCompileFlags) {
+       std::lock_guard<std::mutex> Lock(Mu);
+       Lines.push_back(Message.str());
+     }
+-    bool saw(llvm::StringRef Text) {
++    bool saw(llvm::StringRef Text) { return count(Text) > 0; }
++    unsigned count(llvm::StringRef Text) {
+       std::lock_guard<std::mutex> Lock(Mu);
+-      return llvm::any_of(Lines, [&](const std::string &Line) {
++      return llvm::count_if(Lines, [&](const std::string &Line) {
+         return llvm::StringRef(Line).contains(Text);
+       });
+     }
+@@ -1501,8 +1502,28 @@ TEST_F(BackgroundIndexTest, NavigationFromShardWithConfigCompileFlags) {
+   RealThreadsafeFS FS;
+   DirectoryBasedGlobalCompilationDatabase::Options DBOpts(FS);
+   auto Opts = ClangdServer::optsForTest();
++  // While Hold, the files' AST workers wait until the index path has answered
++  // or declined: the case is about the index path, not the race.
++  std::atomic<bool> Hold{false};
++  std::atomic<unsigned> HoldUntil{0};
++  auto IndexDone = [&] {
++    return Log.count("answered from the index shard") +
++           Log.count("needs the AST") + Log.count("need the AST");
++  };
+   Opts.ContextProvider =
+-      ClangdServer::createConfiguredContextProvider(&Config, nullptr);
++      [&, Configured = ClangdServer::createConfiguredContextProvider(
++              &Config, nullptr)](PathRef Path) {
++        llvm::SmallString<64> Thread;
++        llvm::get_thread_name(Thread);
++        if (Hold && Thread.str().starts_with("ASTWorker:")) {
++          auto Until =
++              std::chrono::steady_clock::now() + std::chrono::seconds(10);
++          while (IndexDone() < HoldUntil &&
++                 std::chrono::steady_clock::now() < Until)
++            std::this_thread::sleep_for(std::chrono::milliseconds(10));
++        }
++        return Configured(Path);
++      };
+   Opts.BackgroundIndex = true;
+   Opts.NavigationFromIndex = true;
+   {
+@@ -1524,10 +1545,16 @@ TEST_F(BackgroundIndexTest, NavigationFromShardWithConfigCompileFlags) {
+     OverlayCDB CDB(&Base, /*FallbackFlags=*/{}, CommandMangler::forTests());
+     ClangdServer Server(CDB, FS, Opts);
+     Server.addDocument(Main, Code.code());
++    HoldUntil = IndexDone() + 1;
++    Hold = true;
+     auto Result = runLocateSymbolAt(Server, Main, Code.point());
++    Hold = false;
+     ASSERT_TRUE(bool(Result)) << Result.takeError();
+     Server.addDocument(Header, HeaderCode.code());
++    HoldUntil = IndexDone() + 1;
++    Hold = true;
+     Result = runLocateSymbolAt(Server, Header, HeaderCode.point());
++    Hold = false;
+     ASSERT_TRUE(bool(Result)) << Result.takeError();
+     ASSERT_TRUE(Server.blockUntilIdleForTest());
+     EXPECT_FALSE(Log.saw("indexed with another compile command"));
+@@ -2904,6 +2931,99 @@ TEST_F(BackgroundIndexTest, ParseAnswersWaitForTheStoredShards) {
+   llvm::sys::fs::remove_directories(Root);
+ }
+ 
++// T-224 (emacs-cpp, D-241): a header waiting for its includer (the stored
++// shards still loading) gives its parse slot back while it waits: with as
++// many waiting headers as slots, a source file still parses.
++TEST_F(BackgroundIndexTest, HeadersWaitingForTheirIncluderLeaveTheSlots) {
++  llvm::SmallString<128> Temp, Root;
++  ASSERT_FALSE(llvm::sys::fs::createUniqueDirectory("clangd-t224", Temp));
++  ASSERT_FALSE(llvm::sys::fs::real_path(Temp, Root));
++  std::string Source = (Root + "/S.cc").str();
++  ASSERT_TRUE(writeT189File(Source, "int s() { return 1; }\n"));
++  ASSERT_TRUE(writeT189File((Root + "/compile_commands.json").str(),
++                            "[{\"directory\": \"" + Root.str().str() +
++                                "\", \"file\": \"" + Source +
++                                "\", \"command\": \"clang++ -c " + Source +
++                                "\"}]"));
++  auto Opts = ClangdServer::optsForTest();
++  Opts.BackgroundIndex = true;
++  Opts.HeaderFlagsFromIndex = true;
++  std::vector<std::string> Headers;
++  for (unsigned I = 0; I < Opts.AsyncThreadsCount; ++I) {
++    Headers.push_back((Root + "/h" + llvm::Twine(I) + ".h").str());
++    ASSERT_TRUE(writeT189File(Headers.back(),
++                              "int h" + std::to_string(I) + "();\n"));
++  }
++  // While not Release, the stored shards' load (on the background index's
++  // workers, which ask for each file's context first) waits.
++  std::atomic<bool> Release{false};
++  Opts.ContextProvider = [&](PathRef) {
++    llvm::SmallString<64> Thread;
++    llvm::get_thread_name(Thread);
++    if (Thread.str().starts_with("background-worker")) {
++      auto Until = std::chrono::steady_clock::now() + std::chrono::seconds(20);
++      while (!Release && std::chrono::steady_clock::now() < Until)
++        std::this_thread::sleep_for(std::chrono::milliseconds(10));
++    }
++    return Context::current().clone();
++  };
++  class Seen : public ClangdServer::Callbacks {
++  public:
++    void onFileUpdated(PathRef File, const TUStatus &Status) override {
++      std::lock_guard<std::mutex> Lock(Mu);
++      if (Status.Command == CommandWaitingNote)
++        Waiting.insert(File);
++    }
++    void onDiagnosticsReady(PathRef File, llvm::StringRef,
++                            llvm::ArrayRef<Diag>) override {
++      std::lock_guard<std::mutex> Lock(Mu);
++      Diagnosed.insert(File);
++    }
++    size_t waiting() {
++      std::lock_guard<std::mutex> Lock(Mu);
++      return Waiting.size();
++    }
++    bool diagnosed(llvm::StringRef File) {
++      std::lock_guard<std::mutex> Lock(Mu);
++      return Diagnosed.contains(File);
++    }
++
++  private:
++    std::mutex Mu;
++    llvm::StringSet<> Waiting, Diagnosed;
++  } Callbacks;
++  RealThreadsafeFS FS;
++  DirectoryBasedGlobalCompilationDatabase::Options DBOpts(FS);
++  DirectoryBasedGlobalCompilationDatabase Base(DBOpts);
++  OverlayCDB CDB(&Base, /*FallbackFlags=*/{}, CommandMangler::forTests());
++  ClangdServer Server(CDB, FS, Opts, &Callbacks);
++  auto Until = [](unsigned Seconds) {
++    return std::chrono::steady_clock::now() + std::chrono::seconds(Seconds);
++  };
++  // The headers first: each asks for its includer and waits for the load.
++  for (const auto &Header : Headers)
++    Server.addDocument(Header, "int unused_" +
++                                   llvm::sys::path::stem(Header).str() +
++                                   "();\n");
++  for (auto End = Until(10);
++       Callbacks.waiting() < Headers.size() && std::chrono::steady_clock::now() < End;)
++    std::this_thread::sleep_for(std::chrono::milliseconds(10));
++  EXPECT_EQ(Callbacks.waiting(), Headers.size());
++  // Every slot is held by a waiting header unless they gave theirs back.
++  Server.addDocument(Source, "int s() { return 1; }\n");
++  for (auto End = Until(10);
++       !Callbacks.diagnosed(Source) && std::chrono::steady_clock::now() < End;)
++    std::this_thread::sleep_for(std::chrono::milliseconds(10));
++  EXPECT_TRUE(Callbacks.diagnosed(Source))
++      << "the source did not parse while the headers waited";
++  EXPECT_FALSE(Release);
++  Release = true;
++  EXPECT_TRUE(Server.blockUntilIdleForTest());
++  for (const auto &Header : Headers)
++    EXPECT_TRUE(Callbacks.diagnosed(Header)) << Header;
++  llvm::sys::fs::remove_directories(Root);
++}
++
+ #ifndef _WIN32 // Symbolic links need privileges there.
+ // T-185, the server: a file the editor opens through the link gets its
+ // definition from the index, located as the index names it.
+-- 
+2.56.1
+
