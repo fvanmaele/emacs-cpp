@@ -1,0 +1,99 @@
+From 9c4ae5798e2e27c3e25aa5c06f7c68e801718a6a Mon Sep 17 00:00:00 2001
+From: Ferdinand Vanmaele <ferdinand-joseph.vanmaele@uni-a.de>
+Date: Mon, 7 Dec 2026 23:35:33 +0100
+Subject: [PATCH] [clangd] Navigation: the last parse's digest kept when a file
+ closes
+
+Navigation from the index answers a file's locations only while its
+draft is the text its last parse put into the dynamic index (0036).
+removeDocument forgot that digest, but the dynamic index keeps a closed
+file's symbols: a file closed and reopened at other text (an editor's
+revert after a checkout) answered the earlier draft's lines until its
+parse. The digest is now kept, so the index declines until the reopened
+file is parsed (emacs-cpp T-246, D-245).
+---
+ clang-tools-extra/clangd/ClangdServer.cpp       |  6 ------
+ clang-tools-extra/clangd/ClangdServer.h         |  8 +++++---
+ .../clangd/unittests/BackgroundIndexTests.cpp   | 17 +++++++++++++++++
+ 3 files changed, 22 insertions(+), 9 deletions(-)
+
+diff --git a/clang-tools-extra/clangd/ClangdServer.cpp b/clang-tools-extra/clangd/ClangdServer.cpp
+index 0b65a48..cfabddf 100644
+--- a/clang-tools-extra/clangd/ClangdServer.cpp
++++ b/clang-tools-extra/clangd/ClangdServer.cpp
+@@ -559,11 +559,6 @@ void ClangdServer::ParsedDrafts::set(PathRef File, FileDigest Digest) {
+   Digests[File] = Digest;
+ }
+ 
+-void ClangdServer::ParsedDrafts::forget(PathRef File) {
+-  std::lock_guard<std::mutex> Lock(Mu);
+-  Digests.erase(File);
+-}
+-
+ std::optional<FileDigest> ClangdServer::ParsedDrafts::get(PathRef File) const {
+   std::lock_guard<std::mutex> Lock(Mu);
+   auto It = Digests.find(File);
+@@ -573,7 +568,6 @@ std::optional<FileDigest> ClangdServer::ParsedDrafts::get(PathRef File) const {
+ }
+ 
+ void ClangdServer::removeDocument(PathRef File) {
+-  LastParsed->forget(File);
+   DraftMgr.removeDraft(File);
+   WorkScheduler->remove(File);
+   if (SchedulerCDB)
+diff --git a/clang-tools-extra/clangd/ClangdServer.h b/clang-tools-extra/clangd/ClangdServer.h
+index 98120ba..263570f 100644
+--- a/clang-tools-extra/clangd/ClangdServer.h
++++ b/clang-tools-extra/clangd/ClangdServer.h
+@@ -605,15 +605,17 @@ private:
+   // Callbacks::onIncluderCommandsKnown was called and
+   // reparseFilesGivenIncluders has not run since.
+   std::atomic<bool> ReparseAsked{false};
+-  /// The digest of the text each open file's last parse put into the dynamic
++  /// The digest of the text each file's last parse put into the dynamic
+   /// index. The server's index answers a file's locations from that parse, so
+   /// navigation from the index answers only while the draft is that text, or
+   /// before any parse (emacs-cpp T-180): after an undo back to the stored
+-  /// content the dynamic index still holds the previous draft's lines.
++  /// content the dynamic index still holds the previous draft's lines. Kept
++  /// when the file closes, as the dynamic index keeps its symbols: a file
++  /// closed and reopened at other text (an editor's revert) waits for its
++  /// parse too (emacs-cpp T-246, D-245).
+   class ParsedDrafts {
+   public:
+     void set(PathRef File, FileDigest Digest);
+-    void forget(PathRef File);
+     std::optional<FileDigest> get(PathRef File) const;
+ 
+   private:
+diff --git a/clang-tools-extra/clangd/unittests/BackgroundIndexTests.cpp b/clang-tools-extra/clangd/unittests/BackgroundIndexTests.cpp
+index 17586a0..ecb468c 100644
+--- a/clang-tools-extra/clangd/unittests/BackgroundIndexTests.cpp
++++ b/clang-tools-extra/clangd/unittests/BackgroundIndexTests.cpp
+@@ -3088,6 +3088,23 @@ TEST_F(BackgroundIndexTest, IndexAnswersOnlyWhileTheLastParseIsTheDraft) {
+   Got = Locate();
+   EXPECT_TRUE(IsFoo(Got));
+   EXPECT_EQ(Log.count("answered from the index shard"), FromIndex + 1);
++
++  // T-246 (review 0185 N#2): the edit parsed again, then the file closed and
++  // reopened at the stored content (eglot's revert-buffer), its parse held.
++  // The dynamic index keeps the closed file's edit, so the last parse's digest
++  // is kept too: the index declines until the reopened file is parsed.
++  Server.addDocument(Main, Edited, "3");
++  ASSERT_TRUE(Server.blockUntilIdleForTest());
++  Server.removeDocument(Main);
++  Declined = Log.count("its last parse is of another draft");
++  FromIndex = Log.count("answered from the index shard");
++  HoldUntil = IndexDone() + 1;
++  Hold = true;
++  Server.addDocument(Main, Code.code(), "4");
++  Got = Locate();
++  EXPECT_TRUE(IsFoo(Got));
++  EXPECT_EQ(Log.count("its last parse is of another draft"), Declined + 1);
++  EXPECT_EQ(Log.count("answered from the index shard"), FromIndex);
+   llvm::sys::fs::remove_directories(Root);
+ }
+ 
+-- 
+2.56.1
+
