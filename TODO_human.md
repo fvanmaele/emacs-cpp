@@ -16,6 +16,76 @@ what the LLM cannot read itself. An approval another session asks the owner for 
 bench service's plan) is not an item.
 
 ## Run now
+- **H-55** (2026-12-08; merges H-38, H-40 and H-42, which each asked for this build;
+  unblocks T-149, T-152 - T-154, T-162, T-203, T-212 - T-214, T-216, T-217, T-220,
+  T-231; T-161, T-164, T-236, D-207, D-212 - D-214, D-217 - D-219, D-230, D-234 - D-236,
+  D-238, D-248) The patched clangd 23.1.7-2 on Arch, self-contained (LLVM 23.1.7, patches
+  0001 - 0052, journal 0186; installed on the Mac 2026-12-08), its tests, and its first
+  `M-.` after a restart: T-162 is done when that is under 1 s on Arch (D-218). The build
+  compiles LLVM and clang, about an hour.
+  The Arch sitting, one push and in this order (about 3 h, 1 h of it the build alone; the
+  times are the session's estimates): H-45 (packages at their tips, about 25 min), this
+  item (about 1 h 20 min), H-51 (debugger links, 5 min), H-52 (reverter links and flagged
+  shards, 5 min), H-31 (Markdown to PDF, about 10 min), H-39 (tool bar, about 10 min),
+  H-43 (input lag, nothing else running, about 30 min), H-14 (deal.II's sources, about
+  5 min). A step that repeats a pull or `make test` of an earlier item may be skipped.
+  1. On the Mac, in a terminal, run (once for the sitting; the session does not push):
+     `cd ~/source/repos/emacs-cpp && git push`
+     Then `Enter`.
+  2. On Arch, in a terminal, run (once with H-45's step 1):
+     `cd ~/source/repos/emacs-cpp && git pull --ff-only`
+     Then `Enter`.
+  3. On Arch, in the same terminal (T-231; about a minute; a stub package in a temporary
+     directory, nothing is installed), run:
+     `sh packaging/clangd-index-nav/probe-same-pin-rebuild.sh`
+     Then `Enter`. It ends with `== run directory: ...`.
+  4. On Arch (agreed 2026-11-18; the installed package's `/opt/clangd-index-nav/lib/clang`
+     is a link to `/usr/lib/clang`, the new one's a directory, and pacman is expected to
+     refuse the upgrade over it, UNVERIFIED; if pacman says the package is not installed,
+     go on), run:
+     `sudo pacman -R clangd-index-nav`
+     Then `Enter`. Until step 5 ends, eglot refuses a configured
+     `emacs-cpp-clangd-program`.
+  5. On Arch (installs the package, agreed 2026-11-18 and 2026-12-05; about an hour;
+     `-C` starts from a clean `src/`, `-s` installs missing make-dependencies, `-i` the
+     package: answer its prompts; sudo asks for your password; it first removes 23.1.5's
+     tree, build directory, tarball and packages, T-220), run:
+     `cd ~/source/repos/emacs-cpp && time make clangd MAKEPKG_FLAGS=-siC`
+     Then `Enter`.
+  6. On Arch, run:
+     `pacman -Q clangd-index-nav`
+     Then `Enter`. Expected: `clangd-index-nav 23.1.7-2`.
+  7. On Arch, run:
+     `/opt/clangd-index-nav/bin/clangd --version`
+     Then `Enter`.
+  8. On Arch, run:
+     `ldd /opt/clangd-index-nav/bin/clangd | grep -cE 'libLLVM|libclang'`
+     Then `Enter`. Expected: `0`.
+  9. On Arch, run:
+     `cd ~/source/repos/emacs-cpp && make leftovers-check`
+     Then `Enter`. Expected: `leftovers-check: none`; a line naming an old archive in
+     `packaging/fswatch-no-loss` is the check doing its job, report it.
+  10. On Arch, run:
+     `cd ~/source/repos/emacs-cpp && make test </dev/null`
+     Then `Enter`.
+  11. On Arch: quit Emacs and start it again; open a C++ file of a project.
+  12. On Arch: `cd ~/source/repos/emacs-cpp/spikes/s23-index-freshness/firstnav && sh
+     run3.sh /opt/clangd-index-nav/bin/clangd "$(ls
+     ~/CLionProjects/build-step-1*/compile_commands.json | head -n 1)"` (a deal.II
+     project's database; if that `ls` finds none, name any `compile_commands.json` of a
+     project including deal.II instead)
+  13. On Arch, in a fresh Emacs: open `~/source/repos/RMO-drafts/include/rmo/ropt/metric.h`
+     as the first file, wait until `waiting` and then `parsing` have left the mode line
+     (about 10 - 20 s), put point on `inner` in `virtual double inner(` and press `M-?`.
+     Expected: the references in `fas.h`, `metric.h`, `solver.h` and the tests (about
+     ten), not the declaration alone.
+  Report back: step 3's lines starting `T-231`; step 5's `real` time, its `== Other LLVM
+  versions` lines (what it removed) and any error; the lines of steps 6 - 9; step 10's
+  `Ran ...` line and any FAILED test names; in step 11 whether eglot started (mode line)
+  and any `*Warnings*` text; step 12's three `session 2` lines (and any `needs the AST`,
+  `need the AST` or `indexed with another compile command` lines above them); step 13's
+  count of references.
+
 - **H-52** (2026-12-07, O-135, O-93, S29) Arch: which link forms the reverter misses
   there, and how many index shards are flagged with errors. Stub projects in temporary
   directories and a read of the index files, nothing of yours is changed; about 5
@@ -102,49 +172,6 @@ bench service's plan) is not an item.
   6, 7); step 5's `median` line; on Arch also `git -C ~/source/repos/RMO-drafts log -1
   --format=%h`.
 
-- **H-40** (2026-11-22, unblocks T-152, T-153, T-154, D-212 - D-214) The patched clangd
-  pkgrel 2 (patches 0014 - 0019) on Arch. The Mac is done (installed 2026-11-22, the
-  owner's hand check passed, journal 0142).
-  1. On Arch: `cd ~/source/repos/emacs-cpp && git pull --ff-only && make clangd
-     MAKEPKG_FLAGS=-si </dev/null` (compiles LLVM; pacman asks for the password).
-  2. On Arch: `cd ~/source/repos/emacs-cpp && make test </dev/null`
-  Report back: step 2's `Ran ...` line and any FAILED names.
-
-- **H-42** (2026-11-23, unblocks T-162, T-203, T-212 - T-214, T-216, T-217; T-161, T-164,
-  D-217 - D-219, D-230, D-234 - D-236, D-238, D-248; T-220; T-236) The clangd 23.1.7-2
-  on Arch (LLVM 23.1.7, patches 0020 - 0052; 23.1.7-2 since 2026-12-08, journal 0186, in
-  place of 23.1.7-1; 23.1.7-1 since 2026-12-07, journal 0180, in place
-  of pkgrel 11; pkgrel 6
-  since 2026-12-05, journal 0159, its install agreed 2026-12-05; pkgrels 7 and 8 since
-  2026-12-05, journals 0161 and 0162, pkgrel 9 since 2026-12-06, journal 0163, pkgrels 10
-  and 11 since 2026-12-06, journals 0167 and 0168, their install named to the owner the
-  same day),
-  and its first `M-.` after a restart: T-162 is done when that is under 1 s on Arch
-  (D-218). Pushed: pkgrel 9 (2026-12-06, with e9eea99); 23.1.7-1 on 2026-12-07.
-  1. On Arch: `cd ~/source/repos/emacs-cpp && git pull --ff-only` (once with H-45's
-     step 1)
-  2. On Arch (installs the package; compiles LLVM, about an hour; asks for your sudo
-     password; first removes 23.1.5's tree, build directory, tarball and packages, T-220):
-     `cd ~/source/repos/emacs-cpp && make clangd MAKEPKG_FLAGS=-si`
-  3. On Arch: `pacman -Q clangd-index-nav` (expected: `clangd-index-nav 23.1.7-2`)
-  4. On Arch: `cd ~/source/repos/emacs-cpp && make leftovers-check` (expected:
-     `leftovers-check: none`; a line naming an old archive in `packaging/fswatch-no-loss`
-     is the check doing its job, report it)
-  5. On Arch: `cd ~/source/repos/emacs-cpp/spikes/s23-index-freshness/firstnav && sh
-     run3.sh /opt/clangd-index-nav/bin/clangd "$(ls
-     ~/CLionProjects/build-step-1*/compile_commands.json | head -n 1)"` (a deal.II
-     project's database; if that `ls` finds none, name any `compile_commands.json` of a
-     project including deal.II instead)
-  6. On Arch, in a fresh Emacs: open `~/source/repos/RMO-drafts/include/rmo/ropt/metric.h`
-     as the first file, wait until `waiting` and then `parsing` have left the mode line
-     (about 10 - 20 s), put point on `inner` in `virtual double inner(` and press `M-?`.
-     Expected: the references in `fas.h`, `metric.h`, `solver.h` and the tests (about
-     ten), not the declaration alone.
-  Report back: step 2's `== Other LLVM versions` lines (what it removed); step 3's line;
-  step 4's line; step 5's three `session 2` lines (and any `needs the AST`, `need the
-  AST` or `indexed with another compile command` lines above them); step 6's count of
-  references.
-
 - **H-41** (2026-11-22, D-216) Your two projects give only their debug arguments now
   (the session changed and committed both `.dir-locals.el`: step-1 4de9447,
   RMO-drafts abc87df on `port/refactor`).
@@ -166,25 +193,6 @@ bench service's plan) is not an item.
   Report back: step 4, what you saw, and whether the dark title area on the Mac is
   wanted; step 1's `Ran ...` line and any FAILED names; the `median` lines of steps 2
   and 3.
-
-- **H-38** (2026-11-18, unblocks T-149, D-207) The self-contained clangd on Arch: build,
-  install, tests. The build compiles LLVM and clang (14 min on the Mac).
-  1. On the Mac: `cd ~/source/repos/emacs-cpp && git push` (the session does not push).
-  2. On Arch: `cd ~/source/repos/emacs-cpp && git pull --ff-only`
-  3. On Arch: `sudo pacman -R clangd-index-nav` (agreed 2026-11-18; the installed
-     package's `/opt/clangd-index-nav/lib/clang` is a link to `/usr/lib/clang`, the new
-     one's a directory; pacman is expected to refuse the upgrade over it, UNVERIFIED).
-     Until step 4 ends, eglot refuses a configured `emacs-cpp-clangd-program`.
-  4. On Arch: `cd ~/source/repos/emacs-cpp && time make clangd MAKEPKG_FLAGS=-siC`
-     (`-C` drops the 23.1.4 build tree; `-s` installs missing make-dependencies, `-i`
-     the package: answer its prompts).
-  5. On Arch: `/opt/clangd-index-nav/bin/clangd --version; ldd
-     /opt/clangd-index-nav/bin/clangd | grep -cE 'libLLVM|libclang'; cd
-     ~/source/repos/emacs-cpp && make test </dev/null`
-  6. On Arch: quit Emacs and start it again; open a C++ file of a project.
-  Report back: step 4's `real` time and any error; step 5's version line, the count
-  (expected 0), `make test`'s `Ran ...` line and any FAILED test names; in step 6
-  whether eglot started (mode line) and any `*Warnings*` text.
 
 - **H-33** (2026-11-08, unblocks D-192's upstream report) Report pdf-tools' roll-mode
   revert defect.

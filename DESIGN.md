@@ -727,14 +727,14 @@ Known defects: none yet (nothing built).
   and its patched `clang-tools-extra/clangd` equals the patched 23.1.3 tree.
   Case against, accepted: pacman no longer signals a rebuild, the pin moves only by
   hand; the Arch build compiles LLVM and clang too (the Mac: 14 min, 3.3 GB; Arch
-  time UNVERIFIED, H-38); the binary carries LLVM (65 MB on the Mac); the builtin
+  time UNVERIFIED, H-55); the binary carries LLVM (65 MB on the Mac); the builtin
   headers are the pin's, not pacman's clang's, as on the Mac; a system clangd of
   another release run on the same project may re-index (shard format, UNVERIFIED
   within 23.1.x). Moving the pin: `pkgver`, `pkgrel=1`, the tarball's sha256 (the one
   github.com lists, or `updpkgsums`), then `make clangd` on both machines.
   Not taken: 23.1.6, upstream's newest (patches not checked, differs from MacPorts'
   clang tools); keeping D-123 on Arch and a pin only on the Mac (two releases to
-  check patches against). Done when: T-149. Built (T-149, 0139); Arch run H-38.
+  check patches against). Done when: T-149. Built (T-149, 0139); Arch run H-55.
 - DECIDED D-060 (owner 2026-10-09, O-27 (b)): patch 0009 for the local clangd: at
   startup the background index also re-indexes the sources whose stored shards carry
   `HadErrors` (through each flagged shard's `DependentTU`, as for stale shards), so a
@@ -853,7 +853,7 @@ Known defects: none yet (nothing built).
   until then; a 23.1.8 meanwhile restarts the check.
   The pin moved 2026-12-07 (T-177, 0180): 23.1.7-1, the fixes follow as patches 0029 on.
   Assembled 2026-12-07 (0180): patches 0029 - 0043, built and tested on the Mac;
-  installed on the Mac 2026-12-07 (H-50); Arch in H-42.
+  installed on the Mac 2026-12-07 (H-50); Arch in H-55.
 - DECIDED D-247 (owner 2026-12-07: "(b) Decline, parse answers" for O-117; T-182): the
   index path answers nothing at a method's declaration that has overrides; the parse
   answers (stock lists a pure virtual method's overrides). Case against: `M-.` there
@@ -4059,7 +4059,7 @@ list is offered when the owner asks where things stand.
   clangd` on the Mac (about 15 min, 0139; T-170 then removes 23.1.5's tree, tarball and test
   build); the test build configured again from the new tree and ClangdTests run whole (its
   build time UNVERIFIED); `make test`; the owner's `make clangd-install` on the Mac and the
-  Arch install (H-42). Options:
+  Arch install (H-55). Options:
   (a) now, alone. Against: one more install on both machines before the fixes of
   O-113 - O-117 need another; nothing the owner uses is in the change (no modules).
   (b) together with the pkgrel that carries the fixes of O-113 - O-117 (and O-111 if
@@ -4294,7 +4294,7 @@ list is offered when the owner asks where things stand.
   parse's answer); (b) the index answering before the stale check (a spike first); (c)
   leave as is; (d) no time limit, ended by the load, the parse's answer, a cancel or
   shutdown (taken); (e) the shards read in parallel (unmeasured); (f) a ruling after
-  Arch's numbers (H-42).
+  Arch's numbers (H-55).
 - O-105 (RESOLVED 2026-12-05 with D-234: (a); owner: "O-105 (a)"; S28 PASS, T-209,
   0160; D-229, D-212 (4)): references of methods from the index, as a patch? S28's
   prototype answered `M-?` on instance methods

@@ -86,7 +86,7 @@ at the pin (T-105, 0078).
 
 2026-11-18: the patched clangd self-contained on Arch too, one LLVM pin (23.1.5) in the
 PKGBUILD for both machines (D-207, T-149, 0139, superseding D-123, D-100); the Mac
-built and tested (189 tests, 2 skipped), Arch on H-38.
+built and tested (189 tests, 2 skipped), Arch on H-55.
 
 2026-11-20: no text search in `M-o`, `M-s r` stays (O-91, D-209; findings in
 RESEARCH_go_to_anything 23); spaces-only indentation is D-208 (D-207 was given twice).
@@ -97,14 +97,14 @@ Mac (197 tests, 2 skipped), the look and Arch on H-39.
 cleared, `:foreground` icons, daemon frames, Pause, Stop keeps dape's buffers; Mac 204
 tests, 2 skipped; the look and Arch on H-39. clangd patches 0014 - 0019 after an
 adversarial review (D-212 - D-214, T-152 - T-154, 0142; pkgrel 2): ClangdTests 1432 /
-1432 on the Mac, installs on H-40; errored-file retry deferred (O-93, T-155).
+1432 on the Mac, installs on H-55; errored-file retry deferred (O-93, T-155).
 2026-11-23: S23 (0145): index navigation answers stale after a header changes on disk
 and for a header after a `-D` change (regressions); a closure check costs seconds on the
 Mac; O-95 ruled (a) + (d) (D-217): (a) built as patch 0020 (T-161, 0146, pkgrel 3),
 (d) T-162 built as patch 0021 (0147): first `M-.` 1.1 - 1.3 s on the Mac, binding on
 Arch only (O-96 (a), D-218; pkgrel 4 in `~/opt` on the Mac); one TU per stale file:
 S24 PASS (0148); every includer reindexed (O-97 (a), D-219): patch 0022 (T-164, 0149,
-pkgrel 5 in `~/opt`); Arch install and first-`M-.` check on H-42.
+pkgrel 5 in `~/opt`); Arch install and first-`M-.` check on H-55.
 
 2026-12-03: S25 input lag (T-166, 0150): FAIL on the Mac; eglot adds nothing at the
 median (p50 7 - 12 ms, terminal, real keys); the first hover reply loads `markdown-mode`
@@ -134,18 +134,18 @@ sign asked (O-103, T-210); O-102 (a): S28 next (D-231, T-209); breadcrumb O-104.
 breadcrumb asks again after a cancelled scan (D-233, T-211, patch file).
 A header parsed with a guessed command is parsed again once the index knows its
 includer: clangd patch 0023, pkgrel 6 (D-230, T-203, 0159, DESIGN 7.4); the Mac in
-`~/opt`, Arch on H-42.
+`~/opt`, Arch on H-55.
 S28 PASS (0160): `M-?` on methods from the index with stock's locations, call sites
 1.0 - 1.1 s after the shards load; a patch is O-105 (recommended (a)); a shard written
 by a clangd at another path never answers (T-212).
 O-105 ruled (a) (D-234, T-213); T-212 ruled (b) (D-235): a TU whose stored command
 differs from its current one is reindexed at startup, its headers' shards rewritten:
 clangd patch 0024, pkgrel 7 (0161; RMO-drafts 18 TUs in 77 s, then `[index]`); the Mac
-in `~/opt`, Arch on H-42. `M-?` on methods from the index with overrides: patch 0025,
+in `~/opt`, Arch on H-55. `M-?` on methods from the index with overrides: patch 0025,
 pkgrel 8 (T-213, 0162): stock's locations in 20 sessions, from the index only when the
 shards load within about 4 s (the 5 s wait): O-106 ruled (d) (D-236, DESIGN 7.7): the
 wait without a time limit, clangd patch 0026, pkgrel 9 (T-214, 0163): V1 and C1 from the
-index in all 12 sessions on the Mac, T-213 done; the Mac in `~/opt`, Arch on H-42; a
+index in all 12 sessions on the Mac, T-213 done; the Mac in `~/opt`, Arch on H-55; a
 598 s stall of every clangd file read during an XProtect scan (UNVERIFIED).
 2026-12-06: the header-flags wait (`includerOf`, 5 s) measured (T-215, 0164): it ran out
 in every RMO session on the Mac; an idle clangd loads slower (file opens about 4 times
@@ -176,10 +176,10 @@ Then the ruled rows in the suggested order (29 commits 0bb9e1a .. 05fcf31): T-19
 T-200 (dape patch 0001), T-227 (a shadowing init file warned at startup); T-225 measured
 (no later shard load); T-223 measured, O-114 ruled (a) (D-262), O-131 .. O-133 ruled (a)
 (D-263 - D-265); clangd 23.1.7-1: the 23.1.7 pin and patches 0029 - 0043 (0180;
-ClangdTests whole on the Mac; installed on the Mac 2026-12-07, Arch in H-42); `make doctor`
+ClangdTests whole on the Mac; installed on the Mac 2026-12-07, Arch in H-55); `make doctor`
 (T-226, D-260, 0181); CTest commands `C-c p c n` / `c f` / `c F` and `C-x C-a C-t`
 (T-168, D-261, 0182); `make clangd` on Arch removes other versions' files (T-220, its
-run in H-42). New rows: T-230 (breakpoints under a linked path), T-231 (an Arch rebuild
+run in H-55). New rows: T-230 (breakpoints under a linked path), T-231 (an Arch rebuild
 at the same pin, UNVERIFIED).
 Then: breakpoints reach the debugger under the build's spelling of the project's path
 (O-134 (a), D-266, T-232, 0183; gdb on Arch in H-51). O-93 rechecked against 23.1.7-1
@@ -195,7 +195,7 @@ T-237 - T-244 fixed (tier 1 commits 7397a6b .. 5c71290).
 0052 (T-233, T-234, T-155 of D-267; T-245 - T-250 of the review, D-269 among them);
 ClangdTests 1477 / 1477 on the Mac; T-233's upstream report drafted
 (`packaging/clangd-index-nav/upstream/T-233.md`, sending is H-54, parked); installed on
-the Mac 2026-12-08 (H-53), Arch in H-42. The standard's 2.24.0 (the latest) held the
+the Mac 2026-12-08 (H-53), Arch in H-55. The standard's 2.24.0 (the latest) held the
 same way as 2.23.0, the handoff rewritten (D-270, T-173).
 
 2026-10-20: review of 5a23316 folded in (0084): MIT license (D-122), the Arch clangd
