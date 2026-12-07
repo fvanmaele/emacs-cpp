@@ -692,6 +692,7 @@ Known defects: none yet (nothing built).
   changed file, directly or not, each by one TU, in 23.1.7-1. Case against: up to 3 s (11
   %) more startup reindex after the most included header changed (T-223's prototype, an
   upper bound); a header saved during a session stays stale until the next start.
+  Built 2026-12-07 as patch 0043 (T-179, 0180).
 - DECIDED D-258 (owner 2026-12-07: "(b) Defer until seen" for O-128; T-158, D-213): the
   loose qualifier's flat rank stays; T-158 waits until a loose qualified query ranks
   badly in use; spike S29 stays written in O-128 with its criteria. Case against: a bad

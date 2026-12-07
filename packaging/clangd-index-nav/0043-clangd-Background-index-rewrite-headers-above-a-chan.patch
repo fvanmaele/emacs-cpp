@@ -1,0 +1,359 @@
+From a3757a54b215dc7777b12183094b60c6f426b82d Mon Sep 17 00:00:00 2001
+From: Ferdinand Vanmaele <ferdinand-joseph.vanmaele@uni-a.de>
+Date: Mon, 7 Dec 2026 14:21:43 +0100
+Subject: [PATCH] [clangd] Background index: rewrite headers above a changed
+ file
+
+A header's shard holds the references it makes into the headers it
+includes. When a header changed while clangd was not running, the shard
+load reindexed the TUs above it, but a header between them that did not
+change itself kept its shard, answering the old targets.
+
+The backward walk over the stored include edges now also returns those
+headers. They are marked; a reindexed TU collects a marked header like a
+changed one, and its write takes the mark away, so the first TU that
+meets the header rewrites it (emacs-cpp T-179, D-262).
+---
+ clang-tools-extra/clangd/index/Background.cpp |  88 +++++++++---
+ clang-tools-extra/clangd/index/Background.h   |  12 +-
+ .../clangd/unittests/BackgroundIndexTests.cpp | 133 ++++++++++++++++++
+ 3 files changed, 209 insertions(+), 24 deletions(-)
+
+diff --git a/clang-tools-extra/clangd/index/Background.cpp b/clang-tools-extra/clangd/index/Background.cpp
+index eaeac6d..593eb92 100644
+--- a/clang-tools-extra/clangd/index/Background.cpp
++++ b/clang-tools-extra/clangd/index/Background.cpp
+@@ -79,13 +79,21 @@ llvm::SmallString<128> getAbsolutePath(const tooling::CompileCommand &Cmd) {
+   return AbsolutePath;
+ }
+ 
+-// The translation units that include a file whose shard is flagged in
+-// \p Stale, directly or not (a stale translation unit itself only if it also
+-// includes such a file): each loaded shard lists its file's direct includes,
+-// so the edges are walked backwards from every stale file. Linear in shards
+-// and edges; nothing is built when no shard is stale.
+-std::vector<PathRef> tusReaching(llvm::ArrayRef<LoadedShard> Shards,
+-                                 llvm::ArrayRef<char> Stale) {
++// The files that include a file whose shard is flagged in \p Stale.
++struct FilesReaching {
++  // The translation units, directly or not (a stale translation unit itself
++  // only if it also includes such a file).
++  std::vector<PathRef> TUs;
++  // The other files, directly or not, not stale themselves: their shards hold
++  // references resolved against the old content of the files they include.
++  std::vector<PathRef> Headers;
++};
++
++// Each loaded shard lists its file's direct includes, so the edges are walked
++// backwards from every stale file. Linear in shards and edges; nothing is
++// built when no shard is stale.
++FilesReaching filesReaching(llvm::ArrayRef<LoadedShard> Shards,
++                            llvm::ArrayRef<char> Stale) {
+   if (llvm::none_of(Stale, [](char S) { return S; }))
+     return {};
+   llvm::StringMap<size_t> Position;
+@@ -131,11 +139,16 @@ std::vector<PathRef> tusReaching(llvm::ArrayRef<LoadedShard> Shards,
+       }
+     }
+   }
+-  std::vector<PathRef> TUs;
+-  for (size_t I = 0; I < Shards.size(); ++I)
+-    if (Included[I] && Shards[I].CountReferences) // a translation unit
+-      TUs.push_back(Shards[I].AbsolutePath);
+-  return TUs;
++  FilesReaching Result;
++  for (size_t I = 0; I < Shards.size(); ++I) {
++    if (!Included[I])
++      continue;
++    if (Shards[I].CountReferences) // a translation unit
++      Result.TUs.push_back(Shards[I].AbsolutePath);
++    else if (!Stale[I]) // a stale file's shard is rewritten for its digest
++      Result.Headers.push_back(Shards[I].AbsolutePath);
++  }
++  return Result;
+ }
+ 
+ bool shardIsStale(const LoadedShard &LS, llvm::vfs::FileSystem *FS) {
+@@ -393,7 +406,8 @@ BackgroundIndex::includerOf(PathRef Header, llvm::function_ref<bool()> Stop,
+ void BackgroundIndex::update(
+     llvm::StringRef MainFile, IndexFileIn Index,
+     const llvm::StringMap<ShardVersion> &ShardVersionsSnapshot,
+-    bool HadErrors, const llvm::StringSet<> *Rewrite) {
++    bool HadErrors, const llvm::StringSet<> *Rewrite,
++    const llvm::StringSet<> &Above) {
+   // Keys are URIs.
+   llvm::StringMap<std::pair<Path, FileDigest>> FilesToUpdate;
+   std::vector<std::pair<std::string, std::string>> HeaderAndTU;
+@@ -418,11 +432,22 @@ void BackgroundIndex::update(
+         (DigestIt->getValue().HadErrors && !HadErrors) ||
+         (Rewrite && !Rewrite->contains(*AbsPath)))
+       FilesToUpdate[IGN.URI] = {std::move(*AbsPath), IGN.Digest};
++    else if (Above.contains(*AbsPath)) {
++      // A header above a changed file (loadProject()): the first TU that
++      // collected it rewrites its shard, not each (emacs-cpp T-179, D-262).
++      std::lock_guard<std::mutex> Lock(ReindexingMu);
++      if (AboveChanged.erase(*AbsPath))
++        FilesToUpdate[IGN.URI] = {std::move(*AbsPath), IGN.Digest};
++    }
+   }
+-  if (Rewrite) {
++  {
+     std::lock_guard<std::mutex> Lock(ReindexingMu);
+-    for (const auto &FileIt : FilesToUpdate)
+-      RewrittenForCommand.insert(FileIt.getValue().first);
++    for (const auto &FileIt : FilesToUpdate) {
++      // Written against the current content of the files it includes.
++      AboveChanged.erase(FileIt.getValue().first);
++      if (Rewrite)
++        RewrittenForCommand.insert(FileIt.getValue().first);
++    }
+   }
+ 
+   if (recordIncluders(HeaderAndTU) && OnIncludersRecorded)
+@@ -510,11 +535,19 @@ BackgroundIndex::index(tooling::CompileCommand Cmd) {
+   // A TU queued for its changed command collects the files whose shard no such
+   // reindex has rewritten yet (update() rewrites them).
+   std::optional<llvm::StringSet<>> Rewrite = takeCommandChanged(AbsolutePath);
++  // The headers above a changed file whose shard no reindex has rewritten yet:
++  // collected, so update() can rewrite the first time a TU meets them.
++  llvm::StringSet<> Above;
++  {
++    std::lock_guard<std::mutex> Lock(ReindexingMu);
++    for (const auto &File : AboveChanged)
++      Above.insert(File.getKey());
++  }
+   SymbolCollector::Options IndexOpts;
+   // Creates a filter to not collect index results from files with unchanged
+   // digests.
+-  IndexOpts.FileFilter = [&ShardVersionsSnapshot, &Rewrite](
+-                             const SourceManager &SM, FileID FID) {
++  IndexOpts.FileFilter = [&ShardVersionsSnapshot, &Rewrite,
++                          &Above](const SourceManager &SM, FileID FID) {
+     // The main file is always collected: its shard is rewritten by every
+     // reindex (update()), as its references depend on the headers too.
+     if (FID == SM.getMainFileID())
+@@ -530,7 +563,8 @@ BackgroundIndex::index(tooling::CompileCommand Cmd) {
+       return false;
+     auto D = ShardVersionsSnapshot.find(*AbsPath);
+     if (D != ShardVersionsSnapshot.end() && D->second.Digest == Digest &&
+-        !D->second.HadErrors && (!Rewrite || Rewrite->contains(*AbsPath)))
++        !D->second.HadErrors && (!Rewrite || Rewrite->contains(*AbsPath)) &&
++        !Above.contains(*AbsPath))
+       return false; // Skip files that haven't changed, without errors.
+     return true;
+   };
+@@ -572,7 +606,7 @@ BackgroundIndex::index(tooling::CompileCommand Cmd) {
+       It.second.Flags |= IncludeGraphNode::SourceFlag::HadErrors;
+   }
+   update(AbsolutePath, std::move(Index), ShardVersionsSnapshot, HadErrors,
+-         Rewrite ? &*Rewrite : nullptr);
++         Rewrite ? &*Rewrite : nullptr, Above);
+ 
+   return Rebuilder.indexedTU();
+ }
+@@ -752,14 +786,24 @@ BackgroundIndex::loadProject(std::vector<std::string> MainFiles) {
+ 
+   // Every other TU that includes a stale file, directly or not: its main
+   // file's references were resolved against the old content (the shard of
+-  // DependentTU alone would leave them stale, answering from the index).
++  // DependentTU alone would leave them stale, answering from the index). The
++  // headers between them hold such references too: marked, each is rewritten
++  // by the first TU reindexed that includes it (emacs-cpp T-179, D-262).
+   // Only a TU the compile database lists, with a command not inferred: a
+   // shard flagged as a TU may be of a file it no longer lists (a source now
+   // part of a unity build, a removed or excluded one), which would be indexed
+   // with an inferred command (emacs-cpp T-184, D-249). Every reached TU was
+   // looked up above (a reached file's shard has include edges and the flag).
++  FilesReaching Reached = filesReaching(Result, StaleShards);
++  if (!Reached.Headers.empty()) {
++    vlog("Rewriting the shards of {0} headers that include changed files",
++         Reached.Headers.size());
++    std::lock_guard<std::mutex> Lock(ReindexingMu);
++    for (PathRef Header : Reached.Headers)
++      AboveChanged.insert(Header);
++  }
+   size_t Reaching = 0;
+-  for (PathRef TU : tusReaching(Result, StaleShards)) {
++  for (PathRef TU : Reached.TUs) {
+     if (!ListedTUs.contains(TU)) {
+       vlog("Not reindexing {0}: the compile database does not list it", TU);
+       continue;
+diff --git a/clang-tools-extra/clangd/index/Background.h b/clang-tools-extra/clangd/index/Background.h
+index 5108ea7..d282e70 100644
+--- a/clang-tools-extra/clangd/index/Background.h
++++ b/clang-tools-extra/clangd/index/Background.h
+@@ -253,10 +253,13 @@ private:
+   /// Given index results from a TU, only update symbols coming from files with
+   /// different digests than \p ShardVersionsSnapshot. Also stores new index
+   /// information on IndexStorage. With \p Rewrite (a TU reindexed because its
+-  /// compile command changed), every file not in it is updated too.
++  /// compile command changed), every file not in it is updated too. A file in
++  /// \p Above (AboveChanged when \p Index was collected) still in AboveChanged
++  /// is updated too.
+   void update(llvm::StringRef MainFile, IndexFileIn Index,
+               const llvm::StringMap<ShardVersion> &ShardVersionsSnapshot,
+-              bool HadErrors, const llvm::StringSet<> *Rewrite);
++              bool HadErrors, const llvm::StringSet<> *Rewrite,
++              const llvm::StringSet<> &Above);
+ 
+   // configuration
+   const ThreadsafeFS &TFS;
+@@ -304,6 +307,11 @@ private:
+   // Files whose shard the reindex of such a main file rewrote: a header is
+   // rewritten by the first of its includers to be reindexed, not by each.
+   llvm::StringSet<> RewrittenForCommand;
++  // Headers that include a file found changed at the shard load, directly or
++  // not, unchanged themselves: their shards hold references resolved against
++  // the old content. Each is rewritten by the first reindexed TU that collected
++  // it while it was here, and taken out by any write of its shard.
++  llvm::StringSet<> AboveChanged;
+   std::mutex ReindexingMu;
+   // For index(): whether \p MainFile was queued for its command; if so, the
+   // files already rewritten (RewrittenForCommand).
+diff --git a/clang-tools-extra/clangd/unittests/BackgroundIndexTests.cpp b/clang-tools-extra/clangd/unittests/BackgroundIndexTests.cpp
+index da15386..df725b5 100644
+--- a/clang-tools-extra/clangd/unittests/BackgroundIndexTests.cpp
++++ b/clang-tools-extra/clangd/unittests/BackgroundIndexTests.cpp
+@@ -1070,6 +1070,139 @@ TEST(NavigationFromShard, ConstructorCallsMatchTheAST) {
+   }
+ }
+ 
++TEST(NavigationFromShard, HeaderShardFollowsAChangedHeaderItIncludes) {
++  // T-179: a header's shard holds references resolved against the headers it
++  // includes. foo.h changed while clangd was not running; mid.h did not. The
++  // reindex of A.cc rewrites foo.h's shard and A.cc's, but mid.h's still says
++  // f(1) calls f(long).
++  MockFS FS;
++  llvm::StringMap<std::string> Storage;
++  size_t CacheHits = 0;
++  MemoryShardStorage MSS(Storage, CacheHits);
++  std::string MainPath = testPath("root/A.cc");
++  std::string MidPath = testPath("root/mid.h");
++  std::string FooPath = testPath("root/foo.h");
++  Annotations Mid(R"cpp(
++    #pragma once
++    #include "foo.h"
++    inline int y() { return $call^f(1); }
++  )cpp");
++  FS.Files[FooPath] = "#pragma once\nint f(long);\n";
++  FS.Files[MidPath] = Mid.code();
++  FS.Files[MainPath] = "#include \"mid.h\"\nint z = y();\n";
++  tooling::CompileCommand Cmd;
++  Cmd.Filename = MainPath;
++  Cmd.Directory = testPath("root");
++  Cmd.CommandLine = {"clang++", MainPath};
++  {
++    OverlayCDB CDB(/*Base=*/nullptr);
++    BackgroundIndex Idx(FS, CDB, [&](llvm::StringRef) { return &MSS; },
++                        BackgroundIndex::Options{});
++    CDB.setCompileCommand(MainPath, Cmd);
++    ASSERT_TRUE(Idx.blockUntilIdleForTest());
++  }
++  // f(1) now calls f(int), another symbol, declared a line lower.
++  Annotations Foo("#pragma once\n\nint $decl[[f]](int);\n");
++  FS.Files[FooPath] = Foo.code();
++
++  OverlayCDB CDB(/*Base=*/nullptr);
++  BackgroundIndex Idx(FS, CDB, [&](llvm::StringRef) { return &MSS; },
++                      BackgroundIndex::Options{});
++  CDB.setCompileCommand(MainPath, Cmd);
++  ASSERT_TRUE(Idx.waitForLoadedShards(giveUpAfter(std::chrono::seconds(10))));
++  ASSERT_TRUE(Idx.blockUntilIdleForTest());
++  auto Until = std::chrono::steady_clock::now() + std::chrono::seconds(10);
++  while (!Idx.reindexPending(MainPath).empty() &&
++         std::chrono::steady_clock::now() < Until)
++    std::this_thread::sleep_for(std::chrono::milliseconds(10));
++  ASSERT_EQ(Idx.reindexPending(MainPath), "");
++
++  auto FooShard = MSS.loadShard(FooPath);
++  ASSERT_TRUE(FooShard && FooShard->Symbols);
++  std::optional<SymbolID> FInt;
++  for (const Symbol &S : *FooShard->Symbols)
++    if (S.Name == "f")
++      FInt = S.ID;
++  ASSERT_TRUE(FInt);
++  auto MidShard = Idx.loadShard(MidPath);
++  ASSERT_TRUE(MidShard);
++  // The symbol mid.h's shard names at the call is f(int).
++  EXPECT_THAT(symbolsAtFromShard(*MidShard, MidPath, Mid.code(),
++                                 Mid.point("call")),
++              ElementsAre(*FInt));
++  // And the answer, if the index path gives one, is f(int)'s declaration.
++  if (auto Answer = locateSymbolFromShard(*MidShard, MidPath, Mid.code(),
++                                          Mid.point("call"), &Idx)) {
++    ASSERT_EQ(Answer->size(), 1u);
++    EXPECT_EQ((*Answer)[0].ID, *FInt);
++    EXPECT_EQ((*Answer)[0].PreferredDeclaration.range, Foo.range("decl"));
++  }
++}
++
++TEST(NavigationFromShard, HeaderAboveAChangedHeaderIsRewrittenOnce) {
++  // T-179 (D-262): mid.h, above the changed foo.h, is rewritten by one of the
++  // two TUs that include it, not by each; other.h, above no changed file, by
++  // none.
++  MockFS FS;
++  llvm::StringMap<std::string> Storage;
++  size_t CacheHits = 0;
++  MemoryShardStorage MSS(Storage, CacheHits);
++  std::string APath = testPath("root/A.cc");
++  std::string BPath = testPath("root/B.cc");
++  std::string MidPath = testPath("root/mid.h");
++  std::string FooPath = testPath("root/foo.h");
++  std::string OtherPath = testPath("root/other.h");
++  FS.Files[FooPath] = "#pragma once\nint f(long);\n";
++  FS.Files[MidPath] =
++      "#pragma once\n#include \"foo.h\"\ninline int y() { return f(1); }\n";
++  FS.Files[OtherPath] = "#pragma once\ninline int w() { return 2; }\n";
++  FS.Files[APath] = "#include \"mid.h\"\n#include \"other.h\"\nint a = y();\n";
++  FS.Files[BPath] = "#include \"mid.h\"\n#include \"other.h\"\nint b = y();\n";
++  auto Command = [&](llvm::StringRef Path) {
++    tooling::CompileCommand Cmd;
++    Cmd.Filename = Path.str();
++    Cmd.Directory = testPath("root");
++    Cmd.CommandLine = {"clang++", Path.str()};
++    return Cmd;
++  };
++  {
++    OverlayCDB CDB(/*Base=*/nullptr);
++    BackgroundIndex Idx(FS, CDB, [&](llvm::StringRef) { return &MSS; },
++                        BackgroundIndex::Options{});
++    CDB.setCompileCommand(APath, Command(APath));
++    CDB.setCompileCommand(BPath, Command(BPath));
++    ASSERT_TRUE(Idx.blockUntilIdleForTest());
++  }
++  // Writes per shard so far: TUs indexed at the same time may each write a
++  // header they share (stock clangd's first indexing).
++  llvm::StringMap<unsigned> Before = MSS.Stores;
++  FS.Files[FooPath] = "#pragma once\nint f(int);\n";
++
++  OverlayCDB CDB(/*Base=*/nullptr);
++  BackgroundIndex Idx(FS, CDB, [&](llvm::StringRef) { return &MSS; },
++                      BackgroundIndex::Options{});
++  CDB.setCompileCommand(APath, Command(APath));
++  CDB.setCompileCommand(BPath, Command(BPath));
++  ASSERT_TRUE(Idx.waitForLoadedShards(giveUpAfter(std::chrono::seconds(10))));
++  ASSERT_TRUE(Idx.blockUntilIdleForTest());
++  auto Until = std::chrono::steady_clock::now() + std::chrono::seconds(10);
++  while ((!Idx.reindexPending(APath).empty() ||
++          !Idx.reindexPending(BPath).empty()) &&
++         std::chrono::steady_clock::now() < Until)
++    std::this_thread::sleep_for(std::chrono::milliseconds(10));
++  ASSERT_EQ(Idx.reindexPending(APath), "");
++  ASSERT_EQ(Idx.reindexPending(BPath), "");
++  auto Written = [&](llvm::StringRef Path) {
++    return MSS.Stores.lookup(Path) - Before.lookup(Path);
++  };
++  // Both TUs were reindexed (each main file's shard is written again).
++  EXPECT_EQ(Written(APath), 1u);
++  EXPECT_EQ(Written(BPath), 1u);
++  EXPECT_GE(Written(FooPath), 1u);
++  EXPECT_EQ(Written(MidPath), 1u);
++  EXPECT_EQ(Written(OtherPath), 0u);
++}
++
+ TEST(NavigationFromShard, SymbolsWithoutLocationAnswerNothing) {
+   // An index answer with no location would win the race against the AST's
+   // and show nothing; it must leave the answer to the AST.
+-- 
+2.56.1
+
