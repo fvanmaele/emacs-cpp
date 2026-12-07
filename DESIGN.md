@@ -688,6 +688,7 @@ Known defects: none yet (nothing built).
   times its limit and its results are cut at the limit (a clangd patch). Case against:
   stock's answer to every qualified query changes (100 instead of 500 at clangd's
   default limit); one more patch to carry.
+  Built 2026-12-07 as patch 0032 (T-186, 0180).
 - DECIDED D-252 (owner 2026-12-07: "(a)+(c) Hold, speed load" for O-122; T-221, T-225,
   0173): (a) the patched clangd holds an answer from the parse (`M-?`, and `M-.` when
   the definition lies in another file) until the stored shards load, then answers from
@@ -1113,7 +1114,8 @@ Known defects: none yet (nothing built).
   counts for non-ASCII queries, FuzzyMatcher's 127-character word limit, the remote
   index (not built, `CLANGD_ENABLE_REMOTE=OFF`). Case against: `C-c l s` with a
   qualifier may list up to 10000 symbols (corrected 2026-12-07: up to 50000, stock
-  keeps 5 times the limit for a qualified query; D-255 cuts it at the limit); a client
+  keeps 5 times the limit for a qualified query; D-255 cuts it at the limit, patch 0032
+  since 23.1.7-1); a client
   that sent 1 or 2 now gets an error.
 - DECIDED D-118 (owner 2026-10-19, O-66 (a)): with a project root, `M-o`'s `s`
   symbols (the project's only, D-082) are headed "Project Symbol (server)", narrow

@@ -1,0 +1,69 @@
+From 090d4039e43a1fea160479ee1fc3eb5cf6e2f3af Mon Sep 17 00:00:00 2001
+From: Ferdinand Vanmaele <ferdinand-joseph.vanmaele@uni-a.de>
+Date: Mon, 7 Dec 2026 10:03:21 +0100
+Subject: [PATCH] [clangd] workspace/symbol: a qualified query's answer cut at
+ its limit
+
+A query with a qualifier and no leading `::` asks the index for five times
+its limit, so that the qualifier's check after the index leaves enough, and
+kept as many: up to 500 symbols at the default limit of 100, 50000 at
+emacs-cpp's 10000. The index is still asked for five times the limit; the
+answer keeps the best Limit of them (emacs-cpp T-186, D-255).
+
+Test: QualifiedQueryCutAtTheLimit.
+---
+ clang-tools-extra/clangd/FindSymbols.cpp      |  4 +++-
+ .../clangd/unittests/FindSymbolsTests.cpp     | 21 +++++++++++++++++++
+ 2 files changed, 24 insertions(+), 1 deletion(-)
+
+diff --git a/clang-tools-extra/clangd/FindSymbols.cpp b/clang-tools-extra/clangd/FindSymbols.cpp
+index 6f3f06f..0667489 100644
+--- a/clang-tools-extra/clangd/FindSymbols.cpp
++++ b/clang-tools-extra/clangd/FindSymbols.cpp
+@@ -331,8 +331,10 @@ getWorkspaceSymbols(llvm::StringRef Query, int Limit,
+     if (Req.AnyScope && !Req.Scopes.empty())
+       *Req.Limit *= 5;
+   }
++  // The answer holds at most Limit symbols, the best, also when the index was
++  // asked for more (emacs-cpp T-186).
+   TopN<ScoredSymbolInfo, ScoredSymbolGreater> Top(
+-      Req.Limit.value_or(std::numeric_limits<size_t>::max()));
++      Limit ? size_t(Limit) : std::numeric_limits<size_t>::max());
+   FuzzyMatcher Filter(Req.Query);
+ 
+   Index->fuzzyFind(Req, [HintPath, &Top, &Filter, &Opts, &Req,
+diff --git a/clang-tools-extra/clangd/unittests/FindSymbolsTests.cpp b/clang-tools-extra/clangd/unittests/FindSymbolsTests.cpp
+index 70c7c12..ffcb140 100644
+--- a/clang-tools-extra/clangd/unittests/FindSymbolsTests.cpp
++++ b/clang-tools-extra/clangd/unittests/FindSymbolsTests.cpp
+@@ -460,6 +460,27 @@ TEST(WorkspaceSymbols, WithLimit) {
+   EXPECT_THAT(getSymbols(TU, "foo", 1), ElementsAre(qName("foo")));
+ }
+ 
++TEST(WorkspaceSymbols, QualifiedQueryCutAtTheLimit) {
++  // emacs-cpp T-186: a query with a qualifier and no leading `::` asks the
++  // index for five times the limit, so that the qualifier's check after it
++  // leaves enough; the answer is still cut at the limit, the best first.
++  TestTU TU;
++  TU.Code = R"cpp(
++      namespace ns {
++      int foo;
++      int foo1; int foo2; int foo3; int foo4; int foo5; int foo6;
++      }
++      )cpp";
++  auto All = getSymbols(TU, "ns::foo");
++  EXPECT_EQ(All.size(), 7u);
++  auto Cut = getSymbols(TU, "ns::foo", 2);
++  ASSERT_EQ(Cut.size(), 2u);
++  // Foo is ranked first because of the exact name match.
++  EXPECT_THAT(Cut[0], qName("ns::foo"));
++  // Without a qualifier the limit held already.
++  EXPECT_EQ(getSymbols(TU, "foo", 2).size(), 2u);
++}
++
+ TEST(WorkspaceSymbols, TempSpecs) {
+   TestTU TU;
+   TU.ExtraArgs = {"-xc++"};
+-- 
+2.56.1
+
