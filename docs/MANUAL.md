@@ -493,8 +493,8 @@ its program, arguments and working directory as ctest runs it; `RET` starts it. 
 that sets environment variables (CMake's `ENVIRONMENT`) is refused: the debugger would
 not pass them on.
 
-Python files work the same way with ty on Arch and pyright on the Mac (navigation,
-rename, `C-c l` keys); `C-x C-a d debugpy RET` debugs the current file.
+Python files work the same way with ty on both machines (navigation, rename, `C-c l`
+keys); `C-x C-a d debugpy RET` debugs the current file.
 
 ty leaves the return type of a function without an annotation unknown, so `M-.` and
 the diagnostics know less about what it returns than pyright does. A project can turn
@@ -506,8 +506,7 @@ ty's return type inference on in its `.dir-locals.el`:
 
 Then `M-x eglot-reconnect` (or open the project anew). It is off by default because
 on a large project without annotations it slows ty down a lot (SymPy: the first
-`M-?` 22 s instead of 2 s, 8 GB of memory instead of 1). pyright on the Mac infers
-return types anyway and ignores the setting.
+`M-?` 22 s instead of 2 s, 8 GB of memory instead of 1).
 
 ## 11. Git
 | Key | Does |

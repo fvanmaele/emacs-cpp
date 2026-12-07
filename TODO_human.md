@@ -35,27 +35,15 @@ bench service's plan) is not an item.
 - **H-51** (2026-12-07, T-230, O-134, T-232) gdb and lldb on Arch: does a breakpoint
   stop when Emacs opens a project through a link to the directory it was built in?
   Stub projects in temporary directories, nothing of yours is touched; about 5 minutes.
+  After H-45's steps 4 and 5 (`lib/` at the new pins and `make packages`, which applies
+  the dape patch one test needs).
   1. On Arch:
      `cd ~/source/repos/emacs-cpp && git pull --ff-only && sh spikes/s2-dape-gdb/t230.sh`
      Then `Enter`. It ends with `== Summary (<directory>)` and a line per case.
   2. On Arch (the fix, D-266, with gdb):
-     `cd ~/source/repos/emacs-cpp && make test </dev/null 2>&1 | tail -5`
-     Then `Enter`.
-  Report back: step 1's summary lines (up to 14); step 2's `Ran ...` line and any
-  FAILED names.
-
-- **H-49** (2026-12-07, D-222, T-171) Delete 31 clangd preamble files (2449 MB) in the
-  Mac's temporary directory, dated 2026-12-04 - 2026-12-07: clangds that ended without
-  removing them (probe runs, T-171's cause); no process held them on 2026-12-07, and the
-  list names only those, so Emacs may stay open.
-  1. On the Mac, run:
-     `cd /private/var/folders/97/_w6hwfk17v7dlzb35nklbm9h0000gn/T && cat /private/tmp/claude-501/*/22ff9c4b-55df-4b75-af41-301713d5bab7/scratchpad/unheld-preambles.txt | xargs rm -f`
-     Then `Enter`. If `cat` says there is no such file, a restart cleared the list; tell
-     the session.
-  2. In the same terminal, run:
-     `ls | grep -c preamble-`
-     Then `Enter` (expected: about 8, the files of clangds still running).
-  Report back: step 2's number.
+     `cd ~/source/repos/emacs-cpp && make test </dev/null 2>&1 | grep -E '^Ran |FAILED'`
+     Then `Enter`. It prints nothing for about two minutes, then the `Ran ...` line.
+  Report back: step 1's summary lines (up to 14); step 2's output.
 
 - **H-45** (2026-12-05, unblocks T-174, D-225) Every package at its branch's tip
   on Arch: upgrade the system (ty 1.2.0, agreed 2026-12-05), rebuild the packages, run
@@ -139,14 +127,15 @@ bench service's plan) is not an item.
      `cd ~/source/repos/emacs-cpp && make clangd MAKEPKG_FLAGS=-si`
   3. On Arch: `pacman -Q clangd-index-nav` (expected: `clangd-index-nav 23.1.7-1`)
   4. On Arch: `cd ~/source/repos/emacs-cpp && make leftovers-check` (expected:
-     `leftovers-check: none`)
+     `leftovers-check: none`; a line naming an old archive in `packaging/fswatch-no-loss`
+     is the check doing its job, report it)
   5. On Arch: `cd ~/source/repos/emacs-cpp/spikes/s23-index-freshness/firstnav && sh
      run3.sh /opt/clangd-index-nav/bin/clangd "$(ls
      ~/CLionProjects/build-step-1*/compile_commands.json | head -n 1)"` (a deal.II
      project's database; if that `ls` finds none, name any `compile_commands.json` of a
      project including deal.II instead)
   6. On Arch, in a fresh Emacs: open `~/source/repos/RMO-drafts/include/rmo/ropt/metric.h`
-     as the first file, wait until `parsing` has left the mode line for the second time
+     as the first file, wait until `waiting` and then `parsing` have left the mode line
      (about 10 - 20 s), put point on `inner` in `virtual double inner(` and press `M-?`.
      Expected: the references in `fas.h`, `metric.h`, `solver.h` and the tests (about
      ten), not the declaration alone.

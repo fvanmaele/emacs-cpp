@@ -483,9 +483,9 @@ finds its own missing piece, one restart at a time.
   (its two flags, as the presets module reads them; fix: `make clangd`, the install,
   `customize-variable`). Not checked (not ruled): Emacs's version and build options.
 - Tests: per check, ERT for met and missed on stubs (a temporary directory, a stub
-  program); the doctor in a child Emacs over a temporary HOME, once with pieces missing
-  (exit 1, every failure listed) and once complete (exit 0); startup unchanged (`make
-  test`).
+  program); the doctor in a child Emacs over an empty temporary HOME (exit 1, every
+  failure listed); startup unchanged (`make test`). No test reaches the doctor's exit 0
+  or its `skipped ... needs make packages` line (review 2026-12-07, T-237).
 
 | Check | Where before | When |
 |-------|--------------|------|
@@ -788,6 +788,7 @@ Known defects: none yet (nothing built).
   index path answers nothing at a name that follows `~`; the parse answers, as on `~`
   itself. Case against: those sites wait for the parse.
   Built 2026-12-07 as patch 0034 (T-222, 0180), for definitions and references.
+  Amends D-234: a destructor never answers from the index.
 - DECIDED D-255 (owner 2026-12-07: "(b) Patch: cut at limit" for O-125; T-186; corrects
   D-213's case against): a qualified workspace symbol query still asks the index for 5
   times its limit and its results are cut at the limit (a clangd patch). Case against:
@@ -842,12 +843,19 @@ Known defects: none yet (nothing built).
   from stock's declines and the parse answers. Case against: a rule over index data
   that must match stock's choice in every form (three forms tested).
   Built 2026-12-07 as patch 0035 (T-181, 0180): four forms tested, all match stock's.
+  Review 2026-12-07 (0185): two forms differ and still answer: at a constructor's own
+  declaration or definition the class is answered, and at a call of a class named
+  through a using-declaration the constructor alone (T-245).
 - DECIDED D-245 (owner 2026-12-07: "(b) Index only if current" for O-115; T-180): the
   index path answers only when the file's last parse was of the current draft, or there
   was none; otherwise the parse answers. Case against: after an undo back to the stored
   content `M-.` waits for the reparse; the server tracks the version its index saw.
   Built 2026-12-07 as patch 0036 (T-180, 0180): the digest of each open file's last
   indexed parse, for definitions and references.
+  Review 2026-12-07 (0185): "or there was none" is wrong after a close: the digest is
+  forgotten when the file closes while the dynamic index keeps its symbols, so a buffer
+  reverted to the stored text (eglot closes and opens it) answers the earlier draft's
+  lines until the reparse (T-246).
 - DECIDED D-244 (owner 2026-12-07: "Measure and compare practical cases for (a) and
   (b)" for O-114; T-223, T-179): before the ruling, O-114's (a) (a reindex rewrites the
   shards of every header above a changed one) and (b) (a closure check per query) are
@@ -945,6 +953,9 @@ Known defects: none yet (nothing built).
   pkgrel, the Mac in `~/opt`, Arch on an owner item). Case against: one more patch on
   the references path; stock's gathering copied into it, to be compared with stock's
   `findReferences` at each LLVM bump.
+  Amended (review 2026-12-07, 0185): only instance methods answer so. A destructor
+  declines by D-256; a conversion function has no spelled reference in the index
+  (`SymbolCollector`'s `isSpelled`), so the parse answers (0174).
 - DECIDED D-233 (owner 2026-12-05: "(a) Patch file" for O-104; T-207, H-46): a
   breadcrumb patch file (D-069) makes a scan that leaves no Imenu index reset the
   recorded tick, so the next idle second asks again (T-211). Case against: one more
@@ -1758,8 +1769,10 @@ answered from its parse until the file changed (S28 finding 1). Patch 0024 (T-21
 ### 7.6 References of methods from the index (D-234, 2026-12-05)
 S28 (0160) answered `M-?` on methods from the index with stock's locations. Patch 0025
 (T-213) replaces patch 0016's exclusion of methods (D-212 (4)) in
-`findReferencesToIndexedSymbols`: for an instance method, destructor or conversion
-function the answer gathers what stock's `findReferences` gathers from the parse:
+`findReferencesToIndexedSymbols`: for an instance method (a destructor declines by D-256,
+a conversion function has no spelled reference in the index: the parse answers both;
+review 2026-12-07, 0185) the answer gathers what stock's `findReferences` gathers from
+the parse:
 - the method's own references;
 - the declaration (when it is not the definition) and the definition of each direct
   override (`relations`, OverriddenBy);
@@ -1788,7 +1801,10 @@ source fell to the parse (9.9 - 12.5 s).
   loaded.
 - **Why no number.** The load's time depends on the project and the machine; the
   parse's answer ends the wait in either case, so it is the limit that follows both. A
-  setting would hand the guess to the owner (O-106 (a), withdrawn).
+  setting would hand the guess to the owner (O-106 (a), withdrawn). Amended 2026-12-07
+  by D-252 (patch 0040): for `M-?`, and for `M-.` when the definition lies in another
+  file, the parse's answer is held until the shards load too; the load, `C-g`, an edit
+  or shutdown ends that hold, so there the parse is no limit.
 - **Both hang.** eglot asks with no timeout and sends `$/cancelRequest` on `C-g`; the
   waiting thread shares the request's cancel flag, so it waits as long as Emacs does.
   At shutdown each waiting thread sees the flag within 100 ms (before: up to the limit
@@ -1834,6 +1850,8 @@ from the stored index (patches 0006, 0018) and waits for the shards to load unti
   parse, then its own beside 10 others); with `-j=2`, 2 headers: 11.8 - 14.7 s against
   5.0 s. A stall would then hold every source. A stop during the wait ends it at once,
   the header is parsed with a guess, clangd exits 3.7 - 4.4 s later. O-111.
+  Superseded 2026-12-07 by D-241 (patch 0041, 0180): a waiting header gives its slot
+  back and takes one again before it parses; what is left is D-263.
 - **Not taken.** No wait, the guess at once (D-237, superseded: wrong diagnostics and a
   wasted parse on every header opened first); the 5 s kept (a fixed number); the
   guess's diagnostics held back (O-107 (d)).
@@ -3649,6 +3667,25 @@ list is offered when the owner asks where things stand.
   platform, a dry run, restoring a backup, shell or Emacs Lisp. Findings in; O-130.
 
 ## Open questions ledger (LIVING)
+- O-136 (OPEN 2026-12-07; review 0185 N#3, reproduced by two probes against 23.1.7-1;
+  D-217, D-262, T-179): after a start that finds a header changed on disk, a header that
+  includes it still answers `M-.` from its stale shard until a reindexed source rewrites
+  that shard (patch 0043). `navigationShard` declines a source queued for reindex, but
+  for a header it checks only the includer's command. In the probe `mid.h`'s `f(1)`
+  jumped to the old overload once, 88 ms after opening; with many sources queued the
+  window is the queue's length (UNVERIFIED on RMO; D-219 measured 1000 sources in 360 s).
+  Options:
+  (a) a header declines while its includer is queued for reindex (about 8 lines).
+  Against: after a pull that changes any widely included header, every header whose
+  includer is queued waits for its parse, also headers that include nothing changed.
+  (b) exact: a header declines while it is marked as above a changed file (the set
+  patch 0043 keeps, `AboveChanged`) and not yet rewritten (about 20 lines plus a test).
+  Against: more code in `Background.cpp`; the set is emptied by the first source that
+  rewrites the header, which must be the same moment its shard is right (to check in
+  the test).
+  (c) leave it, DESIGN names the limit. Against: a wrong target (an old overload or an
+  old line) without a sign, for as long as the startup reindex runs.
+  Recommended: (b).
 - O-135 (RESOLVED 2026-12-07 with D-268: (a); owner: "(a) Keys + predicate"; T-195,
   review 0156 R5#2; spike S29 PASS on the Mac, 0184,
   `spikes/s29-reverter-names/RESULTS.md`, RESEARCH_platform_differences 2.10): the

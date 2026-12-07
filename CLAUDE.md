@@ -181,6 +181,15 @@ ClangdTests whole on the Mac; installed on the Mac 2026-12-07, Arch in H-42); `m
 (T-168, D-261, 0182); `make clangd` on Arch removes other versions' files (T-220, its
 run in H-42). New rows: T-230 (breakpoints under a linked path), T-231 (an Arch rebuild
 at the same pin, UNVERIFIED).
+Then: breakpoints reach the debugger under the build's spelling of the project's path
+(O-134 (a), D-266, T-232, 0183; gdb on Arch in H-51). O-93 rechecked against 23.1.7-1
+(0 flagged shards on the Mac), ruled (e) (D-267): rows T-155, T-233, T-234, one pkgrel
+(T-236). S29 PASS (0184): the reverter never reverts 8 of 11 name forms on the Mac
+(another case, a decomposed name, a link); O-135 ruled (a) (D-268): keys and predicate,
+T-235; Arch's link cases in H-52. Review of be8b8d4..9c1e784 folded in (0185): 24
+findings confirmed, docs corrected, rows T-237 - T-250 (T-238 high: the breadcrumb patch
+rescans without pause in a buffer with no Imenu entries); O-136 open (a header above a
+changed header answers from its stale shard until the reindex).
 
 2026-10-20: review of 5a23316 folded in (0084): MIT license (D-122), the Arch clangd
 followed pacman's LLVM through `make clangd` (D-123, T-111; superseded by D-207), match

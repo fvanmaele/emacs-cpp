@@ -361,7 +361,7 @@ history and caches.
 ### Build, tests, packaging
 | Path | Role |
 |---|---|
-| `Makefile`, `standard.mk` | `make packages`, `test`, `check`; bare `make` prints help |
+| `Makefile`, `standard.mk` | `make packages`, `test`, `doctor`, `docs-check`; bare `make` prints help |
 | `scripts/build-packages.el` | builds `lib/` from the `.gitmodules` entries |
 | `scripts/doctor.el` | `make doctor`: every check of `lisp/emacs-cpp-checks.el` at once (D-260) |
 | `scripts/check-standard.sh` | docs consistency (`make docs-check`) |
