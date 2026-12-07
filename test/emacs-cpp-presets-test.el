@@ -170,14 +170,16 @@ a parent's null condition is not inherited, a preset's own null enables it."
       (should (equal (emacs-cpp-presets-active root) "debug")))))
 
 (ert-deftest emacs-cpp-presets-select-restarts-the-projects-clangd ()
-  "T-191: `C-c l P' from a Python buffer restarts the project's clangd, not ty."
+  "T-191: `C-c l P' from a Python buffer restarts the project's clangd, not ty.
+T-239: connected at once in the C++ buffer, not when a command next ends there."
   (require 'c-ts-mode)
+  (require 'eglot)                      ; its load would replace the stubs below
   (emacs-cpp-presets-test--with-project
       `(("CMakePresets.json" . ,emacs-cpp-presets-test--presets))
     (let ((default-directory root)
           (cc (generate-new-buffer "a.cc"))
           (py (generate-new-buffer "a.py"))
-          shut ensured)
+          shut connected)
       (should (eql 0 (call-process "git" nil nil nil "init" "-q")))
       (unwind-protect
           (progn
@@ -192,20 +194,26 @@ a parent's null condition is not inherited, a preset's own null enables it."
                        (lambda () (if (eq (current-buffer) cc) 'clangd 'ty)))
                       ((symbol-function 'eglot-shutdown)
                        (lambda (server &rest _) (push server shut)))
-                      ((symbol-function 'eglot-ensure)
-                       (lambda () (push (current-buffer) ensured))))
+                      ;; eglot's own `eglot-ensure' stays: it only arms a hook in
+                      ;; the C++ buffer, and nothing connects (T-239).
+                      ((symbol-function 'eglot--guess-contact)
+                       (lambda (&rest _)
+                         (list 'c++-ts-mode 'project 'eglot-lsp-server '("clangd")
+                               "cpp")))
+                      ((symbol-function 'eglot--connect)
+                       (lambda (&rest _) (push (current-buffer) connected))))
               (with-current-buffer py
                 (emacs-cpp-presets-select "release"))
               (should (equal shut '(clangd)))
-              (should (equal ensured (list cc)))
+              (should (equal connected (list cc)))
               (should (equal (emacs-cpp-presets-active root) "release"))
               ;; No C or C++ buffer with a server: nothing restarts.
               (kill-buffer cc)
-              (setq shut nil ensured nil)
+              (setq shut nil connected nil)
               (with-current-buffer py
                 (emacs-cpp-presets-select "debug"))
               (should-not shut)
-              (should-not ensured)))
+              (should-not connected)))
         (when (buffer-live-p cc) (kill-buffer cc))
         (kill-buffer py)))))
 

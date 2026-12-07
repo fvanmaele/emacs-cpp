@@ -28,6 +28,11 @@
 (require 'project)
 (require 'subr-x)
 (require 'seq)
+(require 'emacs-cpp-internals)
+
+;; eglot's guess of a buffer's server, which `C-c l P' connects with (T-239).
+(with-eval-after-load 'eglot
+  (emacs-cpp-check-internals 'eglot "lisp/emacs-cpp-presets.el" 'eglot--guess-contact))
 (require 'emacs-cpp-library-index)
 (require 'emacs-cpp-checks)
 
@@ -559,12 +564,14 @@ A stored preset that no longer exists is no default: this command replaces it."
       (user-error "emacs-cpp: no enabled, non-hidden configure preset %S in %s" name root))
     (emacs-cpp-presets--store root name)
     ;; The project's clangd, not the current buffer's server: from a Python buffer
-    ;; that is ty, and clangd would keep the old preset (T-191).
+    ;; that is ty, and clangd would keep the old preset (T-191).  Connected at once:
+    ;; `eglot-ensure' only waits for a command to end in that buffer (T-239).  An
+    ;; error (the new preset refused, D-018) reaches the caller.
     (let ((buffer (emacs-cpp-presets--clangd-buffer project)))
       (when buffer
         (with-current-buffer buffer
           (eglot-shutdown (eglot-current-server))
-          (eglot-ensure))))
+          (apply #'eglot (eglot--guess-contact)))))
     (message "emacs-cpp: preset %s active for %s" name root)))
 
 (defun emacs-cpp-presets--clangd-buffer (project)
