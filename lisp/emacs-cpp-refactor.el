@@ -234,6 +234,27 @@ the list (C-/ there takes a change back), C-c C-c ends editing, C-x s saves"
                  (length (delete-dups (mapcar #'car lines))))
         buffer))))
 
+(defconst emacs-cpp-refactor-namespace-sources-file "emacs-cpp-change-namespace.rsp"
+  "File in the preset's build directory listing the sources of `C-c l N' (D-253).
+The list goes to clang-change-namespace as a response file (`@FILE'): Linux
+refuses one argument over 128 KiB, which a database of about 1200 sources
+reaches.  Written for each run, removed when the run ends.")
+
+(defun emacs-cpp-refactor--response-file-quote (file)
+  "Return FILE quoted for an LLVM response file: in double quotes, `\\' and `\"'
+escaped with a backslash, as LLVM's GNU tokenizer reads them."
+  (concat "\"" (replace-regexp-in-string "[\\\"]" (lambda (c) (concat "\\" c)) file t t)
+          "\""))
+
+(defun emacs-cpp-refactor--write-sources (build sources)
+  "Write SOURCES to the response file in BUILD, one quoted file a line; return it."
+  (let ((file (expand-file-name emacs-cpp-refactor-namespace-sources-file build))
+        (coding-system-for-write 'utf-8-unix))
+    (with-temp-file file
+      (dolist (source sources)
+        (insert (emacs-cpp-refactor--response-file-quote source) "\n")))
+    file))
+
 (defun emacs-cpp-refactor-change-namespace (old new)
   "Rename the namespace OLD to NEW in the whole project (D-097).
 clang-change-namespace moves the namespace's code in every source of the
@@ -249,18 +270,28 @@ an editable list (`emacs-cpp-refactor--namespace-uses')."
   (pcase-let* ((program (emacs-cpp-refactor--change-namespace-program))
                (`(,root ,build ,sources) (emacs-cpp-refactor--project))
                (roots (delete-dups (list (directory-file-name root)
-                                         (directory-file-name (file-truename root))))))
-    (emacs-cpp-refactor--run
-     root
-     `(,program ,(concat "-old_namespace=" old) ,(concat "-new_namespace=" new)
-       ;; Only the project's files, never a library header that has the namespace.
-       ,(concat "-file_pattern=^("
-                (mapconcat #'emacs-cpp-refactor--ere-quote roots "|") ")/")
-       ;; No -style: the tool takes it as its fallback style too, where `file' is
-       ;; refused and the clean-up skipped; it formats its edits in LLVM style.
-       "-i" "-p" ,build ,@sources)
-     nil nil
-     (lambda () (emacs-cpp-refactor--namespace-uses root old new)))))
+                                         (directory-file-name (file-truename root)))))
+               (list (emacs-cpp-refactor--write-sources build sources))
+               (buffer
+                (emacs-cpp-refactor--run
+                 root
+                 `(,program ,(concat "-old_namespace=" old) ,(concat "-new_namespace=" new)
+                   ;; Only the project's files, never a library header with the namespace.
+                   ,(concat "-file_pattern=^("
+                            (mapconcat #'emacs-cpp-refactor--ere-quote roots "|") ")/")
+                   ;; No -style: the tool takes it as its fallback style too, where
+                   ;; `file' is refused and the clean-up skipped; it formats its edits
+                   ;; in LLVM style.
+                   "-i" "-p" ,build ,(concat "@" list))
+                 nil nil
+                 (lambda () (emacs-cpp-refactor--namespace-uses root old new)))))
+    ;; The list goes with the run, whatever its end (D-253).
+    (with-current-buffer buffer
+      (add-hook 'compilation-finish-functions
+                (lambda (_buffer _status)
+                  (when (file-exists-p list) (delete-file list)))
+                nil t))
+    buffer))
 
 (provide 'emacs-cpp-refactor)
 ;;; emacs-cpp-refactor.el ends here

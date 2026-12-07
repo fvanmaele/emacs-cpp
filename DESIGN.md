@@ -562,7 +562,9 @@ Known defects: none yet (nothing built).
   N` passes the sources to clang-change-namespace in a response file (`@file`), written
   next to the project's `compile_commands.json` and removed when the run ends; the
   config's only write into a build directory. Case against: a run killed before its end
-  leaves the file there.
+  leaves the file there. Built 2026-12-07 (T-201): `emacs-cpp-change-namespace.rsp`, each
+  source in double quotes, its backslashes and double quotes escaped (LLVM's GNU
+  tokenizer, checked with clang 23).
 - DECIDED D-026 (owner 2026-10-08, after S8 PASS): the config keeps clangd and can run
   the patched clangd that answers navigation from its index (O-11):
   `emacs-cpp-clangd-program` nil = system clangd; a path = that program with

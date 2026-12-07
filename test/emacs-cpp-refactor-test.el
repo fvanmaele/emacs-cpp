@@ -109,26 +109,44 @@ header including the new one."
 
 (ert-deftest emacs-cpp-refactor-change-namespace-command ()
   "D-097: the patched tool in place on every source of the database, limited to
-the project's files; refused when missing or for a name that is no namespace."
+the project's files; refused when missing or for a name that is no namespace.
+D-253: the sources in a response file in the build directory, removed when the
+run ends."
   (init-test--load)
   (emacs-cpp-refactor-test--with-project
-    (emacs-cpp-refactor-change-namespace "geom" "shapes::two")
-    (pcase-let ((`(,dir ,args) (car ran)))
-      (should (equal dir root))
-      (should (equal args
-                     (list emacs-cpp-namespace-program
-                           "-old_namespace=geom" "-new_namespace=shapes::two"
-                           (concat "-file_pattern=^("
-                                   (emacs-cpp-refactor--ere-quote
-                                    (directory-file-name root))
-                                   ")/")
-                           "-i" "-p" (concat root "build/debug")
-                           (concat root "src/a.cc")))))
+    (let* ((buffer (emacs-cpp-refactor-change-namespace "geom" "shapes::two"))
+           (list (concat root "build/debug/emacs-cpp-change-namespace.rsp")))
+      (pcase-let ((`(,dir ,args) (car ran)))
+        (should (equal dir root))
+        (should (equal args
+                       (list emacs-cpp-namespace-program
+                             "-old_namespace=geom" "-new_namespace=shapes::two"
+                             (concat "-file_pattern=^("
+                                     (emacs-cpp-refactor--ere-quote
+                                      (directory-file-name root))
+                                     ")/")
+                             "-i" "-p" (concat root "build/debug")
+                             (concat "@" list)))))
+      (should (equal (with-temp-buffer (insert-file-contents list) (buffer-string))
+                     (format "\"%ssrc/a.cc\"\n" root)))
+      (with-current-buffer buffer
+        (run-hook-with-args 'compilation-finish-functions buffer "interrupt\n"))
+      (should-not (file-exists-p list))
+      (kill-buffer buffer))
     (dolist (name '("" "a b" "::geom" "geom::" "1geom" "a::::b"))
       (should-error (emacs-cpp-refactor-change-namespace name "shapes") :type 'user-error)
       (should-error (emacs-cpp-refactor-change-namespace "geom" name) :type 'user-error))
     (delete-file emacs-cpp-namespace-program)
     (should-error (emacs-cpp-refactor-change-namespace "geom" "shapes") :type 'user-error)))
+
+(ert-deftest emacs-cpp-refactor-response-file-quote ()
+  "D-253: a source in double quotes, its backslashes and double quotes escaped, as
+LLVM's GNU tokenizer reads a response file (checked with clang 23, 2026-12-07)."
+  (init-test--load)
+  (should (equal (emacs-cpp-refactor--response-file-quote "/a b/x.cc")
+                 "\"/a b/x.cc\""))
+  (should (equal (emacs-cpp-refactor--response-file-quote "/q\"u/back\\s.cc")
+                 "\"/q\\\"u/back\\\\s.cc\"")))
 
 (ert-deftest emacs-cpp-refactor-ere-quote ()
   "D-097: a root with regular expression characters matches only itself."
