@@ -161,6 +161,14 @@ time limit (T-216: patch 0027, pkgrel 10, 0167), a `waiting` / `guessed` mode-li
 clangd in `/opt/clangd-index-nav` through `make clangd-install` (T-219, 0166), the
 session's builds in `packaging/clangd-index-nav/src/install`; installed by the owner
 2026-12-07 (H-48: pkgrel 11, G DATA's exclusion moved, the `~/opt` copy removed).
+2026-12-07: open rows worked in the recommended order (24 commits a476ffc .. b7a3617).
+The review's clangd findings proposed with failing ClangdTests cases in
+`packaging/clangd-index-nav/next/` (not built; one pkgrel after the rulings): T-178 -
+T-182, T-184, T-185, T-187 (0170, 0172), T-189's cases and T-222 (0174), T-190's fix
+(0175); T-188 measured (0169); T-202 not reproduced against an unpatched 23.1.5 (T-205,
+0173), a partial first `M-?` found (T-221); the pin move to 23.1.7 checked (T-177). Lisp
+fixes T-191, T-193, T-196, T-197, T-198, T-199, T-192, T-171, T-170 (0171), T-165 (0176);
+T-025 and T-026 researched. Twenty questions O-111 .. O-130 wait on the owner.
 
 2026-10-20: review of 5a23316 folded in (0084): MIT license (D-122), the Arch clangd
 followed pacman's LLVM through `make clangd` (D-123, T-111; superseded by D-207), match
