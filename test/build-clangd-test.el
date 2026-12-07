@@ -4,7 +4,9 @@
 
 ;; packaging/clangd-index-nav (D-207): the PKGBUILD pins the LLVM release for both
 ;; machines and depends on nothing of pacman's LLVM; build-macos.sh takes the release
-;; and the tarball's checksum from the PKGBUILD.  These tests read the two files.
+;; and the tarball's checksum from the PKGBUILD.  These tests read the two files, and
+;; run others.sh, build-macos.sh --dry-run and build-arch.sh on stub layouts (T-170,
+;; T-220).
 
 ;;; Code:
 
@@ -52,10 +54,11 @@
 (defun build-clangd-test--dry-run (top cache-tree)
   "Run TOP's build-macos.sh --dry-run; src/build-tests's cache names CACHE-TREE.
 Return (EXIT . OUTPUT)."
-  (copy-file (expand-file-name "packaging/clangd-index-nav/build-macos.sh"
-                               build-packages-root)
-             (expand-file-name "build-macos.sh" top) t)
-  (write-region (concat "pkgver=2.0.0\n"
+  (dolist (script '("build-macos.sh" "others.sh"))
+    (copy-file (expand-file-name (concat "packaging/clangd-index-nav/" script)
+                                 build-packages-root)
+               (expand-file-name script top) t))
+  (write-region (concat "pkgver=2.0.0\npkgrel=1\n"
                         "source=(\"https://example.invalid/llvm-project-$pkgver.src.tar.xz\")\n"
                         "sha256sums=('00')\n")
                 nil (expand-file-name "PKGBUILD" top))
@@ -94,6 +97,138 @@ configured from that tree; never the pinned version's files; it removes nothing.
               (should (string-prefix-p top path))
               (should (file-exists-p path))))
         (delete-directory top t)))))
+
+;; others.sh and build-arch.sh (T-220): `make clangd' on Arch removes what builds of
+;; other versions left, after makepkg checked the new sources.  A stub layout under
+;; ROOT/packaging/clangd-index-nav, so that the leftovers check runs over it too.
+
+(defconst build-clangd-test--other-versions
+  '("llvm-project-1.0.0.src.tar.xz" "src/llvm-project-1.0.0.src"
+    "src/llvm-project-1.0.0.src.tar.xz" "src/build"
+    "clangd-index-nav-1.0.0-4-x86_64.pkg.tar.zst"
+    "clangd-index-nav-2.0.0-2-x86_64.pkg.tar.zst")
+  "The stub layout's paths of other versions, relative to its package directory.")
+
+(defconst build-clangd-test--pinned
+  '("llvm-project-2.0.0.src.tar.xz" "src/llvm-project-2.0.0.src/llvm"
+    "src/llvm-project-2.0.0.src.tar.xz" "src/build-tests/CMakeCache.txt"
+    "clangd-index-nav-2.0.0-3-x86_64.pkg.tar.zst"
+    "clangd-index-nav-debug-2.0.0-3-x86_64.pkg.tar.zst" "0001-a.patch")
+  "The stub layout's paths of the pinned version 2.0.0-3, which stay.")
+
+(defun build-clangd-test--versions (root)
+  "Write a package directory under ROOT with files of 1.0.0, 2.0.0-2 and 2.0.0-3.
+Return the package directory.  The pin is 2.0.0-3; src/build was configured from
+1.0.0's tree, src/build-tests from 2.0.0's; a tarball outside it, in ROOT/outside."
+  (let ((top (file-name-as-directory
+              (expand-file-name "packaging/clangd-index-nav" root))))
+    (make-directory (expand-file-name "src/build" top) t)
+    (dolist (script '("others.sh" "build-arch.sh"))
+      (copy-file (expand-file-name (concat "packaging/clangd-index-nav/" script)
+                                   build-packages-root)
+                 (expand-file-name script top) t))
+    (make-directory (expand-file-name "src/build-tests" top) t)
+    (make-directory (expand-file-name "src/llvm-project-1.0.0.src/llvm" top) t)
+    (make-directory (expand-file-name "src/llvm-project-2.0.0.src/llvm" top) t)
+    (make-directory (expand-file-name "outside" root) t)
+    (write-region "pkgver=2.0.0\npkgrel=3\n" nil (expand-file-name "PKGBUILD" top))
+    (dolist (file '("llvm-project-1.0.0.src.tar.xz" "llvm-project-2.0.0.src.tar.xz"
+                    "clangd-index-nav-1.0.0-4-x86_64.pkg.tar.zst"
+                    "clangd-index-nav-2.0.0-2-x86_64.pkg.tar.zst"
+                    "clangd-index-nav-2.0.0-3-x86_64.pkg.tar.zst"
+                    "clangd-index-nav-debug-2.0.0-3-x86_64.pkg.tar.zst" "0001-a.patch"))
+      (write-region "" nil (expand-file-name file top)))
+    (write-region "" nil (expand-file-name "outside/llvm-project-1.0.0.src.tar.xz" root))
+    (dolist (version '("1.0.0" "2.0.0"))
+      (make-symbolic-link (format "../llvm-project-%s.src.tar.xz" version)
+                          (expand-file-name (format "src/llvm-project-%s.src.tar.xz" version)
+                                            top)))
+    (pcase-dolist (`(,build . ,version) '(("build" . "1.0.0") ("build-tests" . "2.0.0")))
+      (write-region (format "CMAKE_HOME_DIRECTORY:INTERNAL=%ssrc/llvm-project-%s.src/llvm\n"
+                            top version)
+                    nil (expand-file-name (concat "src/" build "/CMakeCache.txt") top)))
+    top))
+
+(defun build-clangd-test--run (program &rest args)
+  "Run PROGRAM with ARGS, stdin empty; return (EXIT . OUTPUT)."
+  (with-temp-buffer
+    (let ((exit (apply #'call-process program nil t nil args)))
+      (cons exit (buffer-string)))))
+
+(defun build-clangd-test--exists (top path)
+  "Non-nil when PATH under TOP exists, as a file, a directory or a link."
+  (or (file-exists-p (expand-file-name path top))
+      (file-symlink-p (expand-file-name path top))))
+
+(ert-deftest build-clangd-others-lists-and-removes-other-versions ()
+  "T-220: others.sh names every file of another version under its directory and
+nothing of the pin or outside it; --remove removes exactly those, after which the
+leftovers check passes."
+  (let ((root (file-name-as-directory (make-temp-file "build-clangd-test" t))))
+    (unwind-protect
+        (let* ((top (build-clangd-test--versions root))
+               (others (expand-file-name "others.sh" top))
+               (default-directory root))
+          (let ((listed (build-clangd-test--run "sh" others)))
+            (should (equal (car listed) 0))
+            (should (equal (sort (split-string (cdr listed) "\n" t) #'string<)
+                           (sort (mapcar (lambda (path) (concat top path))
+                                         build-clangd-test--other-versions)
+                                 #'string<))))
+          (let ((check (expand-file-name "scripts/check-leftovers.sh" build-packages-root)))
+            (should (equal (car (build-clangd-test--run "sh" check)) 1))
+            (let ((removed (build-clangd-test--run "sh" others "--remove")))
+              (should (equal (car removed) 0))
+              (should (equal (length (split-string (cdr removed) "\n" t))
+                             (length build-clangd-test--other-versions))))
+            (dolist (path build-clangd-test--other-versions)
+              (should-not (build-clangd-test--exists top path)))
+            (dolist (path build-clangd-test--pinned)
+              (should (build-clangd-test--exists top path)))
+            (should (file-exists-p (expand-file-name "outside/llvm-project-1.0.0.src.tar.xz"
+                                                     root)))
+            (should (equal (build-clangd-test--run "sh" check)
+                           '(0 . "leftovers-check: none\n")))
+            (should (equal (build-clangd-test--run "sh" others "--remove")
+                           '(0 . "none\n")))))
+      (delete-directory root t))))
+
+(ert-deftest build-clangd-arch-verifies-before-removing ()
+  "T-220: build-arch.sh runs makepkg --verifysource, then removes other versions'
+files, then makepkg with its own arguments; a failed check removes nothing."
+  (dolist (verify-exit '(0 1))
+    (let ((root (file-name-as-directory (make-temp-file "build-clangd-test" t))))
+      (unwind-protect
+          (let* ((top (build-clangd-test--versions root))
+                 (bin (expand-file-name "bin" root))
+                 (log (expand-file-name "makepkg.log" root))
+                 (process-environment
+                  (append (list (concat "PATH=" bin path-separator (getenv "PATH"))
+                                (concat "STUB_LOG=" log)
+                                (format "STUB_VERIFY_EXIT=%d" verify-exit))
+                          process-environment)))
+            (make-directory bin)
+            (write-region "#!/bin/sh
+if [ -e src/llvm-project-1.0.0.src ]; then old=yes; else old=no; fi
+echo \"$* old=$old\" >> \"$STUB_LOG\"
+case $1 in --verifysource) exit \"$STUB_VERIFY_EXIT\" ;; esac
+" nil (expand-file-name "makepkg" bin))
+            (set-file-modes (expand-file-name "makepkg" bin) #o755)
+            (let ((result (build-clangd-test--run
+                           "sh" (expand-file-name "build-arch.sh" top) "-si")))
+              (should (equal (car result) verify-exit))
+              (should (equal (with-temp-buffer
+                               (insert-file-contents log)
+                               (buffer-string))
+                             (if (eql verify-exit 0)
+                                 "--verifysource old=yes\n-si old=no\n"
+                               "--verifysource old=yes\n")))
+              (dolist (path build-clangd-test--other-versions)
+                (should (eq (and (build-clangd-test--exists top path) t)
+                            (eql verify-exit 1))))
+              (dolist (path build-clangd-test--pinned)
+                (should (build-clangd-test--exists top path)))))
+        (delete-directory root t)))))
 
 ;; install-macos.sh (D-240, T-219): build-macos.sh's build copied to /opt, swapped in
 ;; whole.  The tests give an explicit --dest in a temporary directory (no root) and a

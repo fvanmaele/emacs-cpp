@@ -113,9 +113,9 @@ bench service's plan) is not an item.
   Report back: step 2's `Ran ...` line and any FAILED names.
 
 - **H-42** (2026-11-23, unblocks T-162, T-203, T-212 - T-214, T-216, T-217; T-161, T-164,
-  D-217 - D-219, D-230, D-234 - D-236, D-238, D-248) The clangd 23.1.7-1 on Arch (LLVM
-  23.1.7, patches 0020 - 0043; 23.1.7-1 since 2026-12-07, journal 0180, in place of
-  pkgrel 11; pkgrel 6
+  D-217 - D-219, D-230, D-234 - D-236, D-238, D-248; T-220) The clangd 23.1.7-1 on Arch
+  (LLVM 23.1.7, patches 0020 - 0043; 23.1.7-1 since 2026-12-07, journal 0180, in place
+  of pkgrel 11; pkgrel 6
   since 2026-12-05, journal 0159, its install agreed 2026-12-05; pkgrels 7 and 8 since
   2026-12-05, journals 0161 and 0162, pkgrel 9 since 2026-12-06, journal 0163, pkgrels 10
   and 11 since 2026-12-06, journals 0167 and 0168, their install named to the owner the
@@ -125,21 +125,25 @@ bench service's plan) is not an item.
   1. On Arch: `cd ~/source/repos/emacs-cpp && git pull --ff-only` (once with H-45's
      step 1)
   2. On Arch (installs the package; compiles LLVM, about an hour; asks for your sudo
-     password): `cd ~/source/repos/emacs-cpp/packaging/clangd-index-nav && makepkg -si`
+     password; first removes 23.1.5's tree, build directory, tarball and packages, T-220):
+     `cd ~/source/repos/emacs-cpp && make clangd MAKEPKG_FLAGS=-si`
   3. On Arch: `pacman -Q clangd-index-nav` (expected: `clangd-index-nav 23.1.7-1`)
-  4. On Arch: `cd ~/source/repos/emacs-cpp/spikes/s23-index-freshness/firstnav && sh
+  4. On Arch: `cd ~/source/repos/emacs-cpp && make leftovers-check` (expected:
+     `leftovers-check: none`)
+  5. On Arch: `cd ~/source/repos/emacs-cpp/spikes/s23-index-freshness/firstnav && sh
      run3.sh /opt/clangd-index-nav/bin/clangd "$(ls
      ~/CLionProjects/build-step-1*/compile_commands.json | head -n 1)"` (a deal.II
      project's database; if that `ls` finds none, name any `compile_commands.json` of a
      project including deal.II instead)
-  5. On Arch, in a fresh Emacs: open `~/source/repos/RMO-drafts/include/rmo/ropt/metric.h`
+  6. On Arch, in a fresh Emacs: open `~/source/repos/RMO-drafts/include/rmo/ropt/metric.h`
      as the first file, wait until `parsing` has left the mode line for the second time
      (about 10 - 20 s), put point on `inner` in `virtual double inner(` and press `M-?`.
      Expected: the references in `fas.h`, `metric.h`, `solver.h` and the tests (about
      ten), not the declaration alone.
-  Report back: step 3's line; step 4's three `session 2` lines (and any `needs the AST`,
-  `need the AST` or `indexed with another compile command` lines above them); step 5's
-  count of references.
+  Report back: step 2's `== Other LLVM versions` lines (what it removed); step 3's line;
+  step 4's line; step 5's three `session 2` lines (and any `needs the AST`, `need the
+  AST` or `indexed with another compile command` lines above them); step 6's count of
+  references.
 
 - **H-41** (2026-11-22, D-216) Your two projects give only their debug arguments now
   (the session changed and committed both `.dir-locals.el`: step-1 4de9447,

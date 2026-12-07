@@ -78,12 +78,12 @@ test-gui: ## ERT needing a display: a window opens, do not touch it (run `make e
 	exit "$$code"
 
 # The patched clangd at the release the PKGBUILD pins, self-contained (D-207). Arch:
-# makepkg with MAKEPKG_FLAGS (-si installs). macOS: build-macos.sh, to
+# build-arch.sh, makepkg with MAKEPKG_FLAGS (-si installs). macOS: build-macos.sh, to
 # packaging/clangd-index-nav/src/install; `make clangd-install` copies it to /opt (D-240).
 MAKEPKG_FLAGS ?=
 clangd: ## build the patched clangd (packaging/clangd-index-nav); Arch: MAKEPKG_FLAGS=-si installs
 	@case "$$(uname -s)" in \
-	Linux) cd packaging/clangd-index-nav && makepkg $(MAKEPKG_FLAGS) ;; \
+	Linux) sh packaging/clangd-index-nav/build-arch.sh $(MAKEPKG_FLAGS) ;; \
 	Darwin) packaging/clangd-index-nav/build-macos.sh ;; \
 	*) echo "make clangd: neither Linux nor macOS" >&2; exit 1 ;; \
 	esac

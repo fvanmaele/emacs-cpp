@@ -100,8 +100,9 @@ cd ~/source/repos/emacs-cpp
 make clangd MAKEPKG_FLAGS=-si     # bare `make clangd` only builds the package
 ```
 To move to another LLVM release, set `pkgver`, `pkgrel=1` and the tarball's sha256 in
-the PKGBUILD (`updpkgsums` writes it), then `make clangd MAKEPKG_FLAGS=-siC` (`-C`
-drops the old build tree) and `make clangd` on the Mac.
+the PKGBUILD (`updpkgsums` writes it), then `make clangd MAKEPKG_FLAGS=-si` and `make
+clangd` on the Mac: once the new sources check, both remove the old release's tree,
+build directory and tarball, on Arch its packages too (`others.sh`, T-220).
 Then set `emacs-cpp-clangd-program` to `/opt/clangd-index-nav/bin/clangd` with
 `M-x customize-variable`. Nil, the default, uses the system clangd. A configured
 program that is missing or lacks the patched flags refuses to start, it never falls

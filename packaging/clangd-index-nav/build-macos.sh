@@ -23,7 +23,8 @@
 # a wrong checksum, a patch that does not apply or a missing tool stops the script
 # with the reason. A rerun with the same sources keeps the build tree and resumes.
 # The trees and tarballs of other LLVM versions are removed once the sources check, and
-# src/build-tests when it was configured from one of those trees (T-170).
+# src/build and src/build-tests when configured from one of those trees (others.sh,
+# T-170, T-220).
 # Afterwards `make clangd-install' copies the build to /opt/clangd-index-nav (D-240).
 set -eu
 export LC_ALL=C
@@ -43,7 +44,7 @@ while [ $# -gt 0 ]; do
         --tarball) [ $# -ge 2 ] || die "--tarball needs a file"; tarball=$2; shift 2 ;;
         --workdir) [ $# -ge 2 ] || die "--workdir needs a directory"; workdir=$2; shift 2 ;;
         --dry-run) dry_run=1; shift ;;
-        -h|--help) sed -n '2,27p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        -h|--help) sed -n '2,28p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *) die "unknown argument: $1 (see --help)" ;;
     esac
 done
@@ -64,29 +65,10 @@ name=llvm-project-$version.src
 url=https://github.com/llvm/llvm-project/releases/download/llvmorg-$version/$name.tar.xz
 sums=("${sha256sums[@]}")
 
-# The trees and tarballs of other LLVM versions, one path a line: a pin change leaves
-# them, 2.8 GB each (T-170). And the ClangdTests build when its CMake cache names one
-# of those trees: it cannot build any more.
-others() {
-    for old in "$workdir"/llvm-project-*.src "$here"/llvm-project-*.src.tar.xz; do
-        [ -e "$old" ] || continue
-        case $old in
-            "$workdir/$name"|"$here/$name.tar.xz") ;;
-            *) printf '%s\n' "$old" ;;
-        esac
-    done
-    cache=$workdir/build-tests/CMakeCache.txt
-    if [ -f "$cache" ]; then
-        tests_tree=$(sed -n 's/^CMAKE_HOME_DIRECTORY:INTERNAL=//p' "$cache")
-        case $tests_tree in
-            ""|"$workdir/$name"/*) ;;
-            "$workdir"/llvm-project-*.src/*) printf '%s\n' "$workdir/build-tests" ;;
-        esac
-    fi
-}
-
+# The trees and tarballs of other LLVM versions and the builds configured from them:
+# others.sh, shared with build-arch.sh (T-170, T-220).
 if [ -n "$dry_run" ]; then
-    others | sed 's/^/build-macos: would remove /'
+    sh "$here/others.sh" --workdir "$workdir" | sed 's/^/build-macos: would remove /'
     exit 0
 fi
 
@@ -140,16 +122,7 @@ done
 echo "checksums match"
 
 step "Other LLVM versions"
-removed=0
-while IFS= read -r old; do
-    [ -n "$old" ] || continue
-    echo "removing $old"
-    rm -rf "$old"
-    removed=$((removed + 1))
-done <<EOF
-$(others)
-EOF
-[ "$removed" -gt 0 ] || echo "none"
+sh "$here/others.sh" --workdir "$workdir" --remove
 
 # The extracted, patched tree is kept while the sources are unchanged, so a rerun
 # resumes the build instead of compiling everything again.

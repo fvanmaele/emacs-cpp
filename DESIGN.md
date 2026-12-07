@@ -716,7 +716,8 @@ Known defects: none yet (nothing built).
   builtin headers to `/opt/clangd-index-nav/lib/clang` instead of a link to
   `/usr/lib/clang`. `depends` are `gcc-libs glibc zlib zstd`: no `llvm-libs`, no
   `clang`; `check()` fails on a `libLLVM` or `libclang` shared library. `make clangd`
-  runs `makepkg` with `MAKEPKG_FLAGS` on Linux and `build-macos.sh` on macOS;
+  runs `makepkg` with `MAKEPKG_FLAGS` on Linux (through `build-arch.sh` since T-220:
+  sources checked, then other versions' files removed) and `build-macos.sh` on macOS;
   `scripts/build-clangd.sh` is deleted (it wrote `pkgver` from `llvm-config`).
   Reason: on the Mac the script's release (23.1.3) had fallen two releases behind
   MacPorts' `llvm-23` (23.1.5) unnoticed, and on Arch every pacman LLVM upgrade
