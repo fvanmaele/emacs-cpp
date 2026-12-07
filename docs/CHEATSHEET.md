@@ -154,6 +154,8 @@ narrow keys (`M-o`, `C-x b`, `M-g i` ...), `<` shows them after 0.2 seconds (D-0
 | `C-c l P`           | choose the active CMake preset (clangd restarts with its build dir)    |
 | `C-c p c c`         | build the active preset (`cmake --build build/debug`), from any buffer |
 | `C-c p c o` / `c t` | configure / test the active preset (`cmake --preset`, `ctest`)         |
+| `C-c p c n` / `c f` | run one test, picked by name / the current file's tests (`ctest -R`)   |
+| `C-c p c F`         | run again the tests that failed last time (`ctest --rerun-failed`)     |
 | `C-c p c r`         | run (asks for the command)                                             |
 | `C-c p t`           | toggle between implementation and test                                 |
 | `C-c p !`           | shell command in the project root                                      |
@@ -171,6 +173,7 @@ for the project; `M-x projectile-discard-command-cache` returns to the preset's.
 | `C-x C-a b` / click the number | toggle a breakpoint on the line (red mark); the fringe too   |
 | `C-x C-a d` `gdb-preset RET`   | pick a target of the active preset, build it, debug it       |
 | `C-x C-a d` `lldb-preset RET`  | the same with lldb (macOS; on Arch too, D-051)               |
+| `C-x C-a C-t`                  | pick a test by name: the prompt holds its program, RET       |
 | `C-x C-a n` `s` `o` `c`        | step over / into / out / continue; then just `n` `s` `o` `c` |
 | `C-x C-a p`                    | pause the running program                                    |
 | `C-x C-a w`                    | watch an expression                                          |

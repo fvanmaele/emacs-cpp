@@ -475,6 +475,53 @@ targets from.  Only inside the build directory, which CMake owns (D-016)."
       (make-directory (file-name-directory file) t)
       (write-region "" nil file nil 'silent))))
 
+(defun emacs-cpp-presets--read-reply (file)
+  "Return the file API reply object in FILE as an alist (arrays as lists)."
+  (emacs-cpp-presets--read-json file :object-type 'alist :array-type 'list
+                                :null-object nil :false-object nil))
+
+(defun emacs-cpp-presets-codemodel (dir)
+  "Return the file API codemodel of build directory DIR and its reply directory.
+As (CODEMODEL . REPLY-DIR), or nil when CMake wrote no codemodel there (D-056).
+The current reply index is the one with the greatest name (CMake's file API
+documentation); any client's query produces it, CLion's too."
+  (let* ((reply (expand-file-name ".cmake/api/v1/reply" dir))
+         (indexes (and (file-directory-p reply)
+                       (directory-files reply t "\\`index-.*\\.json\\'")))
+         (index (and indexes (emacs-cpp-presets--read-reply
+                              (car (last (sort indexes #'string<))))))
+         (object (seq-find (lambda (object)
+                             (and (equal (alist-get 'kind object) "codemodel")
+                                  (eql (alist-get 'major (alist-get 'version object)) 2)))
+                           (alist-get 'objects index))))
+    (when object
+      (cons (emacs-cpp-presets--read-reply
+             (expand-file-name (alist-get 'jsonFile object) reply))
+            reply))))
+
+(defun emacs-cpp-presets-targets (dir)
+  "Return the targets of build directory DIR from CMake's file API (D-056).
+Each is the target's reply object as an alist: `name', `type', `sources' (paths
+relative to the source directory), `artifacts' (relative to DIR).  With the
+source directory: (SOURCE-DIR . TARGETS).  Without a reply, the query is
+written and the caller refused: one configure with `C-c p c o' produces it.  A
+multi-config generator is refused."
+  (pcase-let ((`(,codemodel . ,reply) (emacs-cpp-presets-codemodel dir)))
+    (unless codemodel
+      (emacs-cpp-presets-request-codemodel dir)
+      (user-error "emacs-cpp: no CMake file API reply in %s; configure the preset \
+once with %s (the debug presets and the CTest commands read its targets, D-056)"
+                  dir (substitute-command-keys "\\[projectile-configure-project]")))
+    (let ((configurations (alist-get 'configurations codemodel)))
+      (unless (length= configurations 1)
+        (user-error "emacs-cpp: %s has %d configurations (a multi-config generator); \
+not supported (D-056)" dir (length configurations)))
+      (cons (alist-get 'source (alist-get 'paths codemodel))
+            (mapcar (lambda (entry)
+                      (emacs-cpp-presets--read-reply
+                       (expand-file-name (alist-get 'jsonFile entry) reply)))
+                    (alist-get 'targets (car configurations)))))))
+
 (defun emacs-cpp-presets-configure-command ()
   "Return the command configuring the active preset, for projectile (D-035).
 Asks for CMake's file API codemodel first, so the configure writes it (D-056)."

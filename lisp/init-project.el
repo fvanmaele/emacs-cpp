@@ -14,6 +14,7 @@
 (require 'emacs-cpp-presets)
 (require 'emacs-cpp-reverter)
 (require 'emacs-cpp-checks)
+(require 'emacs-cpp-ctest)
 
 (defun emacs-cpp-search-program-check (program)
   "Return PROGRAM, a key of `xref-search-program-alist', when its executable is found.
@@ -71,7 +72,13 @@ its per-submodule pass is off, so without fd the submodules' files would vanish.
    'cmake
    :configure #'emacs-cpp-presets-configure-command
    :compile #'emacs-cpp-presets-compile-command
-   :test #'emacs-cpp-presets-test-command))
+   :test #'emacs-cpp-presets-test-command)
+  ;; Beside C-c p c t, CTest's tests one at a time (D-261, DESIGN 8.1): one picked
+  ;; by name, the current file's, the failed ones again.  Debugging one is dape's
+  ;; C-x C-a C-t (init-debug).
+  (keymap-set projectile-command-map "c n" #'emacs-cpp-ctest-run-test)
+  (keymap-set projectile-command-map "c f" #'emacs-cpp-ctest-run-file-tests)
+  (keymap-set projectile-command-map "c F" #'emacs-cpp-ctest-rerun-failed))
 
 (defcustom emacs-cpp-tree-follow-project t
   "Non-nil: the tree switches to the project of the selected buffer (D-029).

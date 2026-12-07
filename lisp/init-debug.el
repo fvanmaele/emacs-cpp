@@ -30,6 +30,10 @@
 
 (require 'emacs-cpp-presets)
 (require 'emacs-cpp-checks)
+(require 'emacs-cpp-ctest)
+
+;; dape's, bound around its prompt by `emacs-cpp-debug-test'.
+(defvar dape-command)
 
 (defcustom emacs-cpp-debug-lazy-symbols nil
   "Non-nil: gdb loads shared-library symbols on demand (D-030).
@@ -138,56 +142,18 @@ lldb-preset debug a project's CMake preset (D-031, D-051)" default-directory))))
   "Return the build directory of the active preset of the project at ROOT."
   (emacs-cpp-presets-binary-dir root (emacs-cpp-presets-active root)))
 
-(defun emacs-cpp-debug--read-json (file)
-  "Return the JSON object in FILE as an alist (arrays as lists)."
-  (with-temp-buffer
-    (insert-file-contents file)
-    (json-parse-buffer :object-type 'alist :array-type 'list
-                       :null-object nil :false-object nil)))
-
-(defun emacs-cpp-debug--codemodel (dir)
-  "Return the file API codemodel of build directory DIR and its reply directory.
-As (CODEMODEL . REPLY-DIR), or nil when CMake wrote no codemodel there.  The
-current reply index is the one with the greatest name (CMake's file API
-documentation); any client's query produces it, CLion's too."
-  (let* ((reply (expand-file-name ".cmake/api/v1/reply" dir))
-         (indexes (and (file-directory-p reply)
-                       (directory-files reply t "\\`index-.*\\.json\\'")))
-         (index (and indexes (emacs-cpp-debug--read-json
-                              (car (last (sort indexes #'string<))))))
-         (object (seq-find (lambda (object)
-                             (and (equal (alist-get 'kind object) "codemodel")
-                                  (eql (alist-get 'major (alist-get 'version object)) 2)))
-                           (alist-get 'objects index))))
-    (when object
-      (cons (emacs-cpp-debug--read-json
-             (expand-file-name (alist-get 'jsonFile object) reply))
-            reply))))
-
 (defun emacs-cpp-debug-programs (dir)
   "Return the executable targets of build directory DIR as (TARGET . PROGRAM).
 Read from CMake's file API reply (D-056), so targets never built are listed
 too, for any generator; PROGRAM is the absolute path of the target's file.
 Without a reply, the query is written and the session refused: one configure
-with `C-c p c o' produces it."
-  (pcase-let ((`(,codemodel . ,reply) (emacs-cpp-debug--codemodel dir)))
-    (unless codemodel
-      (emacs-cpp-presets-request-codemodel dir)
-      (user-error "emacs-cpp: no CMake file API reply in %s; configure the preset \
-once with %s (gdb-preset and lldb-preset read its targets, D-056)"
-                  dir (substitute-command-keys "\\[projectile-configure-project]")))
-    (let ((configurations (alist-get 'configurations codemodel)))
-      (unless (length= configurations 1)
-        (user-error "emacs-cpp: %s has %d configurations (a multi-config generator); \
-not supported (D-056)" dir (length configurations)))
-      (cl-loop for entry in (alist-get 'targets (car configurations))
-               for target = (emacs-cpp-debug--read-json
-                             (expand-file-name (alist-get 'jsonFile entry) reply))
-               when (equal (alist-get 'type target) "EXECUTABLE")
-               collect (cons (alist-get 'name target)
-                             (expand-file-name
-                              (alist-get 'path (car (alist-get 'artifacts target)))
-                              dir))))))
+with `C-c p c o' produces it (`emacs-cpp-presets-targets')."
+  (cl-loop for target in (cdr (emacs-cpp-presets-targets dir))
+           when (equal (alist-get 'type target) "EXECUTABLE")
+           collect (cons (alist-get 'name target)
+                         (expand-file-name
+                          (alist-get 'path (car (alist-get 'artifacts target)))
+                          dir))))
 
 (defun emacs-cpp-debug-read-program ()
   "Ask for an executable target of the active preset; return its program path.
@@ -206,6 +172,22 @@ root."
                                emacs-cpp-debug--program-history)
                      (and (length= targets 1) (car targets))))
                 programs))))
+
+(defun emacs-cpp-debug-test ()
+  "Debug one CTest test of the active preset, picked by name (D-261, DESIGN 8.1).
+dape's prompt opens with the machine's preset
+\(`emacs-cpp-debug-default-configuration') and the test's program, arguments and
+working directory; RET starts it, building the test's target first (D-033)."
+  (interactive)
+  ;; Loaded before `dape-command' is bound: dape's defcustom inside the binding
+  ;; would leave it void once the binding ends.
+  (require 'dape)
+  (let* ((root (emacs-cpp-debug--root))
+         (dir (emacs-cpp-debug--build-dir root))
+         (test (emacs-cpp-ctest-read-test (emacs-cpp-ctest-tests dir) "Debug test: "))
+         (dape-command (emacs-cpp-ctest-debug-command
+                        emacs-cpp-debug-default-configuration test)))
+    (call-interactively #'dape)))
 
 (defun emacs-cpp-debug-gdb-arguments ()
   "Return gdb's arguments after `--interpreter=dap', from the options above."
@@ -226,10 +208,15 @@ exist (D-032)" script)))
      '("-iex" "set auto-solib-add off"))))
 
 (defun emacs-cpp-debug-build-command (root program)
-  "Return the command building the target that links PROGRAM in ROOT's preset."
+  "Return the command building the target that links PROGRAM in ROOT's preset.
+PROGRAM is matched by true name: ctest names it by the path CMake recorded,
+which can differ from the build directory's by a link (on macOS CMake records
+/tmp for /private/tmp)."
   (let* ((dir (emacs-cpp-debug--build-dir root))
-         (target (car (rassoc (expand-file-name program dir)
-                              (emacs-cpp-debug-programs dir)))))
+         (true-program (file-truename (expand-file-name program dir)))
+         (target (car (seq-find (lambda (entry)
+                                  (equal (file-truename (cdr entry)) true-program))
+                                (emacs-cpp-debug-programs dir)))))
     (unless target
       (user-error "emacs-cpp: %s is no executable target's program in %s (D-033)"
                   program dir))
@@ -338,6 +325,8 @@ merge them with the debuginfod cap in lisp/init-debug.el (D-198)"))
   (setf (alist-get 'gdb-preset dape-configs) (emacs-cpp-debug--gdb-preset-config))
   (setf (alist-get 'lldb-preset dape-configs) (emacs-cpp-debug--lldb-preset-config))
   (add-hook 'dape-read-config-hook #'emacs-cpp-debug--offer-default)
+  ;; One CTest test under the debugger (D-261, DESIGN 8.1); C-t is free in dape's map.
+  (keymap-set dape-global-map "C-t" #'emacs-cpp-debug-test)
   ;; A click on a line number toggles its breakpoint too, as in CLion's gutter; the
   ;; fringe left of the numbers is only 8 pixels wide (D-215).
   (keymap-set dape-breakpoint-mode-map "<mouse-1>" #'emacs-cpp-debug-mouse-1)

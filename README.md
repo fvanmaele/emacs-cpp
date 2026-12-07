@@ -339,6 +339,7 @@ Load order is the contract: a module may only use modules loaded before it (DESI
 | `lisp/init-go-to-anything.el` | `M-o`: buffers, files, symbols in one prompt (D-099) |
 | `lisp/init-cpp.el` | `c++-ts-mode`, clangd, breadcrumb, its `C-c l` keys |
 | `lisp/emacs-cpp-presets.el` | presets: active preset, clangd command, build commands |
+| `lisp/emacs-cpp-ctest.el` | ctest's tests one at a time: by name, the file's, the failed; debug one (D-261) |
 | `lisp/init-cmake.el` | `cmake-mode` from the system cmake package |
 | `lisp/init-debug.el` | dape, `gdb-preset`, `lldb-preset`, breakpoints in the fringe |
 | `lisp/init-python.el` | `python-ts-mode`, ty (both; the Mac's package paths, D-182), debugpy |

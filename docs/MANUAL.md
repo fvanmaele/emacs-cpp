@@ -454,6 +454,14 @@ Open a file that already has the project's style, then:
 `C-c p c t` runs the tests (`ctest`). The command is shown before it runs: add
 `--target main` to build one target. All of these work from any file of the project.
 
+One test at a time: `C-c p c n` asks for a test by name and runs only that one;
+`C-c p c f` runs the tests whose program is built from the current file (CMake's list
+of each target's sources); `C-c p c F` runs again the tests that failed in ctest's last
+run that had failures (a passing run keeps that list; with no failure recorded it is
+refused, as ctest would run every test). Before the first build ctest knows no test's
+program, so `C-c p c f` asks you to build first; a file no test program is built from
+(most headers) is refused with the reason.
+
 ## 10. Debugging
 ```
  C-x C-a b         C-x C-a d gdb-preset RET   C-x C-a n s o c     C-x C-a q
@@ -472,6 +480,11 @@ libraries' debug info from the internet at launch; a slow or unreachable server 
 the first launch slower (up to about 40 s), not fail.
 `emacs-cpp-debug-lldb-debuginfod-timeout` (5 s per request) sets how long it waits
 (D-198).
+
+`C-x C-a C-t` debugs one test: pick it by name, and the `C-x C-a d` prompt opens with
+its program, arguments and working directory as ctest runs it; `RET` starts it. A test
+that sets environment variables (CMake's `ENVIRONMENT`) is refused: the debugger would
+not pass them on.
 
 Python files work the same way with ty on Arch and pyright on the Mac (navigation,
 rename, `C-c l` keys); `C-x C-a d debugpy RET` debugs the current file.
