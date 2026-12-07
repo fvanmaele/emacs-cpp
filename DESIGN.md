@@ -2014,6 +2014,15 @@ the commands work on CTest's tests, never a framework's.
   example change from `dape-command` to the variable; the owner's two projects change
   theirs (H-41). Case against: one more variable; only arguments, not other launch
   options; a `dape-command` left in a project still wins.
+- DECIDED D-266 (owner 2026-12-07: "(a) dape prefixes + note" for O-134; T-230, 0183):
+  when the project root as Emacs names it and the file API's source directory (CMake's
+  spelling) differ as strings but not as true names, the presets' `fn`
+  (`emacs-cpp-debug--prepare-build`, both `gdb-preset` and `lldb-preset`) sets dape's
+  `prefix-local` (the root) and `prefix-remote` (the source directory), and one line in
+  the echo area at the session's start names the two spellings. Equal strings: no
+  prefixes, no line. Case against: one pair only (a file opened under a third spelling
+  or a library header is not mapped); gdb's half measured on Arch in H-51. Built in
+  T-232.
 - DECIDED D-254 (owner 2026-12-07: "(c) Message after 10 s" for O-124; T-200, D-069):
   dape's launch and attach keep upstream's wait without a limit; a dape patch file shows
   a message after 10 s without an answer, naming `C-x C-a q` (`dape-quit`), tested with
@@ -3609,7 +3618,8 @@ list is offered when the owner asks where things stand.
   platform, a dry run, restoring a backup, shell or Emacs Lisp. Findings in; O-130.
 
 ## Open questions ledger (LIVING)
-- O-134 (OPEN 2026-12-07; T-230, 0183, RESEARCH_platform_differences 2.9): a debug
+- O-134 (RESOLVED 2026-12-07 with D-266: (a) with the message; owner: "(a) dape
+  prefixes + note"; T-230, 0183, RESEARCH_platform_differences 2.9): a debug
   session never stops at a breakpoint when Emacs names the project through another
   link than the build did: lldb-dap matches the path as written and answers
   `verified: false` (measured on the Mac: under `/private/tmp`, where CMake 3.31 writes
@@ -6778,6 +6788,7 @@ existing `~/.emacs` shadows `~/.emacs.d/init.el`); `custom-file` lives outside t
 | D-263 | 2026-12-07 | O-131 (a): T-224's done when amended; stock's first-preamble slot kept | 7 | O-131, owner, T-224, T-228 |
 | D-264 | 2026-12-07 | O-132 (a): queries holding `<` stay without mid-word matches, operators too | 7 | O-132, owner, T-178 |
 | D-265 | 2026-12-07 | O-133 (a): patch 0024 reindexes for a changed command only TUs the database lists | 7 | O-133, owner, T-184 |
+| D-266 | 2026-12-07 | O-134 (a): dape's path prefixes when the root and CMake's source directory differ by links, with a note | 9 | O-134, owner, T-230, T-232 |
 
 ## Parity verdicts (from RESEARCH_*.md)
 Per row in section 1 (D-126). From research: refactorings, `RESEARCH_refactoring.md`
