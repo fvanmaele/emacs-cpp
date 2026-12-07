@@ -1,0 +1,113 @@
+T-187: the ClangdTests case proposed with the finding; fails on pkgrel 11
+(patches 0001 - 0028). Apply with `patch -Np1` in the extracted LLVM tree.
+See packaging/clangd-index-nav/next/README.md.
+
+--- a/clang-tools-extra/clangd/unittests/BackgroundIndexTests.cpp
++++ b/clang-tools-extra/clangd/unittests/BackgroundIndexTests.cpp
+@@ -1,6 +1,8 @@
+ #include "Annotations.h"
+ #include "CompileCommands.h"
+ #include "Config.h"
++#include "ConfigFragment.h"
++#include "ConfigProvider.h"
+ #include "Headers.h"
+ #include "IncluderFromIndexCDB.h"
+ #include "SyncAPI.h"
+@@ -13,6 +15,7 @@
+ #include "index/BackgroundRebuild.h"
+ #include "index/MemIndex.h"
+ #include "support/Cancellation.h"
++#include "support/Logger.h"
+ #include "clang/Tooling/ArgumentsAdjusters.h"
+ #include "clang/Tooling/CompilationDatabase.h"
+ #include "llvm/ADT/STLExtras.h"
+@@ -1151,6 +1154,89 @@
+   // index names by the real directory.
+   EXPECT_EQ(Idx.includerOf(Link + "/A.h", noWait),
+             Real + "/A.cc");
++  llvm::sys::fs::remove_directories(Root);
++}
++
++// T-187 (review 0156, emacs-cpp): CompileFlags from clangd's config edit the
++// command the background index stores (it asks the database in the file's
++// config context); the server compares a shard with the command it asks
++// outside that context, so every shard counts as indexed with another command
++// and navigation from the index is off for the whole project.
++TEST_F(BackgroundIndexTest, NavigationFromShardWithConfigCompileFlags) {
++  class AddFlag : public config::Provider {
++    std::vector<config::CompiledFragment>
++    getFragments(const config::Params &,
++                 config::DiagnosticCallback DC) const override {
++      config::Fragment F;
++      F.CompileFlags.Add.emplace_back("-DFROM_CONFIG=1");
++      return {std::move(F).compile(DC)};
++    }
++  } Config;
++  class Capture : public Logger {
++  public:
++    void log(Level, const char *,
++             const llvm::formatv_object_base &Message) override {
++      std::lock_guard<std::mutex> Lock(Mu);
++      Lines.push_back(Message.str());
++    }
++    bool saw(llvm::StringRef Text) {
++      std::lock_guard<std::mutex> Lock(Mu);
++      return llvm::any_of(Lines, [&](const std::string &Line) {
++        return llvm::StringRef(Line).contains(Text);
++      });
++    }
++
++  private:
++    std::mutex Mu;
++    std::vector<std::string> Lines;
++  } Log;
++  LoggingSession Session(Log);
++
++  llvm::SmallString<128> Temp, Root;
++  ASSERT_FALSE(llvm::sys::fs::createUniqueDirectory("clangd-config", Temp));
++  ASSERT_FALSE(llvm::sys::fs::real_path(Temp, Root));
++  std::string Main = (Root + "/A.cc").str();
++  Annotations Code(R"cpp(
++    int foo() { return 1; }
++    int y = ^foo();
++  )cpp");
++  {
++    std::error_code EC;
++    llvm::raw_fd_ostream Out(Main, EC);
++    ASSERT_FALSE(EC);
++    Out << Code.code();
++  }
++  {
++    std::error_code EC;
++    llvm::raw_fd_ostream Out((Root + "/compile_commands.json").str(), EC);
++    ASSERT_FALSE(EC);
++    Out << "[{\"directory\": \"" << Root << "\", \"file\": \"" << Main
++        << "\", \"command\": \"clang++ -c " << Main << "\"}]";
++  }
++  RealThreadsafeFS FS;
++  DirectoryBasedGlobalCompilationDatabase::Options DBOpts(FS);
++  DirectoryBasedGlobalCompilationDatabase Base(DBOpts);
++  OverlayCDB CDB(&Base, /*FallbackFlags=*/{}, CommandMangler::forTests());
++  auto Opts = ClangdServer::optsForTest();
++  Opts.ContextProvider =
++      ClangdServer::createConfiguredContextProvider(&Config, nullptr);
++  Opts.BackgroundIndex = true;
++  Opts.NavigationFromIndex = true;
++  {
++    // The first session writes A.cc's shard (under Root/.cache).
++    ClangdServer Server(CDB, FS, Opts);
++    Server.addDocument(Main, Code.code());
++    ASSERT_TRUE(Server.blockUntilIdleForTest());
++  }
++  {
++    ClangdServer Server(CDB, FS, Opts);
++    Server.addDocument(Main, Code.code());
++    auto Result = runLocateSymbolAt(Server, Main, Code.point());
++    ASSERT_TRUE(bool(Result)) << Result.takeError();
++    ASSERT_TRUE(Server.blockUntilIdleForTest());
++    EXPECT_FALSE(Log.saw("indexed with another compile command"));
++    EXPECT_TRUE(Log.saw("answered from the index shard"));
++  }
+   llvm::sys::fs::remove_directories(Root);
+ }
+ #endif

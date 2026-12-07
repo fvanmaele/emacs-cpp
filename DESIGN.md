@@ -3307,6 +3307,48 @@ list is offered when the owner asks where things stand.
   the Mac. Nothing on Arch. Findings in; O-92 -> D-210.
 
 ## Open questions ledger (LIVING)
+- O-121 (OPEN 2026-12-07; T-187, D-212, 0172): navigation from the index compares a
+  shard's stored command with the database's current one (patches 0017, 0020); the
+  background index asks the database inside the file's config context (`.clangd`,
+  `CompileFlags`), the server outside it. Any `CompileFlags` in a `.clangd` therefore
+  makes every shard "indexed with another compile command", and `M-.` / `M-?` wait for
+  the parse in every file (the owner's configuration has none today, traced).
+  ClangdTests `NavigationFromShardWithConfigCompileFlags` (`next/T-187-test.patch`, a
+  server with a config adding `-DFROM_CONFIG=1`): the second session declines the
+  shard. Options:
+  (a) the server asks for the command inside the file's config context (the includer's
+  for a header), as the background index does. Against: a config evaluation per
+  navigation request (clangd caches the parsed `.clangd` files; the cost UNVERIFIED).
+  (b) as today, the limit written in DESIGN 7. Against: one line in `.clangd` turns the
+  fast path off for the whole project without a sign.
+  Recommendation: (a).
+- O-120 (OPEN 2026-12-07; T-185, D-026, D-114, 0172): the server asks for a file's shard
+  by the editor's spelling of its path, while the background index stores shards under
+  the real path (patch 0010); a project opened through a symlinked directory (on the
+  Mac `/tmp` and `/var` are links) never answers from the index, without a sign.
+  ClangdTests `ShardOfAFileNamedThroughASymlink` (`next/T-185-test.patch`): the shard
+  found by the real path, not by the link's. Options:
+  (a) the server resolves the file's real path before it loads the shard. Against: a
+  path resolution per navigation request (a few `lstat`s; under an on-access scanner
+  UNVERIFIED).
+  (b) shards stored under every spelling seen. Against: the spellings are the editor's
+  to choose; storage doubled for each.
+  (c) as today; open projects by their real path. Against: the fast path silently off
+  for a symlinked checkout (the owner's trees have none, UNVERIFIED).
+  Recommendation: (a).
+- O-119 (OPEN 2026-12-07; T-184, D-219, 0172): after a header changed, patch 0022
+  reindexes every TU whose shard reaches it through include edges, including files the
+  compile database no longer lists (a source now part of a unity build, a removed or
+  excluded source): they are indexed with an inferred command, their errors in the
+  index, their shards still flagged as TUs. ClangdTests
+  `ChangedHeaderReindexesOnlyTheDatabasesTUs` (`next/T-184-test.patch`): B.cc, no
+  longer listed, indexed again. Options:
+  (a) a reached TU is queued only when the database lists it (a command not inferred).
+  Against: a source the database lists only by interpolation is left (none is indexed
+  as a TU in the first place).
+  (b) as today. Against: wasted indexing and an inferred command's errors in the index
+  for every unlisted file a changed header reaches.
+  Recommendation: (a).
 - O-118 (OPEN 2026-12-07; T-177, D-207): when the clangd pin moves from LLVM 23.1.5 to
   23.1.7 (released 2026-12-02). Checked in the session's scratch directory: the
   release tarball's sha256 `dad1251b...6923c` matches GitHub's asset digest; all 28

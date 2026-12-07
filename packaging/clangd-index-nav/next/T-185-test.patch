@@ -1,0 +1,48 @@
+T-185: the ClangdTests case proposed with the finding; fails on pkgrel 11
+(patches 0001 - 0028). Apply with `patch -Np1` in the extracted LLVM tree.
+See packaging/clangd-index-nav/next/README.md.
+
+--- a/clang-tools-extra/clangd/unittests/BackgroundIndexTests.cpp
++++ b/clang-tools-extra/clangd/unittests/BackgroundIndexTests.cpp
+@@ -1153,6 +1153,41 @@
+             Real + "/A.cc");
+   llvm::sys::fs::remove_directories(Root);
+ }
++
++// T-185 (review 0156, emacs-cpp): the server asks for a file's shard by the
++// editor's spelling; the shards are stored under the real path, so navigation
++// from the index is off for a project reached through a symlink.
++TEST_F(BackgroundIndexTest, ShardOfAFileNamedThroughASymlink) {
++  llvm::SmallString<128> Temp, Root;
++  ASSERT_FALSE(llvm::sys::fs::createUniqueDirectory("clangd-symlink", Temp));
++  ASSERT_FALSE(llvm::sys::fs::real_path(Temp, Root));
++  std::string Real = (Root + "/real").str(), Link = (Root + "/link").str();
++  ASSERT_FALSE(llvm::sys::fs::create_directories(Real));
++  ASSERT_FALSE(llvm::sys::fs::create_link(Real, Link));
++  {
++    std::error_code EC;
++    llvm::raw_fd_ostream Out(Real + "/A.cc", EC);
++    ASSERT_FALSE(EC);
++    Out << "int main_sym() { return 1; }";
++  }
++  RealThreadsafeFS FS;
++  llvm::StringMap<std::string> Storage;
++  size_t CacheHits = 0;
++  MemoryShardStorage MSS(Storage, CacheHits);
++  LinkSpellingCDB CDB(Link, Real);
++  BackgroundIndex Idx(FS, CDB, [&](llvm::StringRef) { return &MSS; },
++                      BackgroundIndex::Options{});
++  tooling::CompileCommand Cmd;
++  Cmd.Filename = Link + "/A.cc";
++  Cmd.Directory = Link;
++  Cmd.CommandLine = {"clang++", Link + "/A.cc"};
++  CDB.setCompileCommand(Link + "/A.cc", Cmd);
++  ASSERT_TRUE(Idx.blockUntilIdleForTest());
++  EXPECT_TRUE(Idx.loadShard(Real + "/A.cc"));
++  // The editor's spelling, as ClangdServer asks.
++  EXPECT_TRUE(Idx.loadShard(Link + "/A.cc"));
++  llvm::sys::fs::remove_directories(Root);
++}
+ #endif
+ 
+ TEST_F(BackgroundIndexTest, ShardStorageTest) {
