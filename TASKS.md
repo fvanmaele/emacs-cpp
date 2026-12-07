@@ -90,18 +90,18 @@ out of the `make progress` total.
 | T-029 | done | M | file watches on macOS | owner, D-054 | RESEARCH doc; O-26 ruled |
 | T-030 | done 0040 | M | targets via CMake file API | D-056, O-25 | Arch make test ok |
 | T-031 | done 0039 | M | platform defaults files | D-055, T-024 | debugger offered first |
-| T-032 | open | S | send the eglot watch report | D-054, O-26 | owner sends the draft |
+| T-032 | waits on H-7 | S | send the eglot watch report | D-054, O-26 | owner sends the draft; the draft is in H-7 (parked by the owner); status `waits on H-7` since 2026-12-08, as the send is the owner's |
 | T-033 | done 0042 | M | patch 0009: re-index flagged shards | D-060 | S9 run 4 unchanged |
 | T-034 | done | S | indent-guessing packages | owner | RESEARCH doc; O-28 ruled, D-061 |
 | T-035 | done 0043 | M | RET indents by clangd | D-061 | superseded by D-065 |
-| T-036 | open | S | send the c++-ts-mode namespace report | D-061 | owner sends the draft |
-| T-037 | open | S | send the c-ts-mode local style report | owner | owner sends it |
+| T-036 | waits on H-7 | S | send the c++-ts-mode namespace report | D-061 | owner sends the draft; the draft is in H-7 (parked by the owner); status `waits on H-7` since 2026-12-08, as the send is the owner's |
+| T-037 | waits on H-7 | S | send the c-ts-mode local style report | owner | owner sends it; the draft is in H-7 (parked by the owner); status `waits on H-7` since 2026-12-08, as the send is the owner's |
 | T-038 | done 0044 | S | indentation from plain dir-locals | D-062 | RMO data-only |
-| T-039 | open | S | c-ts-mode report: member after blank line | D-062 | owner sends it |
+| T-039 | waits on H-7 | S | c-ts-mode report: member after blank line | D-062 | owner sends it; the draft is in H-7 (parked by the owner); status `waits on H-7` since 2026-12-08, as the send is the owner's |
 | T-040 | done | M | rules: case labels, argument lines | D-065 | 62 lines left |
-| T-041 | open | S | send the treemacs follow-mode-off report | D-067 | owner sends it |
+| T-041 | waits on H-8 | S | send the treemacs follow-mode-off report | D-067 | owner sends it; the report is in H-8 (parked by the owner); status `waits on H-8` since 2026-12-08, as the send is the owner's |
 | T-042 | done 0045 | S | warn on a source not in the database | D-068 | probe gap, fixed |
-| T-043 | open | S | pyright test failed once | none | capture the condition |
+| T-043 | dropped | S | pyright test failed once | none | capture the condition; dropped 2026-12-08: no test runs a real pyright (`test/` holds only mocked server names in `init-go-to-anything-test.el`); ty is the Python server on both machines (`emacs-cpp-default-python-server` in `lisp/defaults-darwin.el` and `lisp/defaults-gnu-linux.el`; D-140, D-182), so the failure cannot recur |
 | T-044 | done 0046 | M | patch files for submodules | D-069 | treemacs 0001 first |
 | T-045 | done | M | cells, notebooks, Quarto (Python, R) | owner | RESEARCH; O-29 |
 | T-046 | done 0047 | M | Python and R cells, ESS | D-072 | owner's RMO check left |
@@ -110,13 +110,13 @@ out of the `make progress` total.
 | T-049 | done 0050 | M | go to anything prompt | D-074 | run 3 PASS, hand check PASS |
 | T-051 | done 0049 | S | spike S11 run 2: the whole prompt | D-077 | PASS |
 | T-052 | done | S | research: `M-o` narrowed to symbols | owner | RESEARCH 9; O-34 |
-| T-053 | open | S | send the consult hidden-sources report | D-079 | owner sends it |
+| T-053 | waits on H-8 | S | send the consult hidden-sources report | D-079 | owner sends it; the report is in H-8 (parked by the owner); status `waits on H-8` since 2026-12-08, as the send is the owner's |
 | T-054 | done 0053 | S | S11 run 4: narrowed, a deal.II project | D-079 | recorded |
 | T-055 | done 0052 | S | consult patch 0001: hidden sources | D-079 | stand-in measured |
 | T-050 | done | S | research: go to anything speed | owner | RESEARCH 8; O-33 |
 | T-056 | done 0054 | S | narrow keys 0.2 s after `<` | D-080 | test, terminal check |
 | T-057 | done 0055 | S | `C-c p ?` over projectile's files | D-081 | Mac measured |
-| T-058 | open | S | send the projectile find-references report | D-081 | owner sends it |
+| T-058 | waits on H-8 | S | send the projectile find-references report | D-081 | owner sends it; the report is in H-8 (parked by the owner); status `waits on H-8` since 2026-12-08, as the send is the owner's |
 | T-059 | done | S | S11 run 5: project symbols among clangd's | O-37 | RESULTS run 5 |
 | T-060 | done 0056 | S | `M-o` project symbols, all on `l` | D-082 | toy with clangd |
 | T-061 | done 0057 | S | project symbols: cap, encoding, case | D-083 | step-1, toys |
@@ -128,7 +128,7 @@ out of the `make progress` total.
 | T-067 | done | S | side buttons: back / forward | O-44 (c) | D-138; Mac check H-15 |
 | T-068 | done 0063 | S | clang-tidy fixes, clang-move | D-094 | generated project |
 | T-069 | done 0066 | L | spike S12: change signature | O-43 (b) | FAIL; to owner |
-| T-070 | open | S | send the clang-change-namespace report | D-094 | owner sends it |
+| T-070 | waits on H-8 | S | send the clang-change-namespace report | D-094 | owner sends it; the report is in H-8 (parked by the owner); status `waits on H-8` since 2026-12-08, as the send is the owner's |
 | T-071 | done 0064 | S | yasnippet, collection; `C-c y` | D-095 | tests; Mac hand check |
 | T-072 | done 0065 | S | patched clang-change-namespace, `C-c l N` | D-097 | generated |
 | T-073 | done 0067 | S | macOS: patched clangd at LLVM 23.1.3 | D-100 | Mac build |
