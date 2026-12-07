@@ -16,6 +16,38 @@ what the LLM cannot read itself. An approval another session asks the owner for 
 bench service's plan) is not an item.
 
 ## Run now
+- **H-54** (2026-12-08, D-267, T-233) The upstream report of patch 0044's bug: clangd's
+  background index skips the in-memory update of a file indexed clean after a run with
+  errors (stock's condition is inverted). Sending it publishes text under your account;
+  the session does not send. Its reproducer has not been run against a stock clangd.
+  1. Open `packaging/clangd-index-nav/upstream/T-233.md` and read it; change what you
+     want.
+  2. In a browser open https://github.com/llvm/llvm-project/issues/new, paste the
+     **Title** line as the title and everything below **Body:** as the body, add the
+     label `clangd` if offered, and submit.
+  Report back: the issue's URL, or that you decided not to send it.
+
+- **H-53** (2026-12-08, D-248, D-240; T-155, T-233, T-234, T-245 - T-250, T-236) The Mac's
+  patched clangd 23.1.7-2 (patches 0044 - 0052, journal 0186) into
+  `/opt/clangd-index-nav` in place of 23.1.7-1. The copy is an install (sudo, your
+  password), named in the plan agreed 2026-12-07.
+  1. On the Mac, in a terminal, run:
+     `cd ~/source/repos/emacs-cpp && make clangd-install`
+     Then `Enter`.
+  2. It names the build and `/opt/clangd-index-nav` (both `clangd version 23.1.7`; the
+     release number is not in the version) and asks `Go on? [y/N]`; type:
+     `y`
+     Then `Enter`. sudo asks for your password; the last line reads `clangd-install:
+     /opt/clangd-index-nav holds clangd version 23.1.7`.
+  3. On the Mac, in a terminal, run (a log text only 23.1.7-2 has):
+     `strings /opt/clangd-index-nav/bin/clangd | grep -c 'whose shards were'`
+     Then `Enter`. Expected: `1` (23.1.7-1 gives `0`).
+  4. Quit Emacs and start it again, open any C++ source of a project, then in a terminal
+     run:
+     `ps -axo command | grep '[c]langd-index-nav/bin/clangd'`
+     Then `Enter`. Expected: lines starting `/opt/clangd-index-nav/bin/clangd`.
+  Report back: step 2's last line and step 3's number.
+
 - **H-52** (2026-12-07, O-135, O-93, S29) Arch: which link forms the reverter misses
   there, and how many index shards are flagged with errors. Stub projects in temporary
   directories and a read of the index files, nothing of yours is changed; about 5
@@ -111,8 +143,9 @@ bench service's plan) is not an item.
   Report back: step 2's `Ran ...` line and any FAILED names.
 
 - **H-42** (2026-11-23, unblocks T-162, T-203, T-212 - T-214, T-216, T-217; T-161, T-164,
-  D-217 - D-219, D-230, D-234 - D-236, D-238, D-248; T-220) The clangd 23.1.7-1 on Arch
-  (LLVM 23.1.7, patches 0020 - 0043; 23.1.7-1 since 2026-12-07, journal 0180, in place
+  D-217 - D-219, D-230, D-234 - D-236, D-238, D-248; T-220; T-236) The clangd 23.1.7-2
+  on Arch (LLVM 23.1.7, patches 0020 - 0052; 23.1.7-2 since 2026-12-08, journal 0186, in
+  place of 23.1.7-1; 23.1.7-1 since 2026-12-07, journal 0180, in place
   of pkgrel 11; pkgrel 6
   since 2026-12-05, journal 0159, its install agreed 2026-12-05; pkgrels 7 and 8 since
   2026-12-05, journals 0161 and 0162, pkgrel 9 since 2026-12-06, journal 0163, pkgrels 10
@@ -125,7 +158,7 @@ bench service's plan) is not an item.
   2. On Arch (installs the package; compiles LLVM, about an hour; asks for your sudo
      password; first removes 23.1.5's tree, build directory, tarball and packages, T-220):
      `cd ~/source/repos/emacs-cpp && make clangd MAKEPKG_FLAGS=-si`
-  3. On Arch: `pacman -Q clangd-index-nav` (expected: `clangd-index-nav 23.1.7-1`)
+  3. On Arch: `pacman -Q clangd-index-nav` (expected: `clangd-index-nav 23.1.7-2`)
   4. On Arch: `cd ~/source/repos/emacs-cpp && make leftovers-check` (expected:
      `leftovers-check: none`; a line naming an old archive in `packaging/fswatch-no-loss`
      is the check doing its job, report it)

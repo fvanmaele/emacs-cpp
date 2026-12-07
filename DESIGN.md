@@ -752,6 +752,13 @@ Known defects: none yet (nothing built).
   its rewritten shard, which the test checks. Case against: more code in
   `Background.cpp`, one more state to carry at each LLVM bump; about 20 lines (the
   refuter's estimate, UNVERIFIED).
+  Built 2026-12-07 as patch 0048 of 23.1.7-2 (T-247, 0186), about 45 lines with the
+  test. Amended as built: the header stays pending until the rewriting source's reindex
+  is served, not only stored (the answer's locations and references come from the
+  served index); and the header path now waits for the stored shards' load, as the
+  main-file path does (the load records a header's includer before it marks the
+  headers above a changed file; about 0.6 s more on a deal.II-sized project, once a
+  session).
 - DECIDED D-267 (owner 2026-12-07: "(e) Small fixes" for O-93; T-155,
   RESEARCH_errored_retry 5): patch 0009's retry at every startup stays (D-060), with
   three changes as clangd patches in one pkgrel: a header whose shard is flagged is
@@ -763,6 +770,11 @@ Known defects: none yet (nothing built).
   count shows the cost (Arch's count: H-52 step 3). Case against: a project with sources
   that never compile still pays a parse per source at every startup, now named in the
   log; two more patches at each pin move.
+  Built 2026-12-07 as patches 0044 (T-233), 0045 (T-234) and 0046 (T-155) of 23.1.7-2
+  (0186). T-233's reachable case is a header two sources share (stored flagged by one,
+  clean by the next): a source is indexed once a session, so its own shard's errors
+  were never the case. T-234's line is one per load (the database announces sources
+  alone or together). T-155 needs the sources announced together.
 - DECIDED D-265 (owner 2026-12-07: "(a) Only listed TUs" for O-133, after a
   clarification; T-184, D-249, D-235): patch 0024's startup check reindexes a TU for a
   changed command only when the compile database lists it (a command not inferred), as
@@ -783,7 +795,9 @@ Known defects: none yet (nothing built).
   changed file, directly or not, each by one TU, in 23.1.7-1. Case against: up to 3 s (11
   %) more startup reindex after the most included header changed (T-223's prototype, an
   upper bound); a header saved during a session stays stale until the next start.
-  Built 2026-12-07 as patch 0043 (T-179, 0180).
+  Built 2026-12-07 as patch 0043 (T-179, 0180). A source the database no longer lists
+  (part of a unity build) above a changed file is rewritten the same way, by the listed
+  source that includes it, no longer flagged as a TU: patch 0047 (T-249, 0186).
 - DECIDED D-258 (owner 2026-12-07: "(b) Defer until seen" for O-128; T-158, D-213): the
   loose qualifier's flat rank stays; T-158 waits until a loose qualified query ranks
   badly in use; spike S29 stays written in O-128 with its criteria. Case against: a bad
@@ -854,6 +868,15 @@ Known defects: none yet (nothing built).
   Review 2026-12-07 (0185): two forms differ and still answer: at a constructor's own
   declaration or definition the class is answered, and at a call of a class named
   through a using-declaration the constructor alone (T-245).
+  Built 2026-12-07 as patch 0051 of 23.1.7-2 (T-245, 0186): the index declines where a
+  symbol is declared or defined at the cursor's range beside another (spelled or not:
+  a constructor's declaration or definition, a using-declaration's name, a class
+  template's constructor), where only constructors are referenced (a class named
+  through a using-declaration), and at a specialization's name (the parse answers the
+  primary template). Limit: at a call through a using-declaration the parse adds the
+  using-declaration as a target; the shard holds no reference to it there, so the index
+  answers without it. Of 0035's four forms, `Abc a(1)` inside a function never answered
+  from the index (a local variable is not indexed); its test compared nothing there.
 - DECIDED D-245 (owner 2026-12-07: "(b) Index only if current" for O-115; T-180): the
   index path answers only when the file's last parse was of the current draft, or there
   was none; otherwise the parse answers. Case against: after an undo back to the stored
@@ -863,7 +886,10 @@ Known defects: none yet (nothing built).
   Review 2026-12-07 (0185): "or there was none" is wrong after a close: the digest is
   forgotten when the file closes while the dynamic index keeps its symbols, so a buffer
   reverted to the stored text (eglot closes and opens it) answers the earlier draft's
-  lines until the reparse (T-246).
+  lines until the reparse (T-246). Amended 2026-12-07 as patch 0049 of 23.1.7-2 (T-246,
+  0186): the digest is kept when the file closes (the dynamic index keeps the file's
+  symbols, clangd's `FileIndex` has no removal), so "there was none" means the file was
+  never parsed in this session; a file reopened at other text waits for its parse.
 - DECIDED D-244 (owner 2026-12-07: "Measure and compare practical cases for (a) and
   (b)" for O-114; T-223, T-179): before the ruling, O-114's (a) (a reindex rewrites the
   shards of every header above a changed one) and (b) (a closure check per query) are
@@ -1736,7 +1762,9 @@ includer with a command of its own.
   moved to its own header) remembers the files it gave a guessed command and forgets
   them when it gives an includer's command or the file is closed. A file is selected
   when it is open, remembered and its includer has a command; a source file has its
-  own command and is never selected.
+  own command and is never selected. A call that waited for the includer does not make
+  it forget (patch 0050, T-250, 0186): it may be a closed document's, the file opened
+  again meanwhile and given a guess (a header waits once).
 - **Main thread.** clangd's scheduler takes updates on its main thread only; the index's
   thread asks the client for `workspace/semanticTokens/refresh` (once until it runs) and
   the reply's handler, on the main thread, parses the selected files again

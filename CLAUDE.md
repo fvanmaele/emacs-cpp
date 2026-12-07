@@ -188,8 +188,14 @@ Then: breakpoints reach the debugger under the build's spelling of the project's
 (another case, a decomposed name, a link); O-135 ruled (a) (D-268): keys and predicate,
 T-235; Arch's link cases in H-52. Review of be8b8d4..9c1e784 folded in (0185): 24
 findings confirmed, docs corrected, rows T-237 - T-250 (T-238 high: the breadcrumb patch
-rescans without pause in a buffer with no Imenu entries); O-136 open (a header above a
-changed header answers from its stale shard until the reindex).
+rescans without pause in a buffer with no Imenu entries); O-136 ruled (b) (D-269: a header
+above a changed file answers from the parse until its shard is rewritten); the small rows
+T-237 - T-244 fixed (tier 1 commits 7397a6b .. 5c71290).
+2026-12-08: clangd 23.1.7-2 (T-236, 0186): the remaining clangd rows as patches 0044 -
+0052 (T-233, T-234, T-155 of D-267; T-245 - T-250 of the review, D-269 among them);
+ClangdTests 1477 / 1477 on the Mac; T-233's upstream report drafted
+(`packaging/clangd-index-nav/upstream/T-233.md`, sending is H-54); the Mac's install is
+H-53, Arch's H-42.
 
 2026-10-20: review of 5a23316 folded in (0084): MIT license (D-122), the Arch clangd
 followed pacman's LLVM through `make clangd` (D-123, T-111; superseded by D-207), match
@@ -443,7 +449,7 @@ Answer from the docs, not from memory; a miss means re-read, not edit.
 - New logic ships with tests. `make test` before committing code, on the machine at
   hand, Arch or the Mac (D-058). Docs-only commits skip it. Test in the profile you
   ship. `make test` runs in a temporary HOME; `REAL_HOME=1` uses the real one (D-104).
-- The suite runs in 82 - 86 s on the Mac (266 tests, 2026-12-07) and leaves nothing: its
+- The suite runs in 82 - 92 s on the Mac (273 tests, 2026-12-08) and leaves nothing: its
   HOME and its own TMPDIR are removed at exit (D-222). `make leftovers-check` fails when
   `packaging/` holds sources of a version no PKGBUILD builds.
 
