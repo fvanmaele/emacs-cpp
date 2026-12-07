@@ -1,0 +1,134 @@
+From bf7197242d676ac048e42d9740db7c61cb2d851b Mon Sep 17 00:00:00 2001
+From: Ferdinand Vanmaele <ferdinand-joseph.vanmaele@uni-a.de>
+Date: Mon, 7 Dec 2026 23:55:51 +0100
+Subject: [PATCH] [clangd] Navigation from the index: a name's end counts
+ before a blank only
+
+symbolsAtFromShard counted a reference whose range ends at the cursor,
+as a token touching the cursor at either end counts in the AST path.
+But stock's selection tries the token right of the cursor first: at
+`member^[0]` with a class type's operator[], or `bi^.get()`, the parse
+answered the operator or the member, the index the name. A reference
+ending at the cursor now counts only when the draft's next character is
+blank, `;` or the end of the text; elsewhere the AST answers
+(emacs-cpp T-248).
+---
+ clang-tools-extra/clangd/XRefs.cpp            | 18 ++++-
+ .../clangd/unittests/BackgroundIndexTests.cpp | 65 +++++++++++++++++++
+ 2 files changed, 81 insertions(+), 2 deletions(-)
+
+diff --git a/clang-tools-extra/clangd/XRefs.cpp b/clang-tools-extra/clangd/XRefs.cpp
+index 9069717..a840bd0 100644
+--- a/clang-tools-extra/clangd/XRefs.cpp
++++ b/clang-tools-extra/clangd/XRefs.cpp
+@@ -2770,6 +2770,18 @@ std::vector<SymbolID> symbolsAtFromShard(const IndexFileIn &Shard,
+     return std::make_pair(Line, Column);
+   };
+   const auto Cursor = Key(Pos.line, Pos.character);
++  // A name ending at the cursor counts only before a blank, `;` or the end:
++  // stock tries the token right of the cursor first, which may have a target
++  // of its own (a class type's operator[], a member after `.`); the AST
++  // answers there (emacs-cpp T-248).
++  bool NameMayEndHere = true;
++  if (auto Offset = positionToOffset(Content, Pos)) {
++    NameMayEndHere = *Offset >= Content.size() ||
++                     isWhitespace(Content[*Offset]) || Content[*Offset] == ';';
++  } else {
++    llvm::consumeError(Offset.takeError());
++    NameMayEndHere = false;
++  }
+   // Several symbols can be recorded at the same range (e.g. two declarations a
+   // call may refer to); like the AST path, all of them are targets.
+   std::vector<SymbolID> Best;
+@@ -2786,8 +2798,10 @@ std::vector<SymbolID> symbolsAtFromShard(const IndexFileIn &Shard,
+         continue;
+       auto Start = Key(R.Location.Start.line(), R.Location.Start.column());
+       auto End = Key(R.Location.End.line(), R.Location.End.column());
+-      // Like the AST path, a token touching the cursor at either end counts.
+-      if (Start > Cursor || Cursor > End)
++      // Like the AST path, a token touching the cursor at either end counts,
++      // at its end only where no other token follows (above).
++      if (Start > Cursor || Cursor > End ||
++          (Cursor == End && !NameMayEndHere))
+         continue;
+       // Prefer the innermost range when references nest.
+       if (!Best.empty() && Start == BestStart && End == BestEnd) {
+diff --git a/clang-tools-extra/clangd/unittests/BackgroundIndexTests.cpp b/clang-tools-extra/clangd/unittests/BackgroundIndexTests.cpp
+index f0054d2..d2176b0 100644
+--- a/clang-tools-extra/clangd/unittests/BackgroundIndexTests.cpp
++++ b/clang-tools-extra/clangd/unittests/BackgroundIndexTests.cpp
+@@ -1164,6 +1164,71 @@ TEST(NavigationFromShard, SymbolsDeclaredAtTheCursorAreLeftToTheAST) {
+   }
+ }
+ 
++TEST(NavigationFromShard, CursorAtANamesEndBeforeAnotherToken) {
++  // T-248 (review 0185 N#5): with the cursor at the end of a name, stock tries
++  // the token to its right first; where that token has a target of its own (a
++  // class type's operator[], a member after `.`), the parse answers it. The
++  // index counts the name there only before a blank, `;` or the end.
++  Annotations Main(R"cpp(
++    struct Vec {
++      int operator[](int) const;
++    };
++    struct Holder {
++      int get() const;
++    };
++    Vec member;
++    Holder bi;
++    int count;
++    int use() {
++      int a = member$index^[0];
++      a += bi$dot^.get();
++      count$semi^;
++      return a + count$blank^ + 1;
++    }
++  )cpp");
++  std::string MainPath = testPath("root/A.cc");
++  MockFS FS;
++  FS.Files[MainPath] = Main.code();
++  llvm::StringMap<std::string> Storage;
++  size_t CacheHits = 0;
++  MemoryShardStorage MSS(Storage, CacheHits);
++  OverlayCDB CDB(/*Base=*/nullptr);
++  BackgroundIndex Idx(FS, CDB, [&](llvm::StringRef) { return &MSS; },
++                      BackgroundIndex::Options{});
++  tooling::CompileCommand Cmd;
++  Cmd.Filename = MainPath;
++  Cmd.Directory = testPath("root");
++  Cmd.CommandLine = {"clang++", MainPath};
++  CDB.setCompileCommand(MainPath, Cmd);
++  ASSERT_TRUE(Idx.blockUntilIdleForTest());
++  auto Shard = Idx.loadShard(MainPath);
++  ASSERT_TRUE(Shard);
++  TestTU TU;
++  TU.Filename = "root/A.cc";
++  TU.Code = Main.code().str();
++  ParsedAST AST = TU.build();
++  auto IDs = [](const std::vector<LocatedSymbol> &L) {
++    std::vector<SymbolID> V;
++    for (const auto &S : L)
++      V.push_back(S.ID);
++    llvm::sort(V);
++    return V;
++  };
++  for (llvm::StringRef Point : {"index", "dot"}) {
++    SCOPED_TRACE(Point);
++    EXPECT_THAT(symbolsAtFromShard(*Shard, MainPath, Main.code(),
++                                   Main.point(Point)),
++                IsEmpty());
++  }
++  for (llvm::StringRef Point : {"semi", "blank"}) {
++    SCOPED_TRACE(Point);
++    auto FromShard = locateSymbolFromShard(*Shard, MainPath, Main.code(),
++                                           Main.point(Point), &Idx);
++    ASSERT_TRUE(FromShard);
++    EXPECT_EQ(IDs(*FromShard), IDs(locateSymbolAt(AST, Main.point(Point), &Idx)));
++  }
++}
++
+ TEST(NavigationFromShard, HeaderShardFollowsAChangedHeaderItIncludes) {
+   // T-179: a header's shard holds references resolved against the headers it
+   // includes. foo.h changed while clangd was not running; mid.h did not. The
+-- 
+2.56.1
+
