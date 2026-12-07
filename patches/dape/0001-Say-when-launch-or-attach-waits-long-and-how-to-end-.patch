@@ -1,0 +1,71 @@
+From 8acd391bae518bb5c568255f9d68216c2a59e9f1 Mon Sep 17 00:00:00 2001
+From: Ferdinand Vanmaele <ferdinand-joseph.vanmaele@uni-a.de>
+Date: Mon, 7 Dec 2026 08:32:50 +0100
+Subject: [PATCH] Say when launch or attach waits long, and how to end it
+
+Launch and attach wait for the adapter's answer without a limit, as
+an adapter may answer only when it is ready (after compiling).  An
+adapter that never answers leaves the session waiting without a word.
+
+After dape-launch-notice-delay seconds (10) without an answer, say so
+in the REPL and the echo area, naming the key of dape-quit, which ends
+the session.  The wait itself is unchanged; nil turns the notice off.
+---
+ dape.el | 28 ++++++++++++++++++++++++----
+ 1 file changed, 24 insertions(+), 4 deletions(-)
+
+diff --git a/dape.el b/dape.el
+index 2325058..76b28e1 100644
+--- a/dape.el
++++ b/dape.el
+@@ -795,6 +795,13 @@ See `dape-minibuffer-hint'."
+   "Number of seconds to debounce `revert-buffer' for UI buffers."
+   :type 'float)
+ 
++(defcustom dape-launch-notice-delay 10
++  "Seconds without an answer to launch or attach before saying so, or nil.
++The wait itself has no limit, as an adapter may answer only when it
++is ready (after compiling); the message names the command that ends
++the session."
++  :type '(choice (const :tag "Never" nil) number))
++
+ (defcustom dape-request-timeout jsonrpc-default-request-timeout
+   "Number of seconds until a request is deemed to be timed out."
+   :type 'natnum)
+@@ -1721,16 +1728,29 @@ If `dape--request-blocking' is non-nil do blocking request."
+   "Launch or attach CONN."
+   ;; Some adapters (e.g. dlv) delay launch/attach response until
+   ;; ready (after compile).
+-  (let ((dape-request-timeout nil))
++  (let* ((dape-request-timeout nil)
++         (command (or (plist-get (dape--config conn) :request) :launch))
++         (notice (when dape-launch-notice-delay
++                   (run-with-timer dape-launch-notice-delay nil
++                                   #'dape--launch-notice conn command))))
+     (dape--with-request-bind
+         (_body error)
+-        (dape-request conn
+-                      (or (plist-get (dape--config conn) :request) :launch)
+-                      (dape--launch-or-attach-arguments conn))
++        (dape-request conn command (dape--launch-or-attach-arguments conn))
++      (when notice (cancel-timer notice))
+       (when error
+         (dape--warn "%s" error)
+         (dape-kill conn)))))
+ 
++(defun dape--launch-notice (conn command)
++  "Say that CONN has not answered COMMAND, and how to end the session."
++  (when (jsonrpc-running-p conn)
++    (let ((text (format "No answer to %s after %s s; %s ends the session"
++                        (string-remove-prefix ":" (format "%s" command))
++                        dape-launch-notice-delay
++                        (substitute-command-keys "\\[dape-quit]"))))
++      (dape--message "%s" text)
++      (message "Dape: %s" text))))
++
+ (defun dape--set-breakpoints-in-source (conn source &optional cb)
+   "Set breakpoints in SOURCE for adapter CONN.
+ SOURCE is expected to be buffer or file name string.
+-- 
+2.56.1
+

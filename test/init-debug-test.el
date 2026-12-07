@@ -525,5 +525,68 @@ refused naming the project's `dape-command' that asked for it."
                                                     (concat "/usr/bin/" name))))
       (should (equal (funcall command) "/usr/bin/gdb")))))
 
+(defconst init-debug-test--stub-adapter "import json, sys
+def read():
+    length = None
+    while True:
+        line = sys.stdin.buffer.readline()
+        if not line: sys.exit(0)
+        line = line.strip()
+        if not line: break
+        key, value = line.split(b':', 1)
+        if key.lower() == b'content-length': length = int(value)
+    return json.loads(sys.stdin.buffer.read(length))
+seq = 1
+while True:
+    m = read()
+    if m.get('command') == 'initialize' or (m.get('command') == 'launch' and sys.argv[1] == 'answer'):
+        data = json.dumps({'seq': seq, 'type': 'response', 'request_seq': m['seq'],
+                           'success': True, 'command': m['command'], 'body': {}}).encode()
+        sys.stdout.buffer.write(b'Content-Length: %d\\r\\n\\r\\n' % len(data) + data)
+        sys.stdout.buffer.flush()
+        seq += 1
+"
+  "A Debug Adapter Protocol server on stdio for dape: it answers `initialize', and
+`launch' only when its argument is \"answer\"; nothing else.")
+
+(ert-deftest init-debug-launch-without-an-answer-names-the-quit-key ()
+  "D-254 (T-200, patches/dape/0001): an adapter that never answers launch gets a
+message after `dape-launch-notice-delay' naming `C-x C-a q'; the session still
+waits, and `dape-quit' ends it.  An adapter that answers gets no message."
+  (init-test--load)
+  (require 'dape)
+  (let* ((dir (make-temp-file "emacs-cpp-dape" t))
+         (stub (expand-file-name "stub.py" dir))
+         (dape-start-hook nil)
+         (dape-update-ui-hook nil)
+         (dape-display-source-hook nil)
+         (dape-launch-notice-delay 1)
+         (real-message (symbol-function 'message))
+         messages)
+    (unwind-protect
+        (cl-letf (((symbol-function 'message)
+                   (lambda (format &rest args)
+                     (when format (push (apply #'format-message format args) messages))
+                     (apply real-message format args))))
+          (write-region init-debug-test--stub-adapter nil stub)
+          (dolist (answer '("never" "answer"))
+            (setq messages nil)
+            (dape `(modes nil command "python3" command-args ("-I" ,stub ,answer)
+                          :request "launch" :program "/bin/true"))
+            (let ((notice (lambda ()
+                            (seq-find (lambda (m) (string-prefix-p "Dape: No answer" m))
+                                      messages))))
+              (init-debug-test--wait notice 3)
+              (if (equal answer "answer")
+                  (should-not (funcall notice))
+                (should (equal (funcall notice)
+                               "Dape: No answer to launch after 1 s; C-x C-a q ends \
+the session"))))
+            (should (dape--live-connections))
+            (dape-quit)
+            (init-debug-test--wait (lambda () (not (dape--live-connections))) 20)
+            (should-not (dape--live-connections))))
+      (delete-directory dir t))))
+
 (provide 'init-debug-test)
 ;;; init-debug-test.el ends here

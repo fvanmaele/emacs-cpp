@@ -1855,7 +1855,10 @@ from the stored index (patches 0006, 0018) and waits for the shards to load unti
 - DECIDED D-254 (owner 2026-12-07: "(c) Message after 10 s" for O-124; T-200, D-069):
   dape's launch and attach keep upstream's wait without a limit; a dape patch file shows
   a message after 10 s without an answer, naming `C-x C-a q` (`dape-quit`), tested with
-  a stub adapter. Case against: one more patch to rebase at each dape update.
+  a stub adapter. Case against: one more patch to rebase at each dape update. Built
+  2026-12-07 (T-200): `patches/dape/0001-...`, `dape-launch-notice-delay` (10 s, nil
+  never), the text in the REPL and the echo area: "No answer to launch after 10 s; C-x
+  C-a q ends the session".
 - DECIDED D-215 (owner 2026-11-22: "Numbers toggle too", after H-39 step 4: "Clicking
   the line number also does not set a breakpoint"; tier 2, T-159, 0143): in C and C++
   buffers a click on the line-number column toggles the line's breakpoint, as CLion's
