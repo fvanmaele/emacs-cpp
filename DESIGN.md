@@ -3307,6 +3307,28 @@ list is offered when the owner asks where things stand.
   the Mac. Nothing on Arch. Findings in; O-92 -> D-210.
 
 ## Open questions ledger (LIVING)
+- O-112 (OPEN 2026-12-07; T-194, D-153, D-163, S20): the reverter's buffer state
+  (`emacs-cpp-reverter--root`, `--stale`, `--answered` in `lisp/emacs-cpp-reverter.el`)
+  is buffer-local, not permanent: a major-mode change without a file visit (`M-x
+  c++-mode` in a header, `M-x fundamental-mode`) drops it. `emacs-cpp-reverter-covers-p`
+  still answers t (it reads the file name), so auto-revert leaves the buffer alone and
+  the reverter no longer reverts it: the buffer stops following its file without a word,
+  and killing it, the root's last, leaves the root's fswatch running. `revert-buffer`
+  re-adopts (its `after-find-file` runs `find-file-hook`). The ERT test
+  `emacs-cpp-reverter-state-survives-a-mode-change` fails today (marked as expected).
+  Options:
+  (a) the three variables `permanent-local`, kept across a mode change. Against: none
+  found for the reverter's use (it follows files, not modes); every other buffer-local
+  the reverter adds later must be weighed the same way.
+  (b) adopt again on `after-change-major-mode-hook` in file buffers. Against: `--stale`
+  (a hidden revert's VC refresh) and `--answered` (a conflict answered with keep, asked
+  again) are still lost; a hook in every buffer's mode change.
+  Tier: the risk register names the reverter (losing changes), so CLAUDE.md makes it
+  tier 3, an S20 `shipped` run on the Mac before the code (its time UNVERIFIED).
+  Against tier 3: no step, filter or queue changes, so S20's numbers cannot move. Tier 2:
+  done when (a)'s three declarations make the test pass unmarked, `make test` passes, a
+  journal entry. Against tier 2: the rule's exception is the owner's to make.
+  Recommendation: (a) at tier 2.
 - O-111 (OPEN 2026-12-07; T-188, 0169, D-238): a header waiting for its includer holds
   one of clangd's parse slots (11 on the Mac) for the whole wait. Measured on RMO's copy:
   with 11 headers opened before any source, the source's first diagnostics came at

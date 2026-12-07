@@ -74,6 +74,22 @@ projectile takes for a project by another marker (a Makefile) has none."
           (should-not (emacs-cpp-reverter-root makefile)))
       (dolist (dir (list git projectile makefile)) (delete-directory dir t)))))
 
+(ert-deftest emacs-cpp-reverter-state-survives-a-mode-change ()
+  "T-194 (proposed, waits on the owner's ruling): a major-mode change keeps the
+buffer's root.  Today `kill-all-local-variables' drops it: the buffer is no
+longer the reverter's, and killing it leaves the root's fswatch running."
+  :expected-result :failed
+  (init-test--load)
+  (let ((root (emacs-cpp-reverter-test--dir 'git)))
+    (emacs-cpp-reverter-test--cleanup (list root)
+      (write-region "// a\n" nil (expand-file-name "x.h" root))
+      (let ((buffer (find-file-noselect (expand-file-name "x.h" root))))
+        (should (equal (buffer-local-value 'emacs-cpp-reverter--root buffer) root))
+        (with-current-buffer buffer (fundamental-mode))
+        (should (equal (buffer-local-value 'emacs-cpp-reverter--root buffer) root))
+        (kill-buffer buffer)
+        (should-not (emacs-cpp-reverter-processes))))))
+
 (ert-deftest emacs-cpp-reverter-checkout ()
   "D-153, D-151 (2b), D-152: after a checkout the real fswatch reverts the root's
 unedited buffers; an edited buffer and a deleted file's buffer are kept and named
