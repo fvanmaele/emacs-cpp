@@ -1,0 +1,168 @@
+From bff5c0ceb710afd96862e98b2cd7ca668a475a9c Mon Sep 17 00:00:00 2001
+From: Ferdinand Vanmaele <ferdinand-joseph.vanmaele@uni-a.de>
+Date: Mon, 7 Dec 2026 10:19:39 +0100
+Subject: [PATCH] [clangd] Index navigation: drop a constructor beside another
+ symbol
+
+At `Abc(1)`, `new Abc` and `Abc{}` the shard records the class and the
+constructor at the same range; the index path answered both, and their
+references together (adding unspelled ones: a variable's name,
+make_unique), where the AST names the class alone. A constructor among
+several symbols referenced at one range is now dropped, for definitions
+and references (emacs-cpp T-181, D-246).
+
+Test: ConstructorCallsMatchTheAST (call, new, braces, a variable).
+---
+ clang-tools-extra/clangd/XRefs.cpp            | 45 ++++++++++++-
+ .../clangd/unittests/BackgroundIndexTests.cpp | 67 +++++++++++++++++++
+ 2 files changed, 109 insertions(+), 3 deletions(-)
+
+diff --git a/clang-tools-extra/clangd/XRefs.cpp b/clang-tools-extra/clangd/XRefs.cpp
+index f77f39f..9fb8cf4 100644
+--- a/clang-tools-extra/clangd/XRefs.cpp
++++ b/clang-tools-extra/clangd/XRefs.cpp
+@@ -2848,9 +2848,46 @@ bool atDeclarationOfOverriddenMethod(const IndexFileIn &Shard,
+   return Overridden;
+ }
+ 
++// \p IDs without the constructors among them when another symbol is
++// referenced at the same range: the class at `Abc(1)`, `new Abc` and `Abc{}`,
++// a variable at `Abc a(1)`. The AST names that other symbol there, and the
++// constructor's references would add unspelled ones (a variable's name,
++// make_unique) (emacs-cpp T-181).
++static std::vector<SymbolID>
++withoutConstructorsBesideOthers(llvm::ArrayRef<SymbolID> IDs,
++                                const SymbolIndex *Index,
++                                const IndexFileIn *Shard) {
++  std::vector<SymbolID> Kept(IDs.begin(), IDs.end());
++  if (IDs.size() < 2)
++    return Kept;
++  llvm::DenseSet<SymbolID> Constructors;
++  auto Note = [&](const Symbol &Sym) {
++    if (Sym.SymInfo.Kind == index::SymbolKind::Constructor)
++      Constructors.insert(Sym.ID);
++  };
++  if (Index) {
++    LookupRequest Req;
++    Req.IDs.insert(IDs.begin(), IDs.end());
++    Index->lookup(Req, Note);
++  }
++  if (Shard && Shard->Symbols)
++    for (const SymbolID &ID : IDs) {
++      auto It = Shard->Symbols->find(ID);
++      if (It != Shard->Symbols->end())
++        Note(*It);
++    }
++  if (Constructors.empty() || Constructors.size() == Kept.size())
++    return Kept;
++  llvm::erase_if(Kept,
++                 [&](const SymbolID &ID) { return Constructors.contains(ID); });
++  return Kept;
++}
++
+ std::optional<std::vector<LocatedSymbol>>
+-locateIndexedSymbols(llvm::ArrayRef<SymbolID> IDs, const IndexFileIn &Shard,
++locateIndexedSymbols(llvm::ArrayRef<SymbolID> AllIDs, const IndexFileIn &Shard,
+                      llvm::StringRef MainFilePath, const SymbolIndex *Index) {
++  auto Kept = withoutConstructorsBesideOthers(AllIDs, Index, &Shard);
++  llvm::ArrayRef<SymbolID> IDs = Kept;
+   std::vector<LocatedSymbol> Result;
+   llvm::DenseSet<SymbolID> Found;
+   auto FromSymbol = [&](const Symbol &Sym) {
+@@ -2894,11 +2931,13 @@ locateIndexedSymbols(llvm::ArrayRef<SymbolID> IDs, const IndexFileIn &Shard,
+ }
+ 
+ std::optional<ReferencesResult>
+-findReferencesToIndexedSymbols(llvm::ArrayRef<SymbolID> IDs,
++findReferencesToIndexedSymbols(llvm::ArrayRef<SymbolID> AllIDs,
+                                llvm::StringRef MainFilePath, uint32_t Limit,
+                                const SymbolIndex *Index) {
+-  if (!Index || IDs.empty())
++  if (!Index || AllIDs.empty())
+     return std::nullopt;
++  auto Kept = withoutConstructorsBesideOthers(AllIDs, Index, nullptr);
++  llvm::ArrayRef<SymbolID> IDs = Kept;
+   // The methods among the targets: findReferences adds, for a virtual one, the
+   // declaration and definition of each method overriding it and the references
+   // of the methods it overrides. The index's OverriddenBy relations give both
+diff --git a/clang-tools-extra/clangd/unittests/BackgroundIndexTests.cpp b/clang-tools-extra/clangd/unittests/BackgroundIndexTests.cpp
+index 8f75ced..8f479a3 100644
+--- a/clang-tools-extra/clangd/unittests/BackgroundIndexTests.cpp
++++ b/clang-tools-extra/clangd/unittests/BackgroundIndexTests.cpp
+@@ -880,6 +880,73 @@ TEST(NavigationFromShard, PureVirtualDeclarationListsItsOverrides) {
+   EXPECT_EQ((*CallFromShard)[0].ID, CallFromAST[0].ID);
+ }
+ 
++TEST(NavigationFromShard, ConstructorCallsMatchTheAST) {
++  // T-181: at a constructor call the shard records the class and the
++  // constructor at the same range; stock answers one target there. At a
++  // variable the constructor's reference is not spelled there.
++  Annotations Header(R"cpp(
++    #pragma once
++    struct Abc {
++      Abc();
++      Abc(int);
++    };
++  )cpp");
++  Annotations Main(R"cpp(
++    #include "abc.h"
++    void use() {
++      $call^Abc(1);
++      delete new $new^Abc;
++      $brace^Abc{};
++      Abc $var^a(1);
++    }
++  )cpp");
++  std::string MainPath = testPath("root/A.cc");
++  MockFS FS;
++  FS.Files[testPath("root/abc.h")] = Header.code();
++  FS.Files[MainPath] = Main.code();
++  llvm::StringMap<std::string> Storage;
++  size_t CacheHits = 0;
++  MemoryShardStorage MSS(Storage, CacheHits);
++  OverlayCDB CDB(/*Base=*/nullptr);
++  BackgroundIndex Idx(FS, CDB, [&](llvm::StringRef) { return &MSS; },
++                      BackgroundIndex::Options{});
++  tooling::CompileCommand Cmd;
++  Cmd.Filename = MainPath;
++  Cmd.Directory = testPath("root");
++  Cmd.CommandLine = {"clang++", MainPath};
++  CDB.setCompileCommand(MainPath, Cmd);
++  ASSERT_TRUE(Idx.blockUntilIdleForTest());
++  auto Shard = Idx.loadShard(MainPath);
++  ASSERT_TRUE(Shard);
++  TestTU TU;
++  TU.Filename = "root/A.cc";
++  TU.Code = Main.code().str();
++  TU.AdditionalFiles["root/abc.h"] = Header.code().str();
++  ParsedAST AST = TU.build();
++  auto IDs = [](const std::vector<LocatedSymbol> &L) {
++    std::vector<SymbolID> V;
++    for (const auto &S : L)
++      V.push_back(S.ID);
++    llvm::sort(V);
++    return V;
++  };
++  for (llvm::StringRef Point : {"call", "new", "brace", "var"}) {
++    SCOPED_TRACE(Point);
++    auto FromShard = locateSymbolFromShard(*Shard, MainPath, Main.code(),
++                                           Main.point(Point), &Idx);
++    auto FromAST = locateSymbolAt(AST, Main.point(Point), &Idx);
++    // No answer lets the AST answer; an answer must be the AST's.
++    if (FromShard)
++      EXPECT_EQ(IDs(*FromShard), IDs(FromAST));
++    auto RefsFromShard = findReferencesFromShard(
++        *Shard, MainPath, Main.code(), Main.point(Point), 0, &Idx);
++    auto RefsFromAST = findReferences(AST, Main.point(Point), 0, &Idx);
++    if (RefsFromShard)
++      EXPECT_EQ(RefsFromShard->References.size(),
++                RefsFromAST.References.size());
++  }
++}
++
+ TEST(NavigationFromShard, SymbolsWithoutLocationAnswerNothing) {
+   // An index answer with no location would win the race against the AST's
+   // and show nothing; it must leave the answer to the AST.
+-- 
+2.56.1
+

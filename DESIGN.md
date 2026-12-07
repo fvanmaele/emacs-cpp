@@ -728,6 +728,7 @@ Known defects: none yet (nothing built).
   (the class at a call, the variable at `Abc a(1)`); a form the tests show differing
   from stock's declines and the parse answers. Case against: a rule over index data
   that must match stock's choice in every form (three forms tested).
+  Built 2026-12-07 as patch 0035 (T-181, 0180): four forms tested, all match stock's.
 - DECIDED D-245 (owner 2026-12-07: "(b) Index only if current" for O-115; T-180): the
   index path answers only when the file's last parse was of the current draft, or there
   was none; otherwise the parse answers. Case against: after an undo back to the stored
