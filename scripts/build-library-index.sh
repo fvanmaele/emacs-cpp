@@ -50,7 +50,28 @@ dest=$out/$LIBRARY-$version
 build=$dest-build
 mkdir -p "$out"
 echo "build-library-index: $LIBRARY $version from $sources ($tag) into $dest"
-rm -rf "$dest" "$build"
+# The index in use points into its sources: they stay until the new index is written
+# (T-196). The same version's sources and build are moved aside and put back when this
+# build fails; once it succeeded they go, and so do another version's.
+aside=
+done=
+if [ -e "$dest" ] || [ -e "$build" ]; then
+    aside=$(mktemp -d "$out/.$LIBRARY-aside.XXXXXX")
+    [ ! -e "$dest" ] || mv "$dest" "$aside/sources"
+    [ ! -e "$build" ] || mv "$build" "$aside/build"
+fi
+put_back() {
+    [ -z "$done" ] || return 0
+    rm -rf "$dest" "$build" "$out/$LIBRARY.dex.part"
+    if [ -n "$aside" ]; then
+        [ ! -e "$aside/sources" ] || mv "$aside/sources" "$dest"
+        [ ! -e "$aside/build" ] || mv "$aside/build" "$build"
+        rmdir "$aside"
+        echo "build-library-index: the previous $dest kept" >&2
+    fi
+}
+trap put_back EXIT
+trap 'exit 130' INT TERM
 mkdir -p "$dest"
 git -C "$sources" archive "$tag" | tar -x -C "$dest"
 cmake -S "$dest" -B "$build" -G Ninja -DCMAKE_BUILD_TYPE=Debug \
@@ -69,5 +90,14 @@ mv "$out/$LIBRARY.dex.part" "$out/$LIBRARY.dex"
 printf '(:library %s :version "%s" :sources "%s/" :probe "%s" :built "%s")\n' \
     "$LIBRARY" "$version" "$dest" "$probe" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
     > "$out/$LIBRARY.stamp"
+done=1
+[ -z "$aside" ] || rm -rf "$aside"
+for old in "$out/$LIBRARY"-*; do
+    [ -e "$old" ] || continue
+    case $old in
+        "$dest"|"$build"|"$build".*) ;;
+        *) echo "build-library-index: removing $old (another version)"; rm -rf "$old" ;;
+    esac
+done
 echo "build-library-index: wrote $out/$LIBRARY.dex ($(du -m "$out/$LIBRARY.dex" | cut -f1) MB) \
 and $out/$LIBRARY.stamp"
