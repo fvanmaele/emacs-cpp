@@ -1,0 +1,187 @@
+From 3b1c378e2117d1577fa3be76a4073f4ded841dde Mon Sep 17 00:00:00 2001
+From: Ferdinand Vanmaele <ferdinand-joseph.vanmaele@uni-a.de>
+Date: Mon, 7 Dec 2026 23:42:13 +0100
+Subject: [PATCH] [clangd] Header flags: a reopened header keeps its guess for
+ the reparse
+
+A header waits for its includer once (includerOf's WaitedFor). Closed
+and opened again while its first document waits, the reopened document
+does not wait and is parsed with a guessed command, recorded in
+Guessed for the reparse once the includers are known (0023). The closed
+document's call, ending its wait with the includer, erased that entry,
+so the reparse skipped the reopened document and the guessed command's
+diagnostics stayed until an edit.
+
+A call that waited no longer erases the entry: it may be a closed
+document's. A call that did not wait is the open document's own
+(emacs-cpp T-250, D-230).
+---
+ clang-tools-extra/clangd/ClangdServer.cpp     |   8 +-
+ .../clangd/unittests/BackgroundIndexTests.cpp | 124 ++++++++++++++++++
+ 2 files changed, 131 insertions(+), 1 deletion(-)
+
+diff --git a/clang-tools-extra/clangd/ClangdServer.cpp b/clang-tools-extra/clangd/ClangdServer.cpp
+index cfabddf..3db3e2f 100644
+--- a/clang-tools-extra/clangd/ClangdServer.cpp
++++ b/clang-tools-extra/clangd/ClangdServer.cpp
+@@ -95,7 +95,9 @@ IncluderFromIndexCDB::getCompileCommand(PathRef File) const {
+   // before it parses (emacs-cpp T-224, D-241): headers waiting for the stored
+   // index must not keep source files from parsing.
+   TUScheduler::SlotGivenBack Slot;
++  bool Waited = false;
+   auto Includer = Index->includerOf(File, Stop, [&] {
++    Waited = true;
+     Slot.giveBack();
+     if (Report && Report->Waiting)
+       Report->Waiting();
+@@ -112,7 +114,11 @@ IncluderFromIndexCDB::getCompileCommand(PathRef File) const {
+          File, *Includer);
+     return Guess();
+   }
+-  {
++  // A call that waited may be a closed document's, the file opened again
++  // meanwhile: the reopened document did not wait (a header waits once) and
++  // was given a guess, which only reparseFilesGivenIncluders() may take away
++  // (emacs-cpp T-250, D-230). A call that did not wait is the open document's.
++  if (!Waited) {
+     std::lock_guard<std::mutex> Lock(GuessedMu);
+     Guessed.erase(File);
+   }
+diff --git a/clang-tools-extra/clangd/unittests/BackgroundIndexTests.cpp b/clang-tools-extra/clangd/unittests/BackgroundIndexTests.cpp
+index ecb468c..bbe4a97 100644
+--- a/clang-tools-extra/clangd/unittests/BackgroundIndexTests.cpp
++++ b/clang-tools-extra/clangd/unittests/BackgroundIndexTests.cpp
+@@ -3483,6 +3483,130 @@ TEST_F(BackgroundIndexTest, HeadersWaitingForTheirIncluderLeaveTheSlots) {
+   llvm::sys::fs::remove_directories(Root);
+ }
+ 
++// T-250 (emacs-cpp, review 0185 B#3, D-230): a header closed and opened again
++// while its first document waits for its includer. The reopened document does
++// not wait (a header waits once) and is parsed with a guessed command; once
++// the stored shards load it is parsed again with its includer's (patch 0023).
++// The closed document's wait, ending with the includer, must not take the
++// reopened document's guess away.
++TEST_F(BackgroundIndexTest, HeaderReopenedDuringTheIncluderWaitIsParsedAgain) {
++  llvm::SmallString<128> Temp, Root;
++  ASSERT_FALSE(llvm::sys::fs::createUniqueDirectory("clangd-t250", Temp));
++  ASSERT_FALSE(llvm::sys::fs::real_path(Temp, Root));
++  std::string Source = (Root + "/A.cc").str(), Header = (Root + "/h.h").str();
++  // h.cc does not include h.h; its name makes its command the guess for h.h
++  // (interpolation), without A.cc's define.
++  std::string Other = (Root + "/h.cc").str();
++  std::string SourceCode = "#include \"h.h\"\nint a() { return h(); }\n";
++  std::string HeaderCode =
++      "#pragma once\n#ifndef FROM_A\n#error guessed\n#endif\nint h();\n";
++  ASSERT_TRUE(writeT189File(Header, HeaderCode));
++  ASSERT_TRUE(writeT189File(Source, SourceCode));
++  ASSERT_TRUE(writeT189File(Other, "int other() { return 1; }\n"));
++  std::string Entries =
++      "[{\"directory\": \"" + Root.str().str() + "\", \"file\": \"" +
++      Source + "\", \"command\": \"clang++ -DFROM_A -c " + Source +
++      "\"},\n{\"directory\": \"" + Root.str().str() + "\", \"file\": \"" +
++      Other + "\", \"command\": \"clang++ -c " + Other + "\"}]";
++  ASSERT_TRUE(
++      writeT189File((Root + "/compile_commands.json").str(), Entries));
++  auto Opts = ClangdServer::optsForTest();
++  Opts.BackgroundIndex = true;
++  Opts.HeaderFlagsFromIndex = true;
++  // While Hold, the stored shards' load (on the background index's workers,
++  // which ask for each file's context first) waits.
++  std::atomic<bool> Hold{false};
++  Opts.ContextProvider = [&](PathRef) {
++    llvm::SmallString<64> Thread;
++    llvm::get_thread_name(Thread);
++    if (Thread.str().starts_with("background-worker")) {
++      auto Until = std::chrono::steady_clock::now() + std::chrono::seconds(20);
++      while (Hold && std::chrono::steady_clock::now() < Until)
++        std::this_thread::sleep_for(std::chrono::milliseconds(10));
++    }
++    return Context::current().clone();
++  };
++  class Seen : public ClangdServer::Callbacks {
++  public:
++    void onFileUpdated(PathRef File, const TUStatus &Status) override {
++      std::lock_guard<std::mutex> Lock(Mu);
++      if (Status.Command == CommandWaitingNote)
++        ++Waiting[File];
++    }
++    // The reopened document's diagnostics (version "2"), not those of the
++    // closed one ("1").
++    void onDiagnosticsReady(PathRef File, llvm::StringRef Version,
++                            llvm::ArrayRef<Diag> Diags) override {
++      if (Version != "2")
++        return;
++      std::lock_guard<std::mutex> Lock(Mu);
++      Guessed[File] = llvm::any_of(Diags, [](const Diag &D) {
++        return llvm::StringRef(D.Message).contains("guessed");
++      });
++    }
++    void onIncluderCommandsKnown() override { Asked = true; }
++    unsigned waiting(llvm::StringRef File) {
++      std::lock_guard<std::mutex> Lock(Mu);
++      return Waiting.lookup(File);
++    }
++    std::optional<bool> guessed(llvm::StringRef File) {
++      std::lock_guard<std::mutex> Lock(Mu);
++      auto It = Guessed.find(File);
++      if (It == Guessed.end())
++        return std::nullopt;
++      return It->second;
++    }
++    std::atomic<bool> Asked{false};
++
++  private:
++    std::mutex Mu;
++    llvm::StringMap<unsigned> Waiting;
++    llvm::StringMap<bool> Guessed;
++  } Callbacks;
++  RealThreadsafeFS FS;
++  DirectoryBasedGlobalCompilationDatabase::Options DBOpts(FS);
++  {
++    // The first session stores the shards (under Root/.cache).
++    DirectoryBasedGlobalCompilationDatabase Base(DBOpts);
++    OverlayCDB CDB(&Base, /*FallbackFlags=*/{}, CommandMangler::forTests());
++    ClangdServer Server(CDB, FS, Opts);
++    Server.addDocument(Source, SourceCode);
++    ASSERT_TRUE(Server.blockUntilIdleForTest());
++  }
++  Hold = true;
++  DirectoryBasedGlobalCompilationDatabase Base(DBOpts);
++  OverlayCDB CDB(&Base, /*FallbackFlags=*/{}, CommandMangler::forTests());
++  ClangdServer Server(CDB, FS, Opts, &Callbacks);
++  auto Until = [](unsigned Seconds) {
++    return std::chrono::steady_clock::now() + std::chrono::seconds(Seconds);
++  };
++  // Released before the server stops, also when an assertion ends the case.
++  auto Release = llvm::make_scope_exit([&] { Hold = false; });
++  Server.addDocument(Header, HeaderCode, "1");
++  for (auto End = Until(10);
++       !Callbacks.waiting(Header) && std::chrono::steady_clock::now() < End;)
++    std::this_thread::sleep_for(std::chrono::milliseconds(10));
++  ASSERT_TRUE(Callbacks.waiting(Header)) << "the header did not wait";
++  // Closed and opened again (an editor's revert) while the first waits.
++  Server.removeDocument(Header);
++  Server.addDocument(Header, HeaderCode, "2");
++  for (auto End = Until(10); !Callbacks.guessed(Header) &&
++                             std::chrono::steady_clock::now() < End;)
++    std::this_thread::sleep_for(std::chrono::milliseconds(10));
++  ASSERT_EQ(Callbacks.guessed(Header), std::optional<bool>(true))
++      << "the reopened header was not parsed with a guessed command";
++  Hold = false;
++  ASSERT_TRUE(Server.blockUntilIdleForTest());
++  // The client's part of onIncluderCommandsKnown.
++  if (Callbacks.Asked)
++    Server.reparseFilesGivenIncluders();
++  ASSERT_TRUE(Server.blockUntilIdleForTest());
++  EXPECT_TRUE(Callbacks.Asked);
++  EXPECT_EQ(Callbacks.guessed(Header), std::optional<bool>(false))
++      << "the reopened header kept its guessed command";
++  llvm::sys::fs::remove_directories(Root);
++}
++
+ #ifndef _WIN32 // Symbolic links need privileges there.
+ // T-185, the server: a file the editor opens through the link gets its
+ // definition from the index, located as the index names it.
+-- 
+2.56.1
+

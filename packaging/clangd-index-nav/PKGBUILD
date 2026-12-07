@@ -72,7 +72,9 @@
 # navigation in a header above a changed file answers from the parse until its shard
 # is rewritten and served (0048, D-269, T-247);
 # a file closed and reopened at other text answers from its parse until it is parsed
-# again (0049, D-245, T-246).
+# again (0049, D-245, T-246);
+# a header closed and opened again during its includer wait is parsed again with the
+# includer's command (0050, D-230, T-250).
 # Also
 # clangd-indexer, from the same tree, so that a library's offline index is written in
 # the format this clangd reads (D-133, T-118; `make library-index`).
@@ -108,6 +110,7 @@
 # 0047: --start-number 47 (T-249).
 # 0048: --start-number 48 (T-247).
 # 0049: --start-number 49 (T-246).
+# 0050: --start-number 50 (T-250).
 
 pkgname=clangd-index-nav
 pkgver=23.1.7
@@ -169,7 +172,8 @@ source=("https://github.com/llvm/llvm-project/releases/download/llvmorg-$pkgver/
         0046-clangd-Background-index-a-flagged-header-retried-thr.patch
         0047-clangd-Background-index-an-unlisted-TU-above-a-chang.patch
         0048-clangd-Navigation-a-header-above-a-changed-file-answ.patch
-        0049-clangd-Navigation-the-last-parse-s-digest-kept-when-.patch)
+        0049-clangd-Navigation-the-last-parse-s-digest-kept-when-.patch
+        0050-clangd-Header-flags-a-reopened-header-keeps-its-gues.patch)
 sha256sums=('dad1251bcc0b96000c6dc68097b571b7de9794cb77c30c0adbd35d297de6923c'
             'a8c5acda8b7e43611f22297cb9ba6f95e62c464a6ac78f8027c267973d4702bb'
             '3b3cce804554ab484a2f5396f28cb87f66b87ad4ccd4d6e8e65f4bc7e89feab1'
@@ -219,7 +223,8 @@ sha256sums=('dad1251bcc0b96000c6dc68097b571b7de9794cb77c30c0adbd35d297de6923c'
             '7c7f0c3303133383d387dc89659e45be5a8f83c858ce8cde2e631efc03e6754b'
             'f1c8770851351ef1859da622bc1ac4910bdf81bd5a1cbdcaf0960fd7815e7ed4'
             '4ae40785cee0a7927d52c9a46f11c60ca278d33b7037e919c02d24a460ae50d6'
-            '6907fab4dfa57a15a5822d65b5e61f07308af8bd3b5860be16b576ca99c0c1be')
+            '6907fab4dfa57a15a5822d65b5e61f07308af8bd3b5860be16b576ca99c0c1be'
+            '9896a437286e3c354cbf4d314b3be375706a377e4b5ca899674d557aa67b2e6b')
 
 prepare() {
   cd llvm-project-$pkgver.src
