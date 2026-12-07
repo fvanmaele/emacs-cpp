@@ -525,12 +525,23 @@ A stored preset that no longer exists is no default: this command replaces it."
     (unless (member name (emacs-cpp-presets-visible-names root))
       (user-error "emacs-cpp: no enabled, non-hidden configure preset %S in %s" name root))
     (emacs-cpp-presets--store root name)
-    (when (fboundp 'eglot-current-server)
-      (let ((server (eglot-current-server)))
-        (when server
-          (eglot-shutdown server)
+    ;; The project's clangd, not the current buffer's server: from a Python buffer
+    ;; that is ty, and clangd would keep the old preset (T-191).
+    (let ((buffer (emacs-cpp-presets--clangd-buffer project)))
+      (when buffer
+        (with-current-buffer buffer
+          (eglot-shutdown (eglot-current-server))
           (eglot-ensure))))
     (message "emacs-cpp: preset %s active for %s" name root)))
+
+(defun emacs-cpp-presets--clangd-buffer (project)
+  "Return a buffer of PROJECT in a C or C++ mode that eglot manages, or nil.
+Its server is the project's clangd."
+  (and (fboundp 'eglot-managed-p)
+       (seq-find (lambda (buffer)
+                   (with-current-buffer buffer
+                     (and (derived-mode-p 'c-ts-base-mode) (eglot-managed-p))))
+                 (project-buffers project))))
 
 (provide 'emacs-cpp-presets)
 ;;; emacs-cpp-presets.el ends here
