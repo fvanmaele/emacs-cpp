@@ -106,6 +106,9 @@ signals \"Selecting deleted buffer\" (graphical Emacs only: batch does not compi
                  '("pandoc" "doc.md" "-f" "markdown+autolink_bare_uris"
                    "-o" "doc.pdf" "--pdf-engine=xelatex"
                    "-V" "monofont=Menlo" "-V" "geometry:margin=2.5cm")))
+  ;; A file named like an option is still the input (T-197).
+  (should (equal (nth 1 (emacs-cpp-markdown--pdf-command "/a/b/-doc.md" "xelatex" nil nil))
+                 "./-doc.md"))
   (should (equal emacs-cpp-markdown-pdf-engine "xelatex"))
   (should (equal emacs-cpp-markdown-pdf-monofont "DejaVuSansMono.ttf"))
   (should (equal emacs-cpp-markdown-pdf-margin "3cm")))
@@ -504,6 +507,22 @@ image path resolves; `markdown-preview' opened a temporary file elsewhere."
                  (should-error (markdown "*init-writing-html*")))))
       (should (string-match-p "pandoc is not on exec-path" (cadr err)))
       (should (string-search emacs-cpp-default-markdown-pdf-install (cadr err))))))
+
+(ert-deftest init-writing-html-pandoc-errors-shown ()
+  "T-197: pandoc failing on the HTML is an error that carries its standard error."
+  (init-test--load)
+  (let ((bin (make-temp-file "init-writing-pandoc" t)))
+    (unwind-protect
+        (progn
+          (write-region "#!/bin/sh\necho 'pandoc: unknown extension xyz' >&2\nexit 3\n"
+                        nil (expand-file-name "pandoc" bin) nil 'no-message)
+          (set-file-modes (expand-file-name "pandoc" bin) #o755)
+          (init-writing-test--with-file "# Title\n"
+            (let* ((exec-path (cons bin exec-path))
+                   (err (should-error (markdown "*init-writing-html*"))))
+              (should (string-search "exit 3" (cadr err)))
+              (should (string-search "unknown extension xyz" (cadr err))))))
+      (delete-directory bin t))))
 
 (ert-deftest init-writing-html-bare-uris ()
   "A bare URI and one in angle brackets are both links in the HTML."

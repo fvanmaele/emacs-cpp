@@ -106,26 +106,39 @@ error: the export shows pandoc's output and signals."
 
 (defun emacs-cpp-markdown--html (begin end buffer)
   "Write the HTML of BEGIN..END into BUFFER through pandoc: `markdown-command' (D-204).
-Bare URIs become links; pandoc missing or failing is an error, no other program."
+Bare URIs become links; pandoc missing or failing is an error, no other program,
+and the error carries what pandoc wrote to its standard error (T-197)."
   (emacs-cpp-markdown--check-pandoc)
-  (let* ((coding-system-for-write 'utf-8)
-         (coding-system-for-read 'utf-8)
-         (status (apply #'call-process-region begin end "pandoc" nil (list buffer nil) nil
-                        emacs-cpp-markdown--pandoc-reader)))
-    (unless (eql 0 status)
-      (error "emacs-cpp: pandoc failed (exit %s) writing the HTML (D-204)" status))))
+  (let ((errors (make-temp-file "emacs-cpp-pandoc")))
+    (unwind-protect
+        (let* ((coding-system-for-write 'utf-8)
+               (coding-system-for-read 'utf-8)
+               (status (apply #'call-process-region begin end "pandoc" nil
+                              (list buffer errors) nil
+                              emacs-cpp-markdown--pandoc-reader)))
+          (unless (eql 0 status)
+            (error "emacs-cpp: pandoc failed (exit %s) writing the HTML: %s (D-204)"
+                   status (string-trim (with-temp-buffer
+                                         (insert-file-contents errors)
+                                         (buffer-string))))))
+      (delete-file errors))))
 
 (defun emacs-cpp-markdown--pdf-command (file engine monofont margin &optional mainfont)
   "Return the pandoc command line writing FILE's PDF with ENGINE, MONOFONT, MARGIN,
 MAINFONT.  MONOFONT nil: pandoc's default monospace font; MARGIN nil: its default
 margins; MAINFONT: see `emacs-cpp-markdown-pdf-mainfont', nil its default."
-  (append (list "pandoc" (file-name-nondirectory file))
+  (append (list "pandoc" (emacs-cpp-markdown--file-argument (file-name-nondirectory file)))
           emacs-cpp-markdown--pandoc-reader
           (list "-o" (file-name-nondirectory (emacs-cpp-markdown--pdf-file file))
                 (concat "--pdf-engine=" engine))
           (and monofont (list "-V" (concat "monofont=" monofont)))
           (and margin (list "-V" (concat "geometry:margin=" margin)))
           (emacs-cpp-markdown--mainfont-args mainfont)))
+
+(defun emacs-cpp-markdown--file-argument (name)
+  "Return NAME as pandoc's input argument: `./' before a NAME starting with `-',
+which pandoc would read as an option (T-197)."
+  (if (string-prefix-p "-" name) (concat "./" name) name))
 
 (defun emacs-cpp-markdown--missing-characters (output)
   "Return the distinct characters LaTeX reported missing in OUTPUT, in order."
