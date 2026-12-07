@@ -3682,7 +3682,8 @@ list is offered when the owner asks where things stand.
 
 ## Open questions ledger (LIVING)
 - O-136 (RESOLVED 2026-12-07 with D-269: (b); owner: "(b) Exact"; review 0185 N#3,
-  reproduced by two probes against 23.1.7-1; D-217, D-262, T-179): after a start that finds a header changed on disk, a header that
+  reproduced by two probes against 23.1.7-1; D-217, D-262, T-179): after a start that
+  finds a header changed on disk, a header that
   includes it still answers `M-.` from its stale shard until a reindexed source rewrites
   that shard (patch 0043). `navigationShard` declines a source queued for reindex, but
   for a header it checks only the includer's command. In the probe `mid.h`'s `f(1)`
