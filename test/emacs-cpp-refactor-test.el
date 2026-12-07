@@ -19,7 +19,8 @@
 (defmacro emacs-cpp-refactor-test--with-project (&rest body)
   "Run BODY in a temporary preset project bound to `root', with stubbed tools.
 `ran' holds (DIRECTORY ARGUMENTS) of each `compilation-start', the command line
-split back into its arguments."
+split back into its arguments; the stub calls `compilation-process-setup-function'
+in its buffer, as `compilation-start' does before the process starts."
   (declare (indent 0))
   `(let* ((root (file-name-as-directory (file-truename (make-temp-file "emacs-cpp-ref" t))))
           (tools (file-name-as-directory (make-temp-file "emacs-cpp-tools" t)))
@@ -51,7 +52,9 @@ split back into its arguments."
                       (lambda (command &rest _)
                         (push (list default-directory (split-string-shell-command command))
                               ran)
-                        (get-buffer-create " *emacs-cpp-refactor-test*")))
+                        (with-current-buffer (get-buffer-create " *emacs-cpp-refactor-test*")
+                          (funcall compilation-process-setup-function)
+                          (current-buffer))))
                      ((symbol-function 'save-some-buffers) #'ignore))
              ,@body))
        (delete-directory root t)
@@ -138,6 +141,46 @@ run ends."
       (should-error (emacs-cpp-refactor-change-namespace "geom" name) :type 'user-error))
     (delete-file emacs-cpp-namespace-program)
     (should-error (emacs-cpp-refactor-change-namespace "geom" "shapes") :type 'user-error)))
+
+(ert-deftest emacs-cpp-refactor-change-namespace-again-while-running ()
+  "T-240: a second `C-c l N' while the first runs kills it (the user answered yes);
+the first run's end removes the response file, so the second run's list is written
+after it, and its tool finds the file."
+  (init-test--load)
+  (let ((real-compilation-start (symbol-function 'compilation-start)))
+    (emacs-cpp-refactor-test--with-project
+      (let ((log (expand-file-name "tool.log" root))
+            (lines (lambda (file)
+                     (and (file-exists-p file)
+                          (with-temp-buffer
+                            (insert-file-contents file)
+                            (split-string (buffer-string) "\n" t)))))
+            (wait (lambda (predicate)
+                    (let ((deadline (+ (float-time) 10)))
+                      (while (and (not (funcall predicate)) (< (float-time) deadline))
+                        (accept-process-output nil 0.1))
+                      (funcall predicate))))
+            buffer)
+        ;; The tool notes whether its `@FILE' exists, then runs for a while.
+        (write-region (format "#!/bin/sh
+for a in \"$@\"; do last=$a; done
+if [ -e \"${last#@}\" ]; then echo present >> %s; else echo missing >> %s; fi
+sleep 3
+" (shell-quote-argument log) (shell-quote-argument log))
+                      nil emacs-cpp-namespace-program)
+        (unwind-protect
+            (cl-letf (((symbol-function 'compilation-start) real-compilation-start)
+                      ((symbol-function 'yes-or-no-p) (lambda (&rest _) t))
+                      ((symbol-function 'emacs-cpp-refactor--namespace-uses) #'ignore))
+              (setq buffer (emacs-cpp-refactor-change-namespace "geom" "shapes"))
+              (should (funcall wait (lambda () (funcall lines log))))
+              (should (eq (emacs-cpp-refactor-change-namespace "geom" "shapes") buffer))
+              (should (funcall wait (lambda () (= (length (funcall lines log)) 2))))
+              (should (equal (funcall lines log) '("present" "present"))))
+          (when (buffer-live-p buffer)
+            (let ((process (get-buffer-process buffer)))
+              (when process (delete-process process)))
+            (kill-buffer buffer)))))))
 
 (ert-deftest emacs-cpp-refactor-response-file-quote ()
   "D-253: a source in double quotes, its backslashes and double quotes escaped, as

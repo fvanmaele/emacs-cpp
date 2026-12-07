@@ -261,20 +261,28 @@ an editable list (`emacs-cpp-refactor--namespace-uses')."
                (`(,root ,build ,sources) (emacs-cpp-refactor--project))
                (roots (delete-dups (list (directory-file-name root)
                                          (directory-file-name (file-truename root)))))
-               (list (emacs-cpp-refactor--write-sources build sources))
+               (list (expand-file-name emacs-cpp-refactor-namespace-sources-file build))
                (buffer
-                (emacs-cpp-refactor--run
-                 root
-                 `(,program ,(concat "-old_namespace=" old) ,(concat "-new_namespace=" new)
-                   ;; Only the project's files, never a library header with the namespace.
-                   ,(concat "-file_pattern=^("
-                            (mapconcat #'emacs-cpp-refactor--ere-quote roots "|") ")/")
-                   ;; No -style: the tool takes it as its fallback style too, where
-                   ;; `file' is refused and the clean-up skipped; it formats its edits
-                   ;; in LLVM style.
-                   "-i" "-p" ,build ,(concat "@" list))
-                 nil nil
-                 (lambda () (emacs-cpp-refactor--namespace-uses root old new)))))
+                ;; The list is written once an earlier run in the buffer is gone:
+                ;; that run's end removes the file of the same name (T-240).
+                (let* ((setup compilation-process-setup-function)
+                       (compilation-process-setup-function
+                        (lambda ()
+                          (when setup (funcall setup))
+                          (emacs-cpp-refactor--write-sources build sources))))
+                  (emacs-cpp-refactor--run
+                   root
+                   `(,program ,(concat "-old_namespace=" old)
+                     ,(concat "-new_namespace=" new)
+                     ;; Only the project's files, never a library header with the namespace.
+                     ,(concat "-file_pattern=^("
+                              (mapconcat #'emacs-cpp-refactor--ere-quote roots "|") ")/")
+                     ;; No -style: the tool takes it as its fallback style too, where
+                     ;; `file' is refused and the clean-up skipped; it formats its edits
+                     ;; in LLVM style.
+                     "-i" "-p" ,build ,(concat "@" list))
+                   nil nil
+                   (lambda () (emacs-cpp-refactor--namespace-uses root old new))))))
     ;; The list goes with the run, whatever its end (D-253).
     (with-current-buffer buffer
       (add-hook 'compilation-finish-functions
