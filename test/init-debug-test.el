@@ -512,6 +512,43 @@ past it; with them it stops, and a line names both spellings."
               (should (= 2 (length (split-string logged "go to the debugger as"))))))
         (delete-file (directory-file-name link))))))
 
+(ert-deftest init-debug-prefixes-decided-before-the-build-only ()
+  "D-266, T-242: dape calls the preparation again after the build, from the
+compilation buffer, whose directory may be spelled otherwise than the buffer dape
+was called from.  The prefixes are decided in the call before the build only: when
+its spellings were equal, the call after the build sets none and says nothing."
+  (init-test--load)
+  (require 'dape)
+  (init-debug-test--with-project init-debug-test--files
+    (should (eql 0 (call-process-shell-command (emacs-cpp-presets-configure-command))))
+    (let ((link (concat (directory-file-name root) "-link/")))
+      (make-symbolic-link (directory-file-name root) (directory-file-name link))
+      (unwind-protect
+          (let* ((messages-start (with-current-buffer (messages-buffer) (point-max)))
+                 ;; CMake's spelling of the project (on the Mac `/tmp' where Emacs
+                 ;; says `/private/tmp'): called from under it, the spellings agree.
+                 (cmake (file-name-as-directory
+                         (car (emacs-cpp-presets-targets
+                               (emacs-cpp-debug--build-dir root)))))
+                 (before (let ((default-directory (expand-file-name "src/" cmake)))
+                           (emacs-cpp-debug--prepare-build
+                            (list 'command-cwd root
+                                  :program (expand-file-name "build/debug/toy" root)))))
+                 (after (let ((default-directory link))
+                          ;; Spelled otherwise: a first call from here sets prefixes.
+                          (should (emacs-cpp-debug-path-prefixes root))
+                          (emacs-cpp-debug--prepare-build (copy-tree before)))))
+            (should (plist-get before 'compile))
+            (should-not (plist-member before 'prefix-local))
+            (should (equal (plist-get after 'compile) (plist-get before 'compile)))
+            (should-not (plist-member after 'prefix-local))
+            (should-not (plist-member after 'prefix-remote))
+            (should-not (string-match-p "go to the debugger as"
+                                        (with-current-buffer (messages-buffer)
+                                          (buffer-substring messages-start
+                                                            (point-max))))))
+        (delete-file (directory-file-name link))))))
+
 (ert-deftest init-debug-lldb-preset-through-a-link ()
   (init-test--load)
   (unless (ignore-errors (emacs-cpp-debug-lldb-dap))

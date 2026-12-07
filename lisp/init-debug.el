@@ -258,11 +258,15 @@ written (T-230), so dape's prefixes map one onto the other (D-266)."
   "Return CONFIG with the build of its program (dape's `fn' for `lldb-preset').
 dape calls this again after the build, so it sets the command, never appends.
 When the project is spelled two ways it also sets dape's `prefix-local' and
-`prefix-remote' and says so, unless they are set already (D-266)."
-  (let ((root (plist-get config 'command-cwd)))
+`prefix-remote' and says so, unless they are set already (D-266).  It decides
+them in the call before the build only: dape's call after it runs in the
+compilation buffer, whose directory is the project's true root (T-242)."
+  (let ((root (plist-get config 'command-cwd))
+        (after-build (plist-member config 'compile)))
     (setq config (plist-put config 'compile
                             (emacs-cpp-debug-build-command root (plist-get config :program))))
-    (unless (or (plist-member config 'prefix-local) (plist-member config 'prefix-remote))
+    (unless (or after-build
+                (plist-member config 'prefix-local) (plist-member config 'prefix-remote))
       (when-let* ((prefixes (emacs-cpp-debug-path-prefixes root)))
         (message "emacs-cpp: breakpoints under %s go to the debugger as %s, the build's \
 spelling (D-266)" (car prefixes) (cdr prefixes))

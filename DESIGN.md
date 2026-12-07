@@ -2069,6 +2069,9 @@ the commands work on CTest's tests, never a framework's.
   2026-12-07 (T-232): `emacs-cpp-debug-path-prefixes`, `emacs-cpp-debug--prepare-build`
   (prefixes already in a configuration are kept); ERT: a session through a link stops
   at its breakpoint with `lldb-preset` on the Mac, `gdb-preset` on Arch (H-51).
+  Corrected 2026-12-07 (T-242, review 0185 L#5): the prefixes are decided in the call
+  before the build only; dape's call after it runs in the compilation buffer, whose
+  directory is the true root, and set them where the spellings had been equal.
 - DECIDED D-254 (owner 2026-12-07: "(c) Message after 10 s" for O-124; T-200, D-069):
   dape's launch and attach keep upstream's wait without a limit; a dape patch file shows
   a message after 10 s without an answer, naming `C-x C-a q` (`dape-quit`), tested with
