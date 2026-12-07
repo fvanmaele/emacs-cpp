@@ -696,6 +696,8 @@ Known defects: none yet (nothing built).
   placed and, if a patch causes it, removed. Case against: the first answer comes as
   late as the shard load (at most 2.9 s on RMO; Arch and deal.II UNVERIFIED); a patch
   of the cross-file answer paths stock leaves alone.
+  (c) placed 2026-12-07: not the patches; on one copy and index the patched and the
+  unpatched binary load the shards alike, 0173's gap compared two copies (T-225, 0178).
 - DECIDED D-251 (owner 2026-12-07: "(a) Read in config" for O-121; T-187): navigation
   from the index asks the compile database inside the file's config context (the
   includer's for a header), as the background index does. Case against: a config
