@@ -4,8 +4,9 @@
 #
 #   packaging/clangd-index-nav/build-arch.sh [MAKEPKG_FLAG...]
 #
-# First `makepkg --verifysource': the pinned tarball downloaded if missing, every
-# source checked against the PKGBUILD's sha256sums. Then others.sh removes what builds
+# First `makepkg --verifysource -f': the pinned tarball downloaded if missing, every
+# source checked against the PKGBUILD's sha256sums (-f: makepkg's already-built check
+# runs before it and exits 13 when the pin's package archive exists; T-243). Then others.sh removes what builds
 # of other versions left (their trees, tarballs, package archives, and src/build when
 # configured from another tree, which cmake would refuse), as build-macos.sh does on
 # the Mac (T-170, T-220). Then makepkg with the given flags (-si installs). A failed
@@ -18,7 +19,7 @@ die() { printf 'build-arch: %s\n' "$*" >&2; exit 1; }
 
 command -v makepkg >/dev/null 2>&1 || die "makepkg not found: Arch Linux only (D-027)"
 cd "$here"
-makepkg --verifysource || die "makepkg --verifysource failed; nothing removed"
+makepkg --verifysource -f || die "makepkg --verifysource failed; nothing removed"
 echo "== Other LLVM versions"
 sh "$here/others.sh" --remove
 exec makepkg "$@"

@@ -195,7 +195,9 @@ leftovers check passes."
 
 (ert-deftest build-clangd-arch-verifies-before-removing ()
   "T-220: build-arch.sh runs makepkg --verifysource, then removes other versions'
-files, then makepkg with its own arguments; a failed check removes nothing."
+files, then makepkg with its own arguments; a failed check removes nothing.
+T-243: the check passes -f, since makepkg's already-built check runs first and
+exits 13 when the pin's package archive exists (the stub layout holds it)."
   (dolist (verify-exit '(0 1))
     (let ((root (file-name-as-directory (make-temp-file "build-clangd-test" t))))
       (unwind-protect
@@ -211,7 +213,10 @@ files, then makepkg with its own arguments; a failed check removes nothing."
             (write-region "#!/bin/sh
 if [ -e src/llvm-project-1.0.0.src ]; then old=yes; else old=no; fi
 echo \"$* old=$old\" >> \"$STUB_LOG\"
-case $1 in --verifysource) exit \"$STUB_VERIFY_EXIT\" ;; esac
+case $1 in --verifysource)
+  case \" $* \" in *\" -f \"*) ;; *)
+    [ -e clangd-index-nav-2.0.0-3-x86_64.pkg.tar.zst ] && exit 13 ;; esac
+  exit \"$STUB_VERIFY_EXIT\" ;; esac
 " nil (expand-file-name "makepkg" bin))
             (set-file-modes (expand-file-name "makepkg" bin) #o755)
             (let ((result (build-clangd-test--run
@@ -221,8 +226,8 @@ case $1 in --verifysource) exit \"$STUB_VERIFY_EXIT\" ;; esac
                                (insert-file-contents log)
                                (buffer-string))
                              (if (eql verify-exit 0)
-                                 "--verifysource old=yes\n-si old=no\n"
-                               "--verifysource old=yes\n")))
+                                 "--verifysource -f old=yes\n-si old=no\n"
+                               "--verifysource -f old=yes\n")))
               (dolist (path build-clangd-test--other-versions)
                 (should (eq (and (build-clangd-test--exists top path) t)
                             (eql verify-exit 1))))
