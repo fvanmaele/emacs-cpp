@@ -4,9 +4,10 @@
 # extracted tree, a tarball or a tarball's partial download (.part, T-244) under
 # packaging/<dir> or packaging/<dir>/src whose name carries another version is a
 # leftover, and so is any tarball directly in packaging/, where nothing builds. So is
-# a package archive (makepkg's *.pkg.tar.*) of another pkgver-pkgrel, and under indexes/ a library's sources, build directory or log of a
-# version its LIBRARY.stamp does not name, a .dex.part a failed build left, or the
-# directory a killed build kept the previous sources in (.LIBRARY-aside.*) (T-196).
+# a package archive (makepkg's *.pkg.tar.*) of another pkgver-pkgrel, and under
+# indexes/ a library's sources, build directory or log of a version its LIBRARY.stamp
+# does not name, a .dex.part a failed build left, or the directory a killed build kept
+# the previous sources in (.LIBRARY-aside.*) (T-196).
 # Prints each with its size (du) and exits 1; read-only.
 # Run from the repository root (`make leftovers-check`).
 set -u
