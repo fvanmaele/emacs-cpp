@@ -1,0 +1,82 @@
+T-179: the ClangdTests case proposed with the finding; fails on pkgrel 11
+(patches 0001 - 0028). Apply with `patch -Np1` in the extracted LLVM tree.
+See packaging/clangd-index-nav/next/README.md.
+
+--- a/clang-tools-extra/clangd/unittests/BackgroundIndexTests.cpp
++++ b/clang-tools-extra/clangd/unittests/BackgroundIndexTests.cpp
+@@ -748,6 +748,75 @@
+   EXPECT_TRUE(Limited->HasMore);
+ }
+ 
++TEST(NavigationFromShard, HeaderShardFollowsAChangedHeaderItIncludes) {
++  // T-179: a header's shard holds references resolved against the headers it
++  // includes. foo.h changed while clangd was not running; mid.h did not. The
++  // reindex of A.cc rewrites foo.h's shard and A.cc's, but mid.h's still says
++  // f(1) calls f(long).
++  MockFS FS;
++  llvm::StringMap<std::string> Storage;
++  size_t CacheHits = 0;
++  MemoryShardStorage MSS(Storage, CacheHits);
++  std::string MainPath = testPath("root/A.cc");
++  std::string MidPath = testPath("root/mid.h");
++  std::string FooPath = testPath("root/foo.h");
++  Annotations Mid(R"cpp(
++    #pragma once
++    #include "foo.h"
++    inline int y() { return $call^f(1); }
++  )cpp");
++  FS.Files[FooPath] = "#pragma once\nint f(long);\n";
++  FS.Files[MidPath] = Mid.code();
++  FS.Files[MainPath] = "#include \"mid.h\"\nint z = y();\n";
++  tooling::CompileCommand Cmd;
++  Cmd.Filename = MainPath;
++  Cmd.Directory = testPath("root");
++  Cmd.CommandLine = {"clang++", MainPath};
++  {
++    OverlayCDB CDB(/*Base=*/nullptr);
++    BackgroundIndex Idx(FS, CDB, [&](llvm::StringRef) { return &MSS; },
++                        BackgroundIndex::Options{});
++    CDB.setCompileCommand(MainPath, Cmd);
++    ASSERT_TRUE(Idx.blockUntilIdleForTest());
++  }
++  // f(1) now calls f(int), another symbol, declared a line lower.
++  Annotations Foo("#pragma once\n\nint $decl[[f]](int);\n");
++  FS.Files[FooPath] = Foo.code();
++
++  OverlayCDB CDB(/*Base=*/nullptr);
++  BackgroundIndex Idx(FS, CDB, [&](llvm::StringRef) { return &MSS; },
++                      BackgroundIndex::Options{});
++  CDB.setCompileCommand(MainPath, Cmd);
++  ASSERT_TRUE(Idx.waitForLoadedShards(giveUpAfter(std::chrono::seconds(10))));
++  ASSERT_TRUE(Idx.blockUntilIdleForTest());
++  auto Until = std::chrono::steady_clock::now() + std::chrono::seconds(10);
++  while (!Idx.reindexPending(MainPath).empty() &&
++         std::chrono::steady_clock::now() < Until)
++    std::this_thread::sleep_for(std::chrono::milliseconds(10));
++  ASSERT_EQ(Idx.reindexPending(MainPath), "");
++
++  auto FooShard = MSS.loadShard(FooPath);
++  ASSERT_TRUE(FooShard && FooShard->Symbols);
++  std::optional<SymbolID> FInt;
++  for (const Symbol &S : *FooShard->Symbols)
++    if (S.Name == "f")
++      FInt = S.ID;
++  ASSERT_TRUE(FInt);
++  auto MidShard = Idx.loadShard(MidPath);
++  ASSERT_TRUE(MidShard);
++  // The symbol mid.h's shard names at the call is f(int).
++  EXPECT_THAT(symbolsAtFromShard(*MidShard, MidPath, Mid.code(),
++                                 Mid.point("call")),
++              ElementsAre(*FInt));
++  // And the answer, if the index path gives one, is f(int)'s declaration.
++  if (auto Answer = locateSymbolFromShard(*MidShard, MidPath, Mid.code(),
++                                          Mid.point("call"), &Idx)) {
++    ASSERT_EQ(Answer->size(), 1u);
++    EXPECT_EQ((*Answer)[0].ID, *FInt);
++    EXPECT_EQ((*Answer)[0].PreferredDeclaration.range, Foo.range("decl"));
++  }
++}
++
+ TEST(NavigationFromShard, SymbolsWithoutLocationAnswerNothing) {
+   // An index answer with no location would win the race against the AST's
+   // and show nothing; it must leave the answer to the AST.

@@ -3307,6 +3307,76 @@ list is offered when the owner asks where things stand.
   the Mac. Nothing on Arch. Findings in; O-92 -> D-210.
 
 ## Open questions ledger (LIVING)
+- O-117 (OPEN 2026-12-07; T-182, D-026, S26, 0170): `M-.` on a pure virtual method's
+  declaration: stock answers the method and its overrides (`XRefs.cpp`,
+  `isPureVirtual`, clangd's D92299), so the cursor moves; the index path answers the
+  method alone and the cursor stays. ClangdTests
+  `PureVirtualDeclarationListsItsOverrides` (`next/T-182-test.patch`): 1 target against
+  the parse's 2. Options:
+  (a) the index path adds the `OverriddenBy` relations' methods at a method's own
+  declaration when the index holds no definition of it. Against: the index does not
+  record `= 0`, so a virtual method defined in a file the index lacks also lists its
+  overrides where stock jumps to it; one more rule beside stock's.
+  (b) the index path answers nothing at a method's declaration that has overrides; the
+  parse answers. Against: `M-.` there waits for the parse (stock's time, seconds on RMO
+  when the file was just opened).
+  Recommendation: (b): stock's answer exactly, and a declaration is rarely where
+  `M-.` starts.
+- O-116 (OPEN 2026-12-07; T-181, D-212, 0170): at a constructor call (`Abc(1)`, `new
+  Abc`, `Abc{}`) the shard records the class and the constructor at the same range; the
+  index path answers both, stock the class alone; references from there add the
+  constructor's references, also unspelled ones (a variable's name, `make_unique`).
+  ClangdTests `ConstructorCallsMatchTheAST` (`next/T-181-test.patch`): two targets
+  against the parse's one at all three calls. Options:
+  (a) the index path drops a constructor where another symbol is referenced at the same
+  range (the class at a call, the variable at `Abc a(1)`). Against: a rule over index
+  data that must match stock's choice in every form (`make_unique`, a conversion, a
+  base initializer: UNVERIFIED beyond the three tested).
+  (b) the index path answers nothing where a constructor shares a range with another
+  symbol; the parse answers. Against: every constructor call waits for the parse,
+  and they are among the commonest `M-.` sites in C++.
+  Recommendation: (a), with (b) as the fallback for a form the tests show differs.
+- O-115 (OPEN 2026-12-07; T-180, D-026, 0170): navigation from the index answers when the
+  draft equals the stored file (patches 0001, 0002), but takes locations from clangd's
+  merged index, where the file's last parse (the dynamic index) wins. After an undo or a
+  checkout back to the stored content, until the reparse ends, `M-.` and `M-?` answer
+  the previous draft's lines. ClangdTests `DraftBackAtTheStoredContentAnswersItsLines`
+  (`next/T-180-test.patch`): the definition at line 3 against the file's line 2.
+  Options:
+  (a) the index path takes the current file's locations from the shard, other files'
+  from the merged index. Against: two sources per answer in patch 0001's path; the
+  ordering of the merged results kept by hand.
+  (b) the index path answers only when the file's last parse was of the current draft
+  (or there was none); else the parse answers. Against: after an undo, `M-.` waits for
+  the reparse (stock's time); the server tracks the version its index last saw.
+  Recommendation: (b): the window is a reparse long, and the parse's answer is right.
+- O-114 (OPEN 2026-12-07; T-179, D-217, 0170): a header opened directly answers from its
+  shard; when a header it includes changed (`f(long)` to `f(int)`), the TU's reindex
+  rewrites the changed header's shard and the main file's (patch 0022), not the
+  unchanged header's (`BackgroundIndex::update` writes a header only when its digest
+  changed), so its references name the old symbol, across sessions, until the header
+  itself changes. ClangdTests `HeaderShardFollowsAChangedHeaderItIncludes`
+  (`next/T-179-test.patch`): mid.h's shard names `f(long)`. Options:
+  (a) a reindexed TU also rewrites the shards of its files that include a changed file,
+  directly or not (the TU's include graph). Against: more shard writes per reindex
+  (every header above the changed one, up to the TU's whole tree for a widely included
+  header: RMO's cost UNVERIFIED).
+  (b) navigation from a header's shard checks the header's include closure for a
+  changed file and leaves stale ones to the parse. Against: a closure walk per query;
+  the stale shard stays stale for the next session.
+  (c) as today. Against: wrong answers without a sign, with no time limit.
+  Recommendation: (a): it fixes the data where it is written.
+- O-113 (OPEN 2026-12-07; T-178, D-213, 0170): workspace symbols with mid-word matches
+  (patch 0019, queries of 3 or more characters) compare the query with the name
+  without `~` and template arguments, but the query keeps them: `~Vector` and
+  `Holder<Vec` find nothing, where the plain fuzzy match found the destructor and the
+  constructor. ClangdTests `MiddleMatchKeepsDestructorsAndTemplateArguments`
+  (`next/T-178-test.patch`): empty against one result each. Options:
+  (a) a query holding `~` or `<` is matched as without mid-word matches (the fuzzy
+  match over the full name). Against: no mid-word matches for such a query.
+  (b) the query loses `~` and `<...>` as the name does. Against: `~Vector` then lists
+  the class and its destructor alike; what the `~` asked for is dropped.
+  Recommendation: (a): such a query names the whole name, and before 0019 it worked.
 - O-112 (OPEN 2026-12-07; T-194, D-153, D-163, S20): the reverter's buffer state
   (`emacs-cpp-reverter--root`, `--stale`, `--answered` in `lisp/emacs-cpp-reverter.el`)
   is buffer-local, not permanent: a major-mode change without a file visit (`M-x

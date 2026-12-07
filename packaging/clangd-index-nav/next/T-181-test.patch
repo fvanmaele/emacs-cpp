@@ -1,0 +1,78 @@
+T-181: the ClangdTests case proposed with the finding; fails on pkgrel 11
+(patches 0001 - 0028). Apply with `patch -Np1` in the extracted LLVM tree.
+See packaging/clangd-index-nav/next/README.md.
+
+--- a/clang-tools-extra/clangd/unittests/BackgroundIndexTests.cpp
++++ b/clang-tools-extra/clangd/unittests/BackgroundIndexTests.cpp
+@@ -748,6 +748,71 @@
+   EXPECT_TRUE(Limited->HasMore);
+ }
+ 
++TEST(NavigationFromShard, ConstructorCallsMatchTheAST) {
++  // T-181: at a constructor call the shard records the class and the
++  // constructor at the same range; stock answers one target there.
++  Annotations Header(R"cpp(
++    #pragma once
++    struct Abc {
++      Abc();
++      Abc(int);
++    };
++  )cpp");
++  Annotations Main(R"cpp(
++    #include "abc.h"
++    void use() {
++      $call^Abc(1);
++      delete new $new^Abc;
++      $brace^Abc{};
++    }
++  )cpp");
++  std::string MainPath = testPath("root/A.cc");
++  MockFS FS;
++  FS.Files[testPath("root/abc.h")] = Header.code();
++  FS.Files[MainPath] = Main.code();
++  llvm::StringMap<std::string> Storage;
++  size_t CacheHits = 0;
++  MemoryShardStorage MSS(Storage, CacheHits);
++  OverlayCDB CDB(/*Base=*/nullptr);
++  BackgroundIndex Idx(FS, CDB, [&](llvm::StringRef) { return &MSS; },
++                      BackgroundIndex::Options{});
++  tooling::CompileCommand Cmd;
++  Cmd.Filename = MainPath;
++  Cmd.Directory = testPath("root");
++  Cmd.CommandLine = {"clang++", MainPath};
++  CDB.setCompileCommand(MainPath, Cmd);
++  ASSERT_TRUE(Idx.blockUntilIdleForTest());
++  auto Shard = Idx.loadShard(MainPath);
++  ASSERT_TRUE(Shard);
++  TestTU TU;
++  TU.Filename = "root/A.cc";
++  TU.Code = Main.code().str();
++  TU.AdditionalFiles["root/abc.h"] = Header.code().str();
++  ParsedAST AST = TU.build();
++  auto IDs = [](const std::vector<LocatedSymbol> &L) {
++    std::vector<SymbolID> V;
++    for (const auto &S : L)
++      V.push_back(S.ID);
++    llvm::sort(V);
++    return V;
++  };
++  for (llvm::StringRef Point : {"call", "new", "brace"}) {
++    SCOPED_TRACE(Point);
++    auto FromShard = locateSymbolFromShard(*Shard, MainPath, Main.code(),
++                                           Main.point(Point), &Idx);
++    auto FromAST = locateSymbolAt(AST, Main.point(Point), &Idx);
++    // No answer lets the AST answer; an answer must be the AST's.
++    if (FromShard)
++      EXPECT_EQ(IDs(*FromShard), IDs(FromAST));
++    auto RefsFromShard = findReferencesFromShard(
++        *Shard, MainPath, Main.code(), Main.point(Point), 0, &Idx);
++    auto RefsFromAST = findReferences(AST, Main.point(Point), 0, &Idx);
++    if (RefsFromShard)
++      EXPECT_EQ(RefsFromShard->References.size(),
++                RefsFromAST.References.size());
++  }
++}
++
+ TEST(NavigationFromShard, SymbolsWithoutLocationAnswerNothing) {
+   // An index answer with no location would win the race against the AST's
+   // and show nothing; it must leave the answer to the AST.

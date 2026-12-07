@@ -1,0 +1,56 @@
+T-182: the ClangdTests case proposed with the finding; fails on pkgrel 11
+(patches 0001 - 0028). Apply with `patch -Np1` in the extracted LLVM tree.
+See packaging/clangd-index-nav/next/README.md.
+
+--- a/clang-tools-extra/clangd/unittests/BackgroundIndexTests.cpp
++++ b/clang-tools-extra/clangd/unittests/BackgroundIndexTests.cpp
+@@ -748,6 +748,49 @@
+   EXPECT_TRUE(Limited->HasMore);
+ }
+ 
++TEST(NavigationFromShard, PureVirtualDeclarationListsItsOverrides) {
++  // T-182: stock answers a pure virtual method's declaration with the method
++  // and its overrides (clangd's D92299), so M-. moves; the index path answers
++  // the method alone.
++  Annotations Main(R"cpp(
++    struct Base {
++      virtual void $decl^f() = 0;
++    };
++    struct Derived : Base {
++      void f() override;
++    };
++    void Derived::f() {}
++  )cpp");
++  std::string MainPath = testPath("root/A.cc");
++  MockFS FS;
++  FS.Files[MainPath] = Main.code();
++  llvm::StringMap<std::string> Storage;
++  size_t CacheHits = 0;
++  MemoryShardStorage MSS(Storage, CacheHits);
++  OverlayCDB CDB(/*Base=*/nullptr);
++  BackgroundIndex Idx(FS, CDB, [&](llvm::StringRef) { return &MSS; },
++                      BackgroundIndex::Options{});
++  tooling::CompileCommand Cmd;
++  Cmd.Filename = MainPath;
++  Cmd.Directory = testPath("root");
++  Cmd.CommandLine = {"clang++", MainPath};
++  CDB.setCompileCommand(MainPath, Cmd);
++  ASSERT_TRUE(Idx.blockUntilIdleForTest());
++  auto Shard = Idx.loadShard(MainPath);
++  ASSERT_TRUE(Shard);
++  TestTU TU;
++  TU.Filename = "root/A.cc";
++  TU.Code = Main.code().str();
++  ParsedAST AST = TU.build();
++  auto FromAST = locateSymbolAt(AST, Main.point("decl"), &Idx);
++  ASSERT_EQ(FromAST.size(), 2u);
++  auto FromShard = locateSymbolFromShard(*Shard, MainPath, Main.code(),
++                                         Main.point("decl"), &Idx);
++  // No answer lets the AST answer; an answer must list the override too.
++  if (FromShard)
++    EXPECT_EQ(FromShard->size(), FromAST.size());
++}
++
+ TEST(NavigationFromShard, SymbolsWithoutLocationAnswerNothing) {
+   // An index answer with no location would win the race against the AST's
+   // and show nothing; it must leave the answer to the AST.
