@@ -3307,6 +3307,20 @@ list is offered when the owner asks where things stand.
   the Mac. Nothing on Arch. Findings in; O-92 -> D-210.
 
 ## Open questions ledger (LIVING)
+- O-125 (OPEN 2026-12-07; T-186, D-213): a workspace symbol query with a qualifier
+  (no leading `::`) returns up to 5 times its `:limit`: stock clangd asks the index for
+  5 times the limit, so that the qualifier's check after the index leaves enough, and
+  keeps as many (unpatched 23.1.5, `getWorkspaceSymbols`). With D-213's 10000 `C-c l
+  s` may list 50000 symbols; D-213's case against says 10000. Options:
+  (a) D-213's case against corrected to 50000, clangd unchanged. Against: a list five
+  times as long as asked for, to sort and show in Emacs (the cost UNVERIFIED).
+  (b) a clangd patch: the index still asked for 5 times the limit, the results cut at
+  the limit. Against: changes stock's answer to every qualified query (100 instead of
+  500 at clangd's default limit); one more patch to carry.
+  (c) Emacs sends 2000 for such queries (5 times: 10000). Against: the index's matches
+  are cut at 10000 before the qualifier's check, D-213's reason for 10000; a short
+  qualifier on deal.II could come back thinner.
+  Recommendation: (b), with D-213's text corrected.
 - O-124 (OPEN 2026-12-07; T-200, D-069): dape (d4c2a11) waits for a launch or attach
   answer without a limit (upstream: an adapter may answer only after compiling). With
   an adapter that never answers, the session waits silently, state `starting`;
