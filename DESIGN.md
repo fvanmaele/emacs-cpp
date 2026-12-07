@@ -3307,6 +3307,20 @@ list is offered when the owner asks where things stand.
   the Mac. Nothing on Arch. Findings in; O-92 -> D-210.
 
 ## Open questions ledger (LIVING)
+- O-124 (OPEN 2026-12-07; T-200, D-069): dape (d4c2a11) waits for a launch or attach
+  answer without a limit (upstream: an adapter may answer only after compiling). With
+  an adapter that never answers, the session waits silently, state `starting`;
+  `C-x C-a q` ends it in 3.2 s, the tool bar's Stop in 10.2 s. Options:
+  (a) as upstream; the keys written in DESIGN 9. Against: a silent wait, against the
+  config's fail-loudly rule; the owner has to know the key.
+  (b) a limit on launch and attach (a dape patch file, D-069; for example 30 s, then
+  dape's own "Request timeout" warning and the session killed). Against: kills an
+  adapter that answers late on purpose (lldb-dap's attach with `waitFor`; the shipped
+  gdb and lldb configurations answer at once, UNVERIFIED for lldb-dap).
+  (c) the wait kept, a message after 10 s without an answer naming `C-x C-a q` (a dape
+  patch file, D-069, tested with a stub adapter). Against: one more patch to rebase
+  at each dape bump.
+  Recommendation: (c).
 - O-123 (OPEN 2026-12-07; T-201, D-097): `C-c l N` passes every source of the
   database to `sh -c` in one argument; Linux refuses one argument over 131072 bytes.
   deal.II's own list is about 27 KiB (420 sources); a database above about 1200
