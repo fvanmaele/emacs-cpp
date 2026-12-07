@@ -1,0 +1,138 @@
+From 3678ed7ac2413e5d053a4764a4596b66c1ef7a43 Mon Sep 17 00:00:00 2001
+From: Ferdinand Vanmaele <ferdinand-joseph.vanmaele@uni-a.de>
+Date: Mon, 7 Dec 2026 10:01:06 +0100
+Subject: [PATCH] [clangd] workspace/symbol: a query holding `~` or `<` without
+ mid-word matches
+
+Mid-word matches compare the query with the symbol's name without a
+destructor's `~` and without template arguments (identifierOf()), but the
+query kept them: `~Vector` and `Holder<Vec` found nothing, where the fuzzy
+match over the full name finds the destructor and the constructor. Such a
+query is now matched as without mid-word matches, over the full name
+(emacs-cpp T-178, D-243). A mid-word query for an operator holding `<`
+("tor<<") finds nothing now; "operator<" and queries without `<` still
+find operators.
+
+Tests: MiddleMatchKeepsDestructorsAndTemplateArguments;
+MiddleMatchOperators changed to the new behaviour.
+---
+ clang-tools-extra/clangd/FindSymbols.cpp      |  6 ++-
+ clang-tools-extra/clangd/FindSymbols.h        |  4 +-
+ clang-tools-extra/clangd/Protocol.h           |  5 ++-
+ .../clangd/unittests/FindSymbolsTests.cpp     | 38 +++++++++++++++++--
+ 4 files changed, 46 insertions(+), 7 deletions(-)
+
+diff --git a/clang-tools-extra/clangd/FindSymbols.cpp b/clang-tools-extra/clangd/FindSymbols.cpp
+index b5aeed3..6f3f06f 100644
+--- a/clang-tools-extra/clangd/FindSymbols.cpp
++++ b/clang-tools-extra/clangd/FindSymbols.cpp
+@@ -311,7 +311,11 @@ getWorkspaceSymbols(llvm::StringRef Query, int Limit,
+ 
+   FuzzyFindRequest Req;
+   Req.Query = std::string(Names.second);
+-  Req.MiddleMatch = Opts.MiddleMatch;
++  // Mid-word matches compare the query with the name without a destructor's
++  // `~` and without template arguments; a query holding `~` or `<` asks for
++  // them, so it is matched as without mid-word matches, over the full name.
++  if (Req.Query.find_first_of("~<") == std::string::npos)
++    Req.MiddleMatch = Opts.MiddleMatch;
+ 
+   // FuzzyFind doesn't want leading :: qualifier.
+   auto HasLeadingColons = Names.first.consume_front("::");
+diff --git a/clang-tools-extra/clangd/FindSymbols.h b/clang-tools-extra/clangd/FindSymbols.h
+index bf3b198..0c82ca8 100644
+--- a/clang-tools-extra/clangd/FindSymbols.h
++++ b/clang-tools-extra/clangd/FindSymbols.h
+@@ -49,7 +49,9 @@ struct WorkspaceSymbolOptions {
+   /// Queries of at least this many characters (3 or more) also match inside
+   /// a word ("ector" finds "TangentVector"), in a second tier with the fuzzy
+   /// matches scattered over word starts, ranked after every match that runs
+-  /// contiguously from a word start (TieredMatch, FuzzyMatch.h). 0 means off.
++  /// contiguously from a word start (TieredMatch, FuzzyMatch.h). A query
++  /// holding `~` or `<` is matched without them, by the fuzzy match over the
++  /// full name. 0 means off.
+   unsigned MiddleMatch = 0;
+ };
+ 
+diff --git a/clang-tools-extra/clangd/Protocol.h b/clang-tools-extra/clangd/Protocol.h
+index 6c18c4e..0e2bf3a 100644
+--- a/clang-tools-extra/clangd/Protocol.h
++++ b/clang-tools-extra/clangd/Protocol.h
+@@ -1259,8 +1259,9 @@ struct WorkspaceSymbolParams {
+   /// Mid-word matches: a symbol whose name contains the query, in any case
+   /// ("ector" finds "TangentVector"), for queries of at least this many
+   /// characters, ranked with the fuzzy matches scattered over word starts
+-  /// after every match that runs contiguously from a word start. 0 (or null)
+-  /// means off; 1, 2 and negative values are an error (shorter queries match
++  /// after every match that runs contiguously from a word start; not for a
++  /// query holding `~` or `<` (a destructor, template arguments, an
++  /// operator). 0 (or null) means off; 1, 2 and negative values are an error (shorter queries match
+   /// too much anywhere). Clangd extension (emacs-cpp), announced as
+   /// workspaceSymbolMatchesProvider.middleMatch: 3, the least threshold.
+   int middleMatch = 0;
+diff --git a/clang-tools-extra/clangd/unittests/FindSymbolsTests.cpp b/clang-tools-extra/clangd/unittests/FindSymbolsTests.cpp
+index efb8d26..70c7c12 100644
+--- a/clang-tools-extra/clangd/unittests/FindSymbolsTests.cpp
++++ b/clang-tools-extra/clangd/unittests/FindSymbolsTests.cpp
+@@ -244,6 +244,34 @@ TEST(WorkspaceSymbols, MiddleMatch) {
+   EXPECT_THAT(getSymbols(TU, "ector", 0, Middle), ElementsAre(qName("Ector")));
+ }
+ 
++TEST(WorkspaceSymbols, MiddleMatchKeepsDestructorsAndTemplateArguments) {
++  // T-178 (review 0156, emacs-cpp): mid-word matches compare the query with the
++  // name without `~` and `<...>` (patch 0019), but the query keeps them: a
++  // destructor or a written template argument found without mid-word matches
++  // is lost with them.
++  TestTU TU;
++  TU.Code = R"cpp(
++      struct Vector { ~Vector(); };
++      template <typename VectorType> struct Holder { Holder(); };
++      )cpp";
++  WorkspaceSymbolOptions Middle;
++  Middle.MiddleMatch = 3;
++  auto Names = [](const std::vector<SymbolInformation> &R) {
++    std::vector<std::string> V;
++    for (const auto &S : R)
++      V.push_back(S.containerName + "::" + S.name);
++    return V;
++  };
++  for (llvm::StringRef Query : {"~Vector", "Holder<Vec"}) {
++    SCOPED_TRACE(Query);
++    auto Plain = Names(getSymbols(TU, Query));
++    ASSERT_FALSE(Plain.empty());
++    auto WithMiddle = Names(getSymbols(TU, Query, 0, Middle));
++    for (const auto &Name : Plain)
++      EXPECT_THAT(WithMiddle, Contains(Name));
++  }
++}
++
+ TEST(WorkspaceSymbols, MiddleMatchTiers) {
+   TestTU TU;
+   TU.Code = R"cpp(
+@@ -276,7 +304,10 @@ TEST(WorkspaceSymbols, MiddleMatchTiers) {
+ }
+ 
+ TEST(WorkspaceSymbols, MiddleMatchOperators) {
+-  // An operator's `<` is its name, not template arguments.
++  // An operator's `<` is its name, not template arguments: a query without
++  // `<` matches it mid-word. A query holding `<` is matched without mid-word
++  // matches (MiddleMatchKeepsDestructorsAndTemplateArguments), an operator's
++  // too: "tor<<" finds nothing, "operator<" the operator.
+   TestTU TU;
+   TU.Code = R"cpp(
+       struct S {};
+@@ -285,8 +316,9 @@ TEST(WorkspaceSymbols, MiddleMatchOperators) {
+       )cpp";
+   WorkspaceSymbolOptions Middle;
+   Middle.MiddleMatch = 3;
+-  EXPECT_THAT(getSymbols(TU, "tor<<", 0, Middle),
+-              ElementsAre(qName("operator<<")));
++  EXPECT_THAT(getSymbols(TU, "erator", 0, Middle),
++              UnorderedElementsAre(qName("operator<"), qName("operator<<")));
++  EXPECT_THAT(getSymbols(TU, "tor<<", 0, Middle), IsEmpty());
+   EXPECT_THAT(getSymbols(TU, "operator<", 0, Middle),
+               Contains(qName("operator<")));
+ }
+-- 
+2.56.1
+

@@ -37,7 +37,9 @@
 # T-216); the file status notes that wait and a guessed command (0028, D-238, T-217);
 # comments, the middle-match capability as 3, the reindex log's count and the include
 # graph only when a shard is stale (0029, T-190); tests for untested paths (0030,
-# T-189).
+# T-189);
+# a workspace/symbol query holding `~` or `<` without mid-word matches (0031, D-243,
+# T-178).
 # Also
 # clangd-indexer, from the same tree, so that a library's offline index is written in
 # the format this clangd reads (D-133, T-118; `make library-index`).
@@ -54,6 +56,7 @@
 # --start-number 26 (T-214); 0027: --start-number 27 (T-216);
 # 0028: --start-number 28 (T-217).
 # On LLVM 23.1.7 (D-248): 0029, 0030: --start-number 29, 30 (T-190, T-189).
+# 0031: --start-number 31 (T-178).
 
 pkgname=clangd-index-nav
 pkgver=23.1.7
@@ -96,7 +99,8 @@ source=("https://github.com/llvm/llvm-project/releases/download/llvmorg-$pkgver/
         0027-clangd-Header-flags-wait-for-a-header-s-includer-wit.patch
         0028-clangd-Header-flags-show-a-header-s-wait-for-its-inc.patch
         0029-clangd-Comments-the-middle-match-capability-the-rein.patch
-        0030-clangd-Tests-for-paths-of-this-series-no-test-reache.patch)
+        0030-clangd-Tests-for-paths-of-this-series-no-test-reache.patch
+        0031-clangd-workspace-symbol-a-query-holding-or-without-m.patch)
 sha256sums=('dad1251bcc0b96000c6dc68097b571b7de9794cb77c30c0adbd35d297de6923c'
             'a8c5acda8b7e43611f22297cb9ba6f95e62c464a6ac78f8027c267973d4702bb'
             '3b3cce804554ab484a2f5396f28cb87f66b87ad4ccd4d6e8e65f4bc7e89feab1'
@@ -127,7 +131,8 @@ sha256sums=('dad1251bcc0b96000c6dc68097b571b7de9794cb77c30c0adbd35d297de6923c'
             'ade302107bae51dc7e7c4e807c34bad1dbd4928670f0e906ef33e7f9741e1893'
             '5ddebb9a81d8cfe0401ebeab376f940c02b3ebce41f554b7146cead6b06f60a6'
             'e6d849b35b1c92e94cb2a2934c106569e3dea2bd8adbd6511f845175c37cd4fc'
-            'af94ac9aad714fd9814166d29d3f7607833e89c02fd3c61c65b76d20a4b83fd1')
+            'af94ac9aad714fd9814166d29d3f7607833e89c02fd3c61c65b76d20a4b83fd1'
+            'd99dc1e79f648b5f1590893f6ee0eb6ccda0c3bdaecd3b58915a40b6252c7745')
 
 prepare() {
   cd llvm-project-$pkgver.src

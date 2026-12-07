@@ -737,6 +737,8 @@ Known defects: none yet (nothing built).
   workspace symbol query holding `~` or `<` is matched without mid-word matches, by the
   fuzzy match over the full name, as before patch 0019. Case against: no mid-word
   matches for such a query.
+  Built 2026-12-07 as patch 0031 (T-178, 0180); a case the question did not name: a
+  mid-word query for an operator holding `<` ("tor<<") finds nothing now.
 - DECIDED D-241 (owner 2026-12-07: "(b) Release slot" for O-111; T-224, T-188, D-238): a
   header waiting for its includer gives its parse slot back while it waits and takes
   one again before it parses (a new patch). Case against: one more patch in
