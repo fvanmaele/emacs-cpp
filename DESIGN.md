@@ -3725,15 +3725,29 @@ list is offered when the owner asks where things stand.
   changed), so its references name the old symbol, across sessions, until the header
   itself changes. ClangdTests `HeaderShardFollowsAChangedHeaderItIncludes`
   (`next/T-179-test.patch`): mid.h's shard names `f(long)`. Options:
+  Measured 2026-12-07 on RMO's copy with prototypes (T-223, 0179), asked again:
   (a) a reindexed TU also rewrites the shards of its files that include a changed file,
-  directly or not (the TU's include graph). Against: more shard writes per reindex
-  (every header above the changed one, up to the TU's whole tree for a widely included
-  header: RMO's cost UNVERIFIED).
+  directly or not (the TU's include graph), each by one TU. Measured: 3, 8 and 25 more
+  shards (33, 98, 254 KB) for a leaf, a mid-level and the most included header; the
+  startup reindex 14.8 -> 15.1 s, 18.7 -> 19.1 s, 27.5 -> 30.6 s (medians of 3, load up
+  to 15). Against: up to 3 s (11 %) more startup reindex after the most included
+  header changed (the prototype's upper bound); a header saved during a session stays
+  stale until the next start (S23's case 1c, as today, D-217).
   (b) navigation from a header's shard checks the header's include closure for a
-  changed file and leaves stale ones to the parse. Against: a closure walk per query;
-  the stale shard stays stale for the next session.
+  changed file and leaves stale ones to the parse. Measured: 1402 - 3127 files per
+  opened header; 270 - 648 ms per query read and hashed one by one, 104 - 260 ms in
+  parallel, 92 - 192 ms `stat` only (medians of 20). Against: that time on every query
+  from a header; to be right it needs new stored data in every header shard (its
+  closure's digests: the index's own digests are updated by the startup reindex, so the
+  prototype misses T-179's case), D-217 declined such reads per request; the stale shard
+  stays stale for the next session.
+  (d) (a) and (b). Against: (b)'s cost and stored data for one more case, a header
+  saved during a session.
   (c) as today. Against: wrong answers without a sign, with no time limit.
-  Recommendation: (a): it fixes the data where it is written.
+  On RMO two of five headers tried never answer from the index (T-183's mismatch,
+  D-230), so the wrong answers reach the others only.
+  Recommendation: (a): it fixes the data where it is written, at most seconds once per
+  start, nothing per query.
 - O-113 (RESOLVED 2026-12-07 with D-243: (a); owner: "(a) Plain fuzzy"; T-178, D-213, 0170):
   workspace symbols with mid-word matches (patch 0019, queries of 3 or more characters)
   compare the query with the name without `~` and template arguments, but the query keeps
