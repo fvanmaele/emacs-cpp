@@ -16,6 +16,19 @@ what the LLM cannot read itself. An approval another session asks the owner for 
 bench service's plan) is not an item.
 
 ## Run now
+- **H-52** (2026-12-07, O-135, O-93, S29) Arch: which link forms the reverter misses
+  there, and how many index shards are flagged with errors. Stub projects in temporary
+  directories and a read of the index files, nothing of yours is changed; about 5
+  minutes. After the push of these commits.
+  1. On Arch (about 2 minutes; needs `make packages` to have run):
+     `cd ~/source/repos/emacs-cpp && git pull --ff-only && sh spikes/s29-reverter-names/probe.sh`
+     Then `Enter`. It ends with `== run directory: ...`.
+  2. On Arch:
+     `find ~/source/repos ~/CLionProjects -maxdepth 5 -type d -path '*/.cache/clangd/index' -exec python3 -I ~/source/repos/emacs-cpp/spikes/s23-index-freshness/reproduce/flagged.py {} +`
+     Then `Enter`. One line per index, then up to 10 flagged files each.
+  Report back: step 1's lines starting with `S29 base` and `S29 r1cr2` and the `S29
+  bench` lines; step 2's output.
+
 - **H-51** (2026-12-07, T-230, O-134, T-232) gdb and lldb on Arch: does a breakpoint
   stop when Emacs opens a project through a link to the directory it was built in?
   Stub projects in temporary directories, nothing of yours is touched; about 5 minutes.

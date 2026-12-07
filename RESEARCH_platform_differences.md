@@ -161,7 +161,7 @@ same with the project configured and opened from `~/s12real/p` (remove its `buil
 first).
 
 ### 2.7 Case and Unicode in file names
-Not measured. APFS, as macOS formats it by default, ignores case and Unicode
+Not measured for clangd (for the reverter: 2.10). APFS, as macOS formats it by default, ignores case and Unicode
 normalization in file names while preserving them. ext4 on Arch distinguishes both. An
 `#include "Foo.h"` for `foo.h` compiles on the Mac only, and two spellings of one
 file could split the index as symlinks do. CMake 4 loads the on-disk spelling on
@@ -289,6 +289,44 @@ and `t230.el` (the scratch runs before it were the same code).
   name, `/private/tmp/.../proj/`, and so does dape's `dape-command-cwd`; the buffer
   keeps `/tmp/.../link/...`. The probe's prefix cases set `prefix-local` to the opened
   spelling by hand, so they did not show this.
+
+### 2.10 The reverter: names Emacs and the watcher spell differently (T-195, S29, 2026-12-07)
+Measured on the Mac with `spikes/s29-reverter-names/probe.sh` (four runs, `RESULTS.md`
+there); 2.7's "not measured" is measured here for the reverter.
+- **Who spells how.** fswatch (FSEvents) reports each path as the disk stores it: the
+  stored letter case, the stored bytes of a non-ASCII name, the target of a link. A link
+  out of the watched root is not reported at all. Emacs keeps the name a file was
+  visited by; `file-truename` resolves links only, never case or composition.
+- **Composition.** Emacs on macOS encodes and decodes file names as `utf-8-hfs-unix`
+  (batch and graphical): it writes a non-ASCII name decomposed (NFD) and reads it back
+  composed (NFC). So a file or folder Emacs creates as U+00FC `.cc` is `u` + U+0308 on
+  disk, its buffer holds U+00FC, and fswatch, decoded as `utf-8-unix`
+  (`lisp/emacs-cpp-fswatch.el`), reports `u` + U+0308. A name stored composed (a git
+  checkout of a composed name) is reported composed and matches.
+- **Case.** APFS finds `src/foo.cc` for `src/Foo.cc`; the buffer keeps `foo.cc`, fswatch
+  reports `Foo.cc`. The same for the root's own name: then no buffer of the project
+  matches.
+- **Links.** A link to a tracked file keeps the link's name in the buffer (VC looks for a
+  link only when the file itself has no backend). A file reached through a link to a
+  folder is renamed to its true name when VC follows it: without asking in batch, after
+  a question in a session (`vc-follow-symlinks` is `ask`, the config sets nothing); an
+  untracked file behind such a link keeps the link's name.
+- **Effect.** The reverter never reverts 8 of 11 forms, and auto-revert leaves them to
+  it (`emacs-cpp-reverter-covers-p` reads the name only).
+- **Costs of normalizing.** `ucs-normalize-HFS-NFC-string` on a full path: about 11 us
+  (5000 paths under a non-ASCII root: 54 ms); per folder once and the last part when
+  non-ASCII: 3.6 ms more than today for 5000 records; decoding the process's output as
+  `utf-8-hfs-unix` instead: 9.8 ms against 3.1 ms for 843 kB with a non-ASCII root, no
+  difference for ASCII paths. `file-truename` plus the normalization for one buffer:
+  0.12 - 0.18 ms.
+- **Arch** (ext4, inotify): case and bytes are kept, Emacs decodes names as written, so
+  the case and composition forms cannot arise; the link forms depend on links alone and
+  are UNVERIFIED (H-52).
+- **How Emacs's own auto-revert avoids it** (read in `autorevert.el` of Emacs 31, not
+  measured): it adds one watch per buffer under the name the buffer holds and finds the
+  buffer by the watch's descriptor (`auto-revert--buffer-by-watch-descriptor`), never by
+  the path an event names; a buffer whose file is a link gets no watch and is polled
+  (`file-symlink-p` in `auto-revert-notify-add-watch`).
 
 ## 3. File watches (carried over from RESEARCH_file_watches_macos.md, T-029)
 Measured 2026-10-09 on the owner's Mac (MacPorts Emacs 31.1, `emacs-app` with kqueue).

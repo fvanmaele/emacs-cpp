@@ -1,0 +1,94 @@
+== S29 run in RUN
+names in Proj/src: ["'Foo.cc'", "'\\xf6.cc'", "'a.cc'", "'a2.cc'", "'a\\u0308.cc'"]
+== variant base
+S29 base C0   ok  visited Proj/src/a.cc | buffer Proj/src/a.cc | covers t | root Proj/ | reverter 0.04s | records Proj/src/a.cc
+S29 base C1   MISS visited Proj/src/foo.cc | buffer Proj/src/foo.cc | covers t | root Proj/ | never  | records Proj/src/Foo.cc
+S29 base C2   MISS visited proj2/src/d.cc | buffer proj2/src/d.cc | covers t | root proj2/ | never  | records Proj2/src/d.cc
+S29 base C3   MISS visited Proj/src/\u00E4.cc | buffer Proj/src/\u00E4.cc | covers t | root Proj/ | never  | records Proj/src/a\u0308.cc
+S29 base C3e  MISS visited Proj/src/\u00FC.cc | buffer Proj/src/\u00FC.cc | covers t | root Proj/ | never  | records Proj/src/u\u0308.cc
+S29 base C4   ok  visited Proj/src/\u00F6.cc | buffer Proj/src/\u00F6.cc | covers t | root Proj/ | reverter 0.04s | records Proj/src/\u00F6.cc
+S29 base C5   MISS visited Proj/link.cc | buffer Proj/link.cc | covers t | root Proj/ | never  | records Proj/src/a2.cc
+S29 base C6   ok  visited Proj/inc/b.h | buffer Proj/include/b.h | covers t | root Proj/ | reverter 0.04s | records Proj/include/b.h
+S29 base C6u  MISS visited Proj/gen/x.h | buffer Proj/gen/x.h | covers t | root Proj/ | never  | records Proj/out/gen/x.h
+S29 base C7   MISS visited Proj/ext/c.h | buffer Proj/ext/c.h | covers t | root Proj/ | never  | records 
+S29 base C8   MISS visited Proj\u00DC/src/e.cc | buffer Proj\u00DC/src/e.cc | covers t | root Proj\u00DC/ | never  | records ProjU\u0308/src/e.cc
+== variant r1
+S29 r1 C0   ok  visited Proj/src/a.cc | buffer Proj/src/a.cc | covers t | root Proj/ | reverter 0.05s | records Proj/src/a.cc
+S29 r1 C1   ok  visited Proj/src/foo.cc | buffer Proj/src/foo.cc | covers t | root Proj/ | reverter 0.05s | records Proj/src/Foo.cc
+S29 r1 C2   ok  visited proj2/src/d.cc | buffer proj2/src/d.cc | covers t | root proj2/ | reverter 0.05s | records Proj2/src/d.cc
+S29 r1 C3   ok  visited Proj/src/\u00E4.cc | buffer Proj/src/\u00E4.cc | covers t | root Proj/ | reverter 0.05s | records Proj/src/a\u0308.cc
+S29 r1 C3e  ok  visited Proj/src/\u00FC.cc | buffer Proj/src/\u00FC.cc | covers t | root Proj/ | reverter 0.05s | records Proj/src/u\u0308.cc
+S29 r1 C4   ok  visited Proj/src/\u00F6.cc | buffer Proj/src/\u00F6.cc | covers t | root Proj/ | reverter 0.05s | records Proj/src/\u00F6.cc
+S29 r1 C5   ok  visited Proj/link.cc | buffer Proj/link.cc | covers t | root Proj/ | reverter 0.05s | records Proj/src/a2.cc
+S29 r1 C6   ok  visited Proj/inc/b.h | buffer Proj/include/b.h | covers t | root Proj/ | reverter 0.05s | records Proj/include/b.h
+S29 r1 C6u  ok  visited Proj/gen/x.h | buffer Proj/gen/x.h | covers t | root Proj/ | reverter 0.05s | records Proj/out/gen/x.h
+S29 r1 C7   MISS visited Proj/ext/c.h | buffer Proj/ext/c.h | covers t | root Proj/ | never  | records 
+S29 r1 C8   ok  visited Proj\u00DC/src/e.cc | buffer Proj\u00DC/src/e.cc | covers t | root Proj\u00DC/ | reverter 0.04s | records ProjU\u0308/src/e.cc
+== variant r2
+S29 r2 C0   ok  visited Proj/src/a.cc | buffer Proj/src/a.cc | covers t | root Proj/ | reverter 0.05s | records Proj/src/a.cc
+S29 r2 C1   MISS visited Proj/src/foo.cc | buffer Proj/src/foo.cc | covers t | root Proj/ | never  | records Proj/src/Foo.cc
+S29 r2 C2   MISS visited proj2/src/d.cc | buffer proj2/src/d.cc | covers t | root proj2/ | never  | records Proj2/src/d.cc
+S29 r2 C3   MISS visited Proj/src/\u00E4.cc | buffer Proj/src/\u00E4.cc | covers t | root Proj/ | never  | records Proj/src/a\u0308.cc
+S29 r2 C3e  MISS visited Proj/src/\u00FC.cc | buffer Proj/src/\u00FC.cc | covers t | root Proj/ | never  | records Proj/src/u\u0308.cc
+S29 r2 C4   ok  visited Proj/src/\u00F6.cc | buffer Proj/src/\u00F6.cc | covers t | root Proj/ | reverter 0.05s | records Proj/src/\u00F6.cc
+S29 r2 C5   MISS visited Proj/link.cc | buffer Proj/link.cc | covers t | root Proj/ | never  | records Proj/src/a2.cc
+S29 r2 C6   ok  visited Proj/inc/b.h | buffer Proj/include/b.h | covers t | root Proj/ | reverter 0.05s | records Proj/include/b.h
+S29 r2 C6u  MISS visited Proj/gen/x.h | buffer Proj/gen/x.h | covers t | root Proj/ | never  | records Proj/out/gen/x.h
+S29 r2 C7   ok  visited Proj/ext/c.h | buffer Proj/ext/c.h | covers nil | root - | auto-revert 4.59s | records 
+S29 r2 C8   MISS visited Proj\u00DC/src/e.cc | buffer Proj\u00DC/src/e.cc | covers t | root Proj\u00DC/ | never  | records ProjU\u0308/src/e.cc
+== variant r1r2
+S29 r1r2 C0   ok  visited Proj/src/a.cc | buffer Proj/src/a.cc | covers t | root Proj/ | reverter 0.05s | records Proj/src/a.cc
+S29 r1r2 C1   ok  visited Proj/src/foo.cc | buffer Proj/src/foo.cc | covers t | root Proj/ | reverter 0.05s | records Proj/src/Foo.cc
+S29 r1r2 C2   ok  visited proj2/src/d.cc | buffer proj2/src/d.cc | covers t | root proj2/ | reverter 0.05s | records Proj2/src/d.cc
+S29 r1r2 C3   ok  visited Proj/src/\u00E4.cc | buffer Proj/src/\u00E4.cc | covers t | root Proj/ | reverter 0.05s | records Proj/src/a\u0308.cc
+S29 r1r2 C3e  ok  visited Proj/src/\u00FC.cc | buffer Proj/src/\u00FC.cc | covers t | root Proj/ | reverter 0.04s | records Proj/src/u\u0308.cc
+S29 r1r2 C4   ok  visited Proj/src/\u00F6.cc | buffer Proj/src/\u00F6.cc | covers t | root Proj/ | reverter 0.05s | records Proj/src/\u00F6.cc
+S29 r1r2 C5   ok  visited Proj/link.cc | buffer Proj/link.cc | covers t | root Proj/ | reverter 0.05s | records Proj/src/a2.cc
+S29 r1r2 C6   ok  visited Proj/inc/b.h | buffer Proj/include/b.h | covers t | root Proj/ | reverter 0.05s | records Proj/include/b.h
+S29 r1r2 C6u  ok  visited Proj/gen/x.h | buffer Proj/gen/x.h | covers t | root Proj/ | reverter 0.04s | records Proj/out/gen/x.h
+S29 r1r2 C7   ok  visited Proj/ext/c.h | buffer Proj/ext/c.h | covers nil | root - | auto-revert 4.46s | records 
+S29 r1r2 C8   ok  visited Proj\u00DC/src/e.cc | buffer Proj\u00DC/src/e.cc | covers t | root Proj\u00DC/ | reverter 0.05s | records ProjU\u0308/src/e.cc
+== variant r1hr2
+S29 r1hr2 C0   ok  visited Proj/src/a.cc | buffer Proj/src/a.cc | covers t | root Proj/ | reverter 0.04s | records Proj/src/a.cc
+S29 r1hr2 C1   ok  visited Proj/src/foo.cc | buffer Proj/src/foo.cc | covers t | root Proj/ | reverter 0.05s | records Proj/src/Foo.cc
+S29 r1hr2 C2   ok  visited proj2/src/d.cc | buffer proj2/src/d.cc | covers t | root proj2/ | reverter 0.05s | records Proj2/src/d.cc
+S29 r1hr2 C3   ok  visited Proj/src/\u00E4.cc | buffer Proj/src/\u00E4.cc | covers t | root Proj/ | reverter 0.05s | records Proj/src/\u00E4.cc
+S29 r1hr2 C3e  ok  visited Proj/src/\u00FC.cc | buffer Proj/src/\u00FC.cc | covers t | root Proj/ | reverter 0.05s | records Proj/src/\u00FC.cc
+S29 r1hr2 C4   ok  visited Proj/src/\u00F6.cc | buffer Proj/src/\u00F6.cc | covers t | root Proj/ | reverter 0.05s | records Proj/src/\u00F6.cc
+S29 r1hr2 C5   ok  visited Proj/link.cc | buffer Proj/link.cc | covers t | root Proj/ | reverter 0.05s | records Proj/src/a2.cc
+S29 r1hr2 C6   ok  visited Proj/inc/b.h | buffer Proj/include/b.h | covers t | root Proj/ | reverter 0.05s | records Proj/include/b.h
+S29 r1hr2 C6u  ok  visited Proj/gen/x.h | buffer Proj/gen/x.h | covers t | root Proj/ | reverter 0.05s | records Proj/out/gen/x.h
+S29 r1hr2 C7   ok  visited Proj/ext/c.h | buffer Proj/ext/c.h | covers nil | root - | auto-revert 4.50s | records 
+S29 r1hr2 C8   ok  visited Proj\u00DC/src/e.cc | buffer Proj\u00DC/src/e.cc | covers t | root Proj\u00DC/ | reverter 0.05s | records Proj\u00DC/src/e.cc
+== variant r1cr2
+S29 r1cr2 C0   ok  visited Proj/src/a.cc | buffer Proj/src/a.cc | covers t | root Proj/ | reverter 0.05s | records Proj/src/a.cc
+S29 r1cr2 C1   ok  visited Proj/src/foo.cc | buffer Proj/src/foo.cc | covers t | root Proj/ | reverter 0.04s | records Proj/src/Foo.cc
+S29 r1cr2 C2   ok  visited proj2/src/d.cc | buffer proj2/src/d.cc | covers t | root proj2/ | reverter 0.05s | records Proj2/src/d.cc
+S29 r1cr2 C3   ok  visited Proj/src/\u00E4.cc | buffer Proj/src/\u00E4.cc | covers t | root Proj/ | reverter 0.05s | records Proj/src/a\u0308.cc
+S29 r1cr2 C3e  ok  visited Proj/src/\u00FC.cc | buffer Proj/src/\u00FC.cc | covers t | root Proj/ | reverter 0.05s | records Proj/src/u\u0308.cc
+S29 r1cr2 C4   ok  visited Proj/src/\u00F6.cc | buffer Proj/src/\u00F6.cc | covers t | root Proj/ | reverter 0.05s | records Proj/src/\u00F6.cc
+S29 r1cr2 C5   ok  visited Proj/link.cc | buffer Proj/link.cc | covers t | root Proj/ | reverter 0.05s | records Proj/src/a2.cc
+S29 r1cr2 C6   ok  visited Proj/inc/b.h | buffer Proj/include/b.h | covers t | root Proj/ | reverter 0.04s | records Proj/include/b.h
+S29 r1cr2 C6u  ok  visited Proj/gen/x.h | buffer Proj/gen/x.h | covers t | root Proj/ | reverter 0.05s | records Proj/out/gen/x.h
+S29 r1cr2 C7   ok  visited Proj/ext/c.h | buffer Proj/ext/c.h | covers nil | root - | auto-revert 4.43s | records 
+S29 r1cr2 C8   ok  visited Proj\u00DC/src/e.cc | buffer Proj\u00DC/src/e.cc | covers t | root Proj\u00DC/ | reverter 0.05s | records ProjU\u0308/src/e.cc
+== names in Proj/src after the runs (bytes as Python reads them)
+["'Foo.cc'", "'\\xf6.cc'", "'a.cc'", "'a2.cc'", "'a\\u0308.cc'", "'u\\u0308.cc'"]
+== bench
+S29 bench Bench/: buffers 200, records 5000, the root on disk Bench/
+S29 bench Bench/: shipped handler median 10.4 ms (10.5 10.4 10.4 10.5 10.4), buffers found 200
+S29 bench Bench/: R1 handler median 13.5 ms (13.5 13.5 13.4 13.8 13.7), buffers found 200
+S29 bench Bench/: R1h handler (records decoded as utf-8-hfs) median 14.9 ms (14.8 14.9 14.9 15.1 15.5), buffers found 200
+S29 bench Bench/: R1c handler (folder part once per call) median 13.9 ms (14.3 13.9 13.9 13.1 13.6), buffers found 200
+S29 bench Bench/: decoding the call's 827999 bytes as utf-8-unix median 0.2 ms (0.2 0.2 0.2 0.2 0.2)
+S29 bench Bench/: decoding the call's 827999 bytes as utf-8-hfs-unix median 0.3 ms (0.3 0.2 0.3 0.3 0.2)
+S29 bench Bench/: R1 key at adoption median 0.120 ms; a visit median 43.2 ms
+S29 bench BenchU+00DC/: buffers 200, records 5000, the root on disk BenchU\u0308/
+S29 bench BenchU+00DC/: shipped handler median 9.6 ms (9.6 9.6 9.4 9.6 9.4), buffers found 0
+S29 bench BenchU+00DC/: R1 handler median 63.4 ms (63.8 63.4 64.3 63.3 63.3), buffers found 200
+S29 bench BenchU+00DC/: R1h handler (records decoded as utf-8-hfs) median 16.3 ms (16.3 16.2 16.4 16.2 16.3), buffers found 200
+S29 bench BenchU+00DC/: R1c handler (folder part once per call) median 13.2 ms (13.2 13.2 13.1 13.3 13.2), buffers found 200
+S29 bench BenchU+00DC/: decoding the call's 842999 bytes as utf-8-unix median 3.1 ms (3.1 3.2 3.1 3.1 3.1)
+S29 bench BenchU+00DC/: decoding the call's 842999 bytes as utf-8-hfs-unix median 9.8 ms (9.8 9.8 9.8 9.8 9.8)
+S29 bench BenchU+00DC/: R1 key at adoption median 0.176 ms; a visit median 43.8 ms
+== run directory: RUN (2200 KB)

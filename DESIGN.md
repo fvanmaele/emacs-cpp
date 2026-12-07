@@ -3544,6 +3544,7 @@ list is offered when the owner asks where things stand.
 | compiled `lisp/` slows startup or stays bytecode | S17 | owner | D-125 |
 | fswatch backend loses changes or costs Emacs too much | S18 (PASS 2026-10-21 on Arch; the Mac's cost misread, O-80) | LLM / owner | D-127 |
 | per-project fswatch reverter loses changes or blocks Emacs | S20 (FAIL 2026-11-02: Mac criterion 3, VC steps; PASS on Arch; mode `fswatch-shown` for (e), D-153: PASS on the Mac 2026-11-03, 0103; FAIL on Arch 2026-11-04, criterion 3, D-166, 0115; `fswatch-chunked` D-167 PASS on Arch 0116 and the Mac 0117; module rewritten, D-168: `shipped` PASS on the Mac 0118 and on Arch 0119; refresh first, D-169: PASS on Arch 0122 and the Mac 0123) | LLM / owner | O-78 |
+| the reverter takes buffers it never reverts (letter case, NFD names, links) | S29 (PASS 2026-12-07 on the Mac with R1c + R2, 0184; 8 of 11 forms missed today) | LLM / owner | O-135 |
 | pdf-tools' epdfinfo fails to build on a machine, or roll mode misbehaves | S22 | LLM / owner | D-190 |
 | reindexing every includer of a stale file delays the first answer or costs too much | S24 (PASS 2026-11-23, walk 8 ms for 1000 TUs) | LLM | O-97 |
 | index navigation answers from stale shards, or a freshness check costs too much | S23 (FAIL 2026-11-22: cases 1a and 3 reproduced) | LLM | D-217 |
@@ -3625,6 +3626,41 @@ list is offered when the owner asks where things stand.
   platform, a dry run, restoring a backup, shell or Emacs Lisp. Findings in; O-130.
 
 ## Open questions ledger (LIVING)
+- O-135 (OPEN 2026-12-07; T-195, review 0156 R5#2; spike S29 PASS on the Mac, 0184,
+  `spikes/s29-reverter-names/RESULTS.md`, RESEARCH_platform_differences 2.10): the
+  reverter (D-153, D-168) takes buffers it never reverts. It looks a changed file up by
+  `buffer-file-name`, while fswatch reports the file system's spelling and
+  `emacs-cpp-reverter-covers-p` keeps auto-revert away. Measured on the Mac, 8 of 11 name
+  forms are never reverted: a file or the whole root visited in another letter case; a
+  decomposed (NFD) name, which every file or folder with a non-ASCII name that Emacs
+  itself created has (Emacs writes names as `utf-8-hfs`); a link to a file; a link to a
+  folder whose file VC does not follow; a link out of the root (fswatch reports
+  nothing). Arch: case and NFD cannot arise, the link forms are UNVERIFIED (H-52).
+  Options:
+  (a) one normalized key per buffer, set when the reverter adopts it (the file's true
+  name, composed, case-folded on a volume that ignores case), fswatch's paths normalized
+  the same way, a record's folder part once per call; and `covers-p` answers nil for a
+  buffer whose true name lies outside the root's true name, so auto-revert follows it
+  (S29's R1c + R2: all 11 forms reverted, the first ten in 0.05 s, the link out of the
+  root by auto-revert's 5 s poll; +3.5 ms on a filter call of 5000 records, +3.6 ms
+  under a non-ASCII root). Against: a change in the reverter's filter, the subsystem the
+  risk register names (about 50 lines plus tests, UNVERIFIED); a link changed after the
+  visit keeps its old key until the file is visited again; `downcase` may fold some
+  non-ASCII letters otherwise than APFS (UNVERIFIED); Arch's link forms unmeasured.
+  (b) the predicate alone: `covers-p` answers nil whenever the buffer's name is not the
+  file's true, composed name, so auto-revert takes those buffers. Against: letter case
+  stays missed (Emacs cannot ask the disk's spelling without listing the folder at each
+  visit; S29's R2 reverted 4 of 11); the buffers it does catch follow after up to 5 s on
+  the Mac instead of 0.05 s.
+  (c) `find-file-visit-truename`: every buffer named by its true name. Against: it
+  resolves links only, case and NFD stay; it renames buffers for the whole config
+  (projectile, eglot, the debugger's prefixes of D-266 expect today's names); not
+  measured (UNVERIFIED).
+  (d) leave it, the manual names the forms. Against: a buffer silently stops following
+  its file, and creating a file with an umlaut in Emacs is enough; a stale buffer
+  misleads clangd (D-147).
+  Recommended: (a); tier 3 with S29's PASS, an S20 `shipped` run on the Mac before it is
+  done.
 - O-134 (RESOLVED 2026-12-07 with D-266: (a) with the message; owner: "(a) dape
   prefixes + note"; T-230, 0183, RESEARCH_platform_differences 2.9; (a)'s "the project
   root as Emacs names it" corrected in D-266): a debug

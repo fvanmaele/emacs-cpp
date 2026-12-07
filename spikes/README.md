@@ -104,6 +104,10 @@ code is written for it. Each spike is a self-contained directory with its own bu
   method from the index, adding its overrides and overridden methods through the
   index's relations, with stock's locations and without waiting for the parse (D-229,
   T-206)? First: do RMO's shards hold the `OverriddenBy` relations?
+- **S29 reverter name forms** - which file name forms (letter case, decomposed Unicode,
+  a link inside or out of the root) make the reverter take a buffer it never reverts, and
+  does one remedy revert them all within S20's time without slowing the filter (T-195,
+  review 0156 R5#2)?
 - **S4 cold-header flags** - DROPPED 2026-10-08: replaced by D-028 (patched clangd
   takes an includer from its index; owner ruled tier 2, toy reproduction as evidence).
   Was: which mechanism gives a header opened first (no including
@@ -140,6 +144,7 @@ from RESULTS.md).
 | S26 | FAIL 2026-12-05 on the Mac (0155): criterion 2, the patched first `M-.` 3.9 - 10.8 s (advisory, D-057); criterion 1 PASS; virtual methods cost nothing extra; a header opened first answers wrong in both clangds (O-100); `M-?` on methods waits for the parse (O-99) | s26-virtual-nav/RESULTS.md |
 | S27 | FAIL 2026-12-05 on the Mac (0157): criterion 2, a header never answers from the index while a parse exists; criterion 3 times 2 of 18 over S26's maximum (the preamble's spread); criterion 1 PASS: the header gets its includer's command (patch 0006's wait, else the reparse); O-101 | s27-header-command/RESULTS.md |
 | S28 | PASS 2026-12-05 on the Mac (0160): `M-?` on methods from the index with stock's locations at every site, V1 and C1 1.0 - 1.1 s after the shards load, relation lookups 11 - 69 us; a shard written by a clangd at another path never answers (T-212); O-105 | s28-method-refs/RESULTS.md |
+| S29 | PASS 2026-12-07 on the Mac (0184) with R1c + R2: the shipped reverter never reverts 8 of 11 name forms (letter case, NFD names, links); one normalized key per buffer plus the predicate reverts all, +3.5 ms per 5000 records; Arch's link forms H-52; O-135 | s29-reverter-names/RESULTS.md |
 | S25 | FAIL 2026-12-03 (session, the Mac; binding on Arch, H-43): criterion 1, first hover reply up to 434 ms once a session, collections 23 - 45 ms; eglot at the median none; O-98 (0150) | s25-input-lag/RESULTS.md |
 | S24 | PASS 2026-11-23 (session, the Mac): criteria 1 - 3; criterion 4 recorded: a header all 1000 TUs include reindexes them all (359.5 s); O-97 (0148) | s24-reindex-includers/RESULTS.md |
 | S23 | FAIL 2026-11-22 (index answers stale where stock clangd is right: cases 1a, 3), closure hash 3.4 - 15.1 s per request on the Mac; O-95 (0145) | s23-index-freshness/RESULTS.md |

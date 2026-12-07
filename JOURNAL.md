@@ -39,6 +39,7 @@ A teaching + decision log that runs alongside `git log`. Two jobs:
 | 0177 | 2026-12-07 | T-194: the reverter's buffer state survives a major-mode change | T-194 | D-242 |
 | 0178 | 2026-12-07 | T-225: the patched clangd's later shard load is not the patches' | T-225, T-205 | D-252 |
 | 0179 | 2026-12-07 | T-223: a header shard's staleness, O-114's (a) and (b) measured on RMO | T-223, T-179 | D-244, O-114 |
+| 0184 | 2026-12-07 | S29: PASS, the reverter and the names it never matches (8 of 11 forms missed today) | T-195, S29 | O-135 |
 | 0183 | 2026-12-07 | T-230: breakpoints through a link, measured on the Mac | T-230 | O-134 |
 | 0182 | 2026-12-07 | CTest's tests one at a time: by name, the file's, the failed, debug one | T-168, T-230 | D-261 |
 | 0181 | 2026-12-07 | `make doctor`: every check of the machine in one file | T-226 | D-260 |
