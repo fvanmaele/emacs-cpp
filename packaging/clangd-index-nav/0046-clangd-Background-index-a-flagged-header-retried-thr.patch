@@ -1,0 +1,269 @@
+From f8eb966f5cfd6f36d7515082e209cfe74333317e Mon Sep 17 00:00:00 2001
+From: Ferdinand Vanmaele <ferdinand-joseph.vanmaele@uni-a.de>
+Date: Mon, 7 Dec 2026 23:22:55 +0100
+Subject: [PATCH] [clangd] Background index: a flagged header retried through a
+ clean includer
+
+A header whose shard was indexed with errors is reindexed through the
+TU whose shard load reached it first. When the database announces its
+sources together (a compile_commands.json read at once), that TU may be
+one that never compiles, and the header stays flagged at every start.
+
+It now goes through a TU that includes it, directly or not, that the
+database lists and whose own shard is clean: the one that reached it
+first when that one qualifies, else the first in load order, found by
+one walk down from each such TU (linear in shards and edges), else the
+TU that reached it first, as before. The include edges between loaded
+shards come from one helper, also used for the files above a changed
+file (emacs-cpp T-155, D-267).
+---
+ clang-tools-extra/clangd/index/Background.cpp | 143 ++++++++++++------
+ .../clangd/unittests/BackgroundIndexTests.cpp |  51 +++++++
+ 2 files changed, 147 insertions(+), 47 deletions(-)
+
+diff --git a/clang-tools-extra/clangd/index/Background.cpp b/clang-tools-extra/clangd/index/Background.cpp
+index 635f33a..fb75843 100644
+--- a/clang-tools-extra/clangd/index/Background.cpp
++++ b/clang-tools-extra/clangd/index/Background.cpp
+@@ -79,28 +79,14 @@ llvm::SmallString<128> getAbsolutePath(const tooling::CompileCommand &Cmd) {
+   return AbsolutePath;
+ }
+ 
+-// The files that include a file whose shard is flagged in \p Stale.
+-struct FilesReaching {
+-  // The translation units, directly or not (a stale translation unit itself
+-  // only if it also includes such a file).
+-  std::vector<PathRef> TUs;
+-  // The other files, directly or not, not stale themselves: their shards hold
+-  // references resolved against the old content of the files they include.
+-  std::vector<PathRef> Headers;
+-};
+-
+-// Each loaded shard lists its file's direct includes, so the edges are walked
+-// backwards from every stale file. Linear in shards and edges; nothing is
+-// built when no shard is stale.
+-FilesReaching filesReaching(llvm::ArrayRef<LoadedShard> Shards,
+-                            llvm::ArrayRef<char> Stale) {
+-  if (llvm::none_of(Stale, [](char S) { return S; }))
+-    return {};
++// The direct include edges between \p Shards, as (includer, included)
++// positions in it: each loaded shard lists its own file's direct includes.
++std::vector<std::pair<size_t, size_t>>
++includeEdges(llvm::ArrayRef<LoadedShard> Shards) {
+   llvm::StringMap<size_t> Position;
+   for (size_t I = 0; I < Shards.size(); ++I)
+     Position[Shards[I].AbsolutePath] = I;
+-  // Includers[I]: the shards whose file includes Shards[I]'s file directly.
+-  std::vector<std::vector<size_t>> Includers(Shards.size());
++  std::vector<std::pair<size_t, size_t>> Edges;
+   for (size_t I = 0; I < Shards.size(); ++I) {
+     const LoadedShard &LS = Shards[I];
+     if (!LS.Shard || !LS.Shard->Sources)
+@@ -115,10 +101,34 @@ FilesReaching filesReaching(llvm::ArrayRef<LoadedShard> Shards,
+           continue;
+         auto It = Position.find(*IncludePath);
+         if (It != Position.end())
+-          Includers[It->second].push_back(I);
++          Edges.emplace_back(I, It->second);
+       }
+     }
+   }
++  return Edges;
++}
++
++// The files that include a file whose shard is flagged in \p Stale.
++struct FilesReaching {
++  // The translation units, directly or not (a stale translation unit itself
++  // only if it also includes such a file).
++  std::vector<PathRef> TUs;
++  // The other files, directly or not, not stale themselves: their shards hold
++  // references resolved against the old content of the files they include.
++  std::vector<PathRef> Headers;
++};
++
++// Each loaded shard lists its file's direct includes, so the edges are walked
++// backwards from every stale file. Linear in shards and edges; nothing is
++// built when no shard is stale.
++FilesReaching filesReaching(llvm::ArrayRef<LoadedShard> Shards,
++                            llvm::ArrayRef<char> Stale) {
++  if (llvm::none_of(Stale, [](char S) { return S; }))
++    return {};
++  // Includers[I]: the shards whose file includes Shards[I]'s file directly.
++  std::vector<std::vector<size_t>> Includers(Shards.size());
++  for (auto [Includer, Included] : includeEdges(Shards))
++    Includers[Included].push_back(Includer);
+   std::vector<char> Visited(Shards.size());
+   // Reached through an include edge (a stale file is visited first without).
+   std::vector<char> Included(Shards.size());
+@@ -746,33 +756,6 @@ BackgroundIndex::loadProject(std::vector<std::string> MainFiles) {
+         shardIsStale(Result[I], TFS.view(/*CWD=*/std::nullopt).get());
+   });
+   llvm::DenseSet<PathRef> TUsToIndex;
+-  // We'll accept data from stale shards, but ensure the files get reindexed
+-  // soon. Shards indexed with errors are reindexed too: the errors may be
+-  // gone without any file in the shard's include graph changing (a header
+-  // that did not exist then is not in it, a fixed header reindexes only one
+-  // of its includers), and a flagged shard may lack symbols and references.
+-  // Those TUs are counted at the default log level (emacs-cpp T-234, D-267).
+-  llvm::DenseSet<PathRef> ErrorsTUs;
+-  for (size_t I = 0; I < Result.size(); ++I) {
+-    const LoadedShard &LS = Result[I];
+-    bool Stale = StaleShards[I];
+-    if (!Stale && !LS.HadErrors)
+-      continue;
+-    PathRef TUForFile = LS.DependentTU;
+-    assert(!TUForFile.empty() && "File without a TU!");
+-    if (!Stale) {
+-      vlog("Reindexing {0}: the shard of {1} was indexed with errors",
+-           TUForFile, LS.AbsolutePath);
+-      ErrorsTUs.insert(TUForFile);
+-    }
+-
+-    // FIXME: Try looking at other TUs if no compile commands are available
+-    // for this TU, i.e TU was deleted after we performed indexing.
+-    TUsToIndex.insert(TUForFile);
+-  }
+-  if (!ErrorsTUs.empty())
+-    log("Reindexing {0} files whose shards were indexed with errors",
+-        ErrorsTUs.size());
+   // Every TU whose shard was indexed with another compile command than its
+   // current one: navigation from the index declines such a shard
+   // (shardCommandMatches) until the file changes. The command holds what
+@@ -810,6 +793,72 @@ BackgroundIndex::loadProject(std::vector<std::string> MainFiles) {
+       CommandChanged.insert(TU);
+   }
+ 
++  // We'll accept data from stale shards, but ensure the files get reindexed
++  // soon. Shards indexed with errors are reindexed too: the errors may be
++  // gone without any file in the shard's include graph changing (a header
++  // that did not exist then is not in it, a fixed header reindexes only one
++  // of its includers), and a flagged shard may lack symbols and references.
++  // Those TUs are counted at the default log level (emacs-cpp T-234, D-267).
++  // A flagged header goes through a TU that includes it, directly or not, that
++  // the database lists and whose own shard is clean: the TU whose load reached
++  // it first may never compile, and the header would stay flagged at every
++  // start (emacs-cpp T-155, D-267). The TU that reached it first when that one
++  // qualifies, else the first that does in load order (one walk down from
++  // each, linear in shards and edges), else the TU that reached it first.
++  llvm::StringSet<> CleanListed;
++  for (const LoadedShard &LS : Result)
++    if (LS.Shard && LS.CountReferences && !LS.HadErrors &&
++        ListedTUs.contains(LS.AbsolutePath))
++      CleanListed.insert(LS.AbsolutePath);
++  std::vector<PathRef> CleanIncluder(Result.size());
++  bool FlaggedHeader = false;
++  for (size_t I = 0; I < Result.size(); ++I)
++    FlaggedHeader |= !StaleShards[I] && Result[I].HadErrors &&
++                     !Result[I].CountReferences;
++  if (FlaggedHeader && !CleanListed.empty()) {
++    std::vector<std::vector<size_t>> Includes(Result.size());
++    for (auto [Includer, Included] : includeEdges(Result))
++      Includes[Includer].push_back(Included);
++    for (size_t TU = 0; TU < Result.size(); ++TU) {
++      if (!CleanListed.contains(Result[TU].AbsolutePath))
++        continue;
++      std::vector<size_t> ToVisit = {TU};
++      while (!ToVisit.empty()) {
++        size_t I = ToVisit.back();
++        ToVisit.pop_back();
++        for (size_t Included : Includes[I])
++          if (CleanIncluder[Included].empty()) {
++            CleanIncluder[Included] = Result[TU].AbsolutePath;
++            ToVisit.push_back(Included);
++          }
++      }
++    }
++  }
++  llvm::DenseSet<PathRef> ErrorsTUs;
++  for (size_t I = 0; I < Result.size(); ++I) {
++    const LoadedShard &LS = Result[I];
++    bool Stale = StaleShards[I];
++    if (!Stale && !LS.HadErrors)
++      continue;
++    PathRef TUForFile = LS.DependentTU;
++    assert(!TUForFile.empty() && "File without a TU!");
++    if (!Stale) {
++      if (!LS.CountReferences && !CleanListed.contains(TUForFile) &&
++          !CleanIncluder[I].empty())
++        TUForFile = CleanIncluder[I];
++      vlog("Reindexing {0}: the shard of {1} was indexed with errors",
++           TUForFile, LS.AbsolutePath);
++      ErrorsTUs.insert(TUForFile);
++    }
++
++    // FIXME: Try looking at other TUs if no compile commands are available
++    // for this TU, i.e TU was deleted after we performed indexing.
++    TUsToIndex.insert(TUForFile);
++  }
++  if (!ErrorsTUs.empty())
++    log("Reindexing {0} files whose shards were indexed with errors",
++        ErrorsTUs.size());
++
+   // Every other TU that includes a stale file, directly or not: its main
+   // file's references were resolved against the old content (the shard of
+   // DependentTU alone would leave them stale, answering from the index). The
+diff --git a/clang-tools-extra/clangd/unittests/BackgroundIndexTests.cpp b/clang-tools-extra/clangd/unittests/BackgroundIndexTests.cpp
+index b09be95..4c4f83a 100644
+--- a/clang-tools-extra/clangd/unittests/BackgroundIndexTests.cpp
++++ b/clang-tools-extra/clangd/unittests/BackgroundIndexTests.cpp
+@@ -2791,6 +2791,57 @@ bool writeT189File(llvm::StringRef Path, llvm::StringRef Text) {
+ }
+ } // namespace
+ 
++// emacs-cpp T-155 (D-267): a header flagged with errors is reindexed through
++// a source that includes it, that the database lists and whose own shard is
++// clean, not only through the first source whose shard load reached it: that
++// one may never compile, and the header would stay flagged at every start.
++TEST_F(BackgroundIndexTest, FlaggedHeaderRetriedThroughACleanIncluder) {
++  MockFS FS;
++  llvm::StringMap<std::string> Storage;
++  size_t CacheHits = 0;
++  MemoryShardStorage MSS(Storage, CacheHits);
++  std::string Common = testPath("common.h");
++  std::string Bad = testPath("Bad.cc"), Good = testPath("Good.cc");
++  FS.Files[Common] = "int common();";
++  FS.Files[Bad] =
++      "#include \"common.h\"\n#include \"missing.h\"\nint bad = common();";
++  FS.Files[Good] = "#include \"common.h\"\nint good = common();";
++  auto CommandOf = [&](llvm::StringRef File) {
++    tooling::CompileCommand Cmd;
++    Cmd.Filename = File.str();
++    Cmd.Directory = testRoot();
++    Cmd.CommandLine = {"clang++", File.str()};
++    return Cmd;
++  };
++  auto Session = [&](std::vector<std::string> Files) {
++    AnnounceTogetherCDB CDB;
++    BackgroundIndex Idx(FS, CDB, [&](llvm::StringRef) { return &MSS; },
++                        /*Opts=*/{});
++    std::vector<tooling::CompileCommand> Cmds;
++    for (const auto &File : Files)
++      Cmds.push_back(CommandOf(File));
++    CDB.announce(std::move(Cmds));
++    ASSERT_TRUE(Idx.blockUntilIdleForTest());
++  };
++  // Good.cc stores common.h clean; common.h changes; Bad.cc, alone, stores
++  // its new content flagged (it has no shard yet, so its load reaches no
++  // other file).
++  Session({Good});
++  FS.Files[Common] = "int common();\nint other();";
++  Session({Bad});
++  auto Flags = [&] {
++    return MSS.loadShard(Common)->Sources->lookup("unittest:///common.h");
++  };
++  ASSERT_THAT(Flags(), hadErrors());
++  unsigned GoodStores = MSS.Stores.lookup(Good);
++
++  // Both announced together, Bad.cc first: its load reaches common.h first.
++  // Nothing is stale; Good.cc is reindexed for common.h, which is clean after.
++  Session({Bad, Good});
++  EXPECT_EQ(MSS.Stores.lookup(Good), GoodStores + 1);
++  EXPECT_THAT(Flags(), Not(hadErrors()));
++}
++
+ // emacs-cpp T-234 (D-267): the sources reindexed because a shard of theirs
+ // was indexed with errors are counted in one line per load at the default
+ // level, as 0022's and 0024's reindexes are; a TU counted once however many of
+-- 
+2.56.1
+
