@@ -1,0 +1,172 @@
+From 764dd6e0d043bb195e92e93813484ef3f4212a22 Mon Sep 17 00:00:00 2001
+From: Ferdinand Vanmaele <ferdinand-joseph.vanmaele@uni-a.de>
+Date: Mon, 7 Dec 2026 11:05:45 +0100
+Subject: [PATCH] [clangd] Background index: reindex a reached TU only when the
+ database lists it
+
+At the shard load, every shard flagged as a TU that an include edge
+reaches from a changed file was queued for reindexing, also a file the
+compile database no longer lists (a source now part of a unity build, a
+removed or excluded one): it was indexed with an inferred command. It is
+now queued only when the database gives it a command that is not
+inferred, from the lookup the command check already makes for every TU
+(emacs-cpp T-184, D-249).
+
+Test: ChangedHeaderReindexesOnlyTheDatabasesTUs.
+---
+ clang-tools-extra/clangd/index/Background.cpp | 32 ++++++--
+ .../clangd/unittests/BackgroundIndexTests.cpp | 74 +++++++++++++++++++
+ 2 files changed, 98 insertions(+), 8 deletions(-)
+
+diff --git a/clang-tools-extra/clangd/index/Background.cpp b/clang-tools-extra/clangd/index/Background.cpp
+index 9d70f9c..c7adeb4 100644
+--- a/clang-tools-extra/clangd/index/Background.cpp
++++ b/clang-tools-extra/clangd/index/Background.cpp
+@@ -703,14 +703,6 @@ BackgroundIndex::loadProject(std::vector<std::string> MainFiles) {
+     // for this TU, i.e TU was deleted after we performed indexing.
+     TUsToIndex.insert(TUForFile);
+   }
+-  // Every other TU that includes a stale file, directly or not: its main
+-  // file's references were resolved against the old content (the shard of
+-  // DependentTU alone would leave them stale, answering from the index).
+-  auto Reaching = tusReaching(Result, StaleShards);
+-  for (PathRef TU : Reaching)
+-    TUsToIndex.insert(TU);
+-  if (!Reaching.empty())
+-    log("Reindexing {0} files that include changed files", Reaching.size());
+   // Every TU whose shard was indexed with another compile command than its
+   // current one: navigation from the index declines such a shard
+   // (shardCommandMatches) until the file changes. The command holds what
+@@ -718,6 +710,8 @@ BackgroundIndex::loadProject(std::vector<std::string> MainFiles) {
+   // update or a clangd at another path changes it for every TU, as a preset
+   // switch does. Its reindex rewrites its headers' shards too (index()).
+   std::vector<std::string> CommandChangedTUs;
++  // The TUs the compile database lists, with a command not inferred.
++  llvm::DenseSet<llvm::StringRef> ListedTUs;
+   for (const LoadedShard &LS : Result) {
+     if (!LS.Shard || !LS.CountReferences)
+       continue;
+@@ -725,6 +719,8 @@ BackgroundIndex::loadProject(std::vector<std::string> MainFiles) {
+     if (ContextProvider)
+       WithProvidedContext.emplace(ContextProvider(LS.AbsolutePath));
+     auto Current = CDB.getCompileCommand(LS.AbsolutePath);
++    if (Current && Current->Heuristic.empty())
++      ListedTUs.insert(LS.AbsolutePath);
+     if (!Current || shardCommandMatches(*LS.Shard, Current))
+       continue;
+     vlog("Reindexing {0}: its shard was indexed with another compile command",
+@@ -740,6 +736,26 @@ BackgroundIndex::loadProject(std::vector<std::string> MainFiles) {
+       CommandChanged.insert(TU);
+   }
+ 
++  // Every other TU that includes a stale file, directly or not: its main
++  // file's references were resolved against the old content (the shard of
++  // DependentTU alone would leave them stale, answering from the index).
++  // Only a TU the compile database lists, with a command not inferred: a
++  // shard flagged as a TU may be of a file it no longer lists (a source now
++  // part of a unity build, a removed or excluded one), which would be indexed
++  // with an inferred command (emacs-cpp T-184, D-249). Every reached TU was
++  // looked up above (a reached file's shard has include edges and the flag).
++  size_t Reaching = 0;
++  for (PathRef TU : tusReaching(Result, StaleShards)) {
++    if (!ListedTUs.contains(TU)) {
++      vlog("Not reindexing {0}: the compile database does not list it", TU);
++      continue;
++    }
++    TUsToIndex.insert(TU);
++    ++Reaching;
++  }
++  if (Reaching)
++    log("Reindexing {0} files that include changed files", Reaching);
++
+   // Marked before navigation from the index may answer: a stale TU's shard
+   // must not answer until its reindex is served.
+   auto Queued = markQueued({TUsToIndex.begin(), TUsToIndex.end()});
+diff --git a/clang-tools-extra/clangd/unittests/BackgroundIndexTests.cpp b/clang-tools-extra/clangd/unittests/BackgroundIndexTests.cpp
+index 7b55e80..910fe70 100644
+--- a/clang-tools-extra/clangd/unittests/BackgroundIndexTests.cpp
++++ b/clang-tools-extra/clangd/unittests/BackgroundIndexTests.cpp
+@@ -603,6 +603,80 @@ TEST(NavigationFromShard, EveryIncluderOfAChangedHeaderIsReindexed) {
+   }
+ }
+ 
++// As AnnounceTogetherCDB, but a file it does not list gets a command inferred
++// from a listed one, as clangd's database interpolates for unlisted files.
++class InferringCDB : public AnnounceTogetherCDB {
++public:
++  explicit InferringCDB(std::string From) : From(std::move(From)) {}
++  std::optional<tooling::CompileCommand>
++  getCompileCommand(PathRef File) const override {
++    if (auto Cmd = AnnounceTogetherCDB::getCompileCommand(File))
++      return Cmd;
++    auto Cmd = AnnounceTogetherCDB::getCompileCommand(From);
++    if (!Cmd)
++      return std::nullopt;
++    Cmd->Filename = File.str();
++    Cmd->CommandLine.back() = File.str();
++    Cmd->Heuristic = "inferred from " + From;
++    return Cmd;
++  }
++
++private:
++  std::string From;
++};
++
++TEST(NavigationFromShard, ChangedHeaderReindexesOnlyTheDatabasesTUs) {
++  // T-184 (review 0156, emacs-cpp): patch 0022 queues every shard flagged as a
++  // TU that an include edge reaches from a changed header. B.cc was a TU of its
++  // own; now it is part of a unity build (U.cc includes it) and the database no
++  // longer lists it, so it would be indexed with an inferred command.
++  MockFS FS;
++  llvm::StringMap<std::string> Storage;
++  size_t CacheHits = 0;
++  MemoryShardStorage MSS(Storage, CacheHits);
++  std::string HeaderPath = testPath("root/foo.h");
++  std::string UnityPath = testPath("root/U.cc");
++  std::string BPath = testPath("root/B.cc");
++  FS.Files[HeaderPath] = "int foo(int);";
++  FS.Files[BPath] = "#include \"foo.h\"\nint y = foo(1);";
++  FS.Files[UnityPath] = "#include \"B.cc\"\n";
++  auto Command = [&](const std::string &Main) {
++    tooling::CompileCommand Cmd;
++    Cmd.Filename = Main;
++    Cmd.Directory = testPath("root");
++    Cmd.CommandLine = {"clang++", Main};
++    return Cmd;
++  };
++  {
++    // B.cc indexed first, as its own TU; U.cc after it finds B.cc's shard at
++    // the same digest and leaves it, so the shard stays flagged as a TU.
++    InferringCDB CDB(UnityPath);
++    BackgroundIndex Idx(FS, CDB, [&](llvm::StringRef) { return &MSS; },
++                        BackgroundIndex::Options{});
++    CDB.announce({Command(BPath)});
++    ASSERT_TRUE(Idx.blockUntilIdleForTest());
++    CDB.announce({Command(UnityPath)});
++    ASSERT_TRUE(Idx.blockUntilIdleForTest());
++  }
++  {
++    auto B = MSS.loadShard(BPath);
++    ASSERT_TRUE(B && B->Sources);
++    auto Node = B->Sources->find(URI::create(BPath).toString());
++    ASSERT_NE(Node, B->Sources->end());
++    ASSERT_TRUE(Node->getValue().Flags & IncludeGraphNode::SourceFlag::IsTU);
++  }
++  FS.Files[HeaderPath] = "int foo(double);";
++  MSS.Stores.clear();
++  InferringCDB CDB(UnityPath);
++  BackgroundIndex Idx(FS, CDB, [&](llvm::StringRef) { return &MSS; },
++                      BackgroundIndex::Options{});
++  CDB.announce({Command(UnityPath)});
++  ASSERT_TRUE(Idx.blockUntilIdleForTest());
++  // U.cc, the database's TU, is indexed again; B.cc not on its own.
++  EXPECT_EQ(MSS.Stores.lookup(UnityPath), 1u);
++  EXPECT_EQ(MSS.Stores.lookup(BPath), 0u);
++}
++
+ TEST(NavigationFromShard, ShardOfAnotherCommandIsReindexed) {
+   // T-212: A.cc and C.cc were indexed with -DONE and are now compiled with
+   // -DTWO (as an SDK or LLVM update changes what clangd adds to every
+-- 
+2.56.1
+

@@ -713,6 +713,8 @@ Known defects: none yet (nothing built).
   TU reached from a changed header is queued for reindexing only when the compile
   database lists it (a command not inferred). Case against: a source listed only by
   interpolation is left out (none is indexed as a TU in the first place).
+  Built 2026-12-07 as patch 0037 (T-184, 0180), from the command lookups patch 0024's
+  check makes at the shard load (no further lookup).
 - DECIDED D-248 (owner 2026-12-07: "(b) With the fixes" for O-118; T-177, D-207): the
   pin moves to LLVM 23.1.7 in the pkgrel that carries the fixes ruled 2026-12-07, one
   rebuild and one install per machine. Case against: the pin stays two releases behind
