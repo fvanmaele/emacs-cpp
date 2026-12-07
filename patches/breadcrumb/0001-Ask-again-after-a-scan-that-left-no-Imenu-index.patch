@@ -11,15 +11,34 @@ buffer changes, though nothing was ever scanned.
 
 Forget the recorded tick when the scan left no index, so the next
 redisplay arms another idle scan.
+
+That redisplay runs while Emacs is idle, and an idle timer armed then
+for `bc-idle-time' is ripe at once when Emacs has been idle longer: the
+scan ran again without pause, about a thousand language server requests
+a second.  Arm it for `bc-idle-time' past the current idle time.
 ---
- breadcrumb.el | 6 ++++++
- 1 file changed, 6 insertions(+)
+ breadcrumb.el | 13 ++++++++++++-
+ 1 file changed, 12 insertions(+), 1 deletion(-)
 
 diff --git a/breadcrumb.el b/breadcrumb.el
-index 9c6330c..1fe420b 100644
+index 9c6330c..87634c7 100644
 --- a/breadcrumb.el
 +++ b/breadcrumb.el
-@@ -319,6 +319,12 @@ These structures don't have region properties on."
+@@ -310,7 +310,12 @@ These structures don't have region properties on."
+         (when bc--idle-timer (cancel-timer bc--idle-timer))
+         (setq bc--idle-timer
+               (run-with-idle-timer
+-               bc-idle-time nil
++               ;; Armed while Emacs is idle (a redisplay after a scan
++               ;; that left no index), a plain `bc-idle-time' is ripe
++               ;; at once: wait that long past the current idle time.
++               (let ((idle (current-idle-time)))
++                 (if idle (time-add idle bc-idle-time) bc-idle-time))
++               nil
+                (lambda ()
+                  (when (buffer-live-p buf)
+                    (with-current-buffer buf
+@@ -319,6 +324,12 @@ These structures don't have region properties on."
                             (imenu-auto-rescan t))
                         (ignore-errors
                           (imenu--make-index-alist t))

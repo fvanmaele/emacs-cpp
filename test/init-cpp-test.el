@@ -316,6 +316,31 @@ key, is asked again at the next idle time, not only after the buffer changes."
       (should (= scans 2))
       (should (equal (breadcrumb--ipath-alist) (list (cons "norm" 1)))))))
 
+(ert-deftest init-cpp-breadcrumb-waits-an-idle-second-when-armed-while-idle ()
+  "D-233, T-238: an idle scan armed while Emacs is already idle (the redisplay after a
+scan that left no index) waits `breadcrumb-idle-time' past the current idle time;
+armed for that time alone, it was ripe at once and the scans ran without pause."
+  (init-test--load)
+  (require 'breadcrumb)
+  (with-temp-buffer
+    (insert "#include <vector>\n")
+    (let ((imenu-create-index-function #'ignore)
+          (idle (seconds-to-time 5)))
+      (unwind-protect
+          (progn
+            (cl-letf (((symbol-function 'current-idle-time) (lambda () idle)))
+              (breadcrumb--ipath-alist))
+            (should breadcrumb--idle-timer)
+            (should (time-equal-p (timer--time breadcrumb--idle-timer)
+                                  (time-add idle breadcrumb-idle-time)))
+            ;; Not idle (a key was read): the plain idle time, as upstream.
+            (setq breadcrumb--last-update-tick -1)
+            (cl-letf (((symbol-function 'current-idle-time) #'ignore))
+              (breadcrumb--ipath-alist))
+            (should (time-equal-p (timer--time breadcrumb--idle-timer)
+                                  breadcrumb-idle-time)))
+        (when breadcrumb--idle-timer (cancel-timer breadcrumb--idle-timer))))))
+
 (ert-deftest init-cpp-warns-once-for-a-source-not-in-the-database ()
   "D-068: a source CMakeLists.txt does not build gets one warning per session;
 clangd still manages it.  Listed sources and headers get none."

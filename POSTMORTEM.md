@@ -674,3 +674,22 @@ encoded structurally rather than in a comment.
   (`emacs-cpp-debug--local-root`), D-266 corrected, in this commit; the owner told.
 - Lesson: a probe that hands a value in by hand checks the mechanism, not where the
   value comes from; an option naming a source for a value checks that source first.
+
+## 2026-12-07 - The breadcrumb patch scanned without pause while Emacs was idle (short)
+- What failed: breadcrumb patch 0001 (T-211, 46d8d4f, in the daily config since
+  2026-12-05) made a buffer with no Imenu entries (a new file, one holding only
+  `#include` lines) rescan without pause while Emacs was idle: 15086 scans in 6.5 s,
+  8437 `documentSymbol` requests to clangd in 8.5 s with eglot; one core and clangd busy
+  until a key. D-233 accepted once per idle second.
+- Caught by: the multi-agent review of 2026-12-07 (0185, L#1), reviewer and refuter in a
+  terminal Emacs in a pty; not by the owner.
+- Cause: the patch resets the tick after an empty scan; the redisplay that follows runs
+  while Emacs is idle and arms an idle timer for `breadcrumb-idle-time`, which is ripe at
+  once when Emacs has been idle longer (the Elisp manual warns of idle timers armed from
+  idle timers). The test ran the timer's function by hand, so no timer was ever armed
+  while idle.
+- Fix (commit): the timer waits `breadcrumb-idle-time` past the current idle time (the
+  patch regenerated), an ERT test with `current-idle-time` stubbed; the probe now counts
+  8 scans and 8 requests in 8.5 s, and one scan for a file with a function (T-238).
+- Lesson: a test that calls a timer's function by hand checks the function, not when the
+  timer fires; a change that re-arms a timer is checked in a running, idle Emacs.

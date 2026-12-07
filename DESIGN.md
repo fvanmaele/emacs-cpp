@@ -968,6 +968,9 @@ Known defects: none yet (nothing built).
   recorded tick, so the next idle second asks again (T-211). Case against: one more
   patch on breadcrumb's bumps; a buffer with no Imenu entries asks its server once per
   idle second.
+  Corrected 2026-12-07 (T-238, review 0185 L#1): as built (T-211) it asked without
+  pause while Emacs stayed idle; the idle timer now waits the idle time past the
+  current one, once per idle second as ruled.
 - DECIDED D-232 (owner 2026-12-05: "(a) Mode-line word" for O-103; D-230): the config
   asks clangd for its file status (`clangdFileStatus` in the initialization options) and
   shows a mode-line word while the buffer's state is not "idle", stock and patched clangd
