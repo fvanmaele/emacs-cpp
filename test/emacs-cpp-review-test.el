@@ -173,6 +173,20 @@ Return the messages the review logged in *Messages* meanwhile."
                      '((3 :note "Anchored by text.")
                        (3 :warning "p may be null.")
                        (8 :error "Division by zero."))))
+      ;; Checked while narrowed to lines 2 - 9: still on their own lines (T-241).
+      (with-current-buffer buffer
+        (save-restriction
+          (goto-char (point-min))
+          (forward-line 1)
+          (narrow-to-region (point) (progn (forward-line 8) (point)))
+          (flymake-start)
+          (should (equal (sort (cl-loop for d in (flymake-diagnostics)
+                                        when (equal (flymake-diagnostic-origin d)
+                                                    emacs-cpp-review-origin)
+                                        collect (line-number-at-pos
+                                                 (flymake-diagnostic-beg d) t))
+                               #'<)
+                         '(3 3 8)))))
       ;; Three lines inserted above: the findings follow their text.
       (with-current-buffer buffer
         (goto-char (point-min))

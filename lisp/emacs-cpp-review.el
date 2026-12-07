@@ -397,17 +397,21 @@ for the log about the findings not placed."
   (when-let* ((name (buffer-file-name buffer))
               (entries (gethash (file-truename name) emacs-cpp-review--findings)))
     (with-current-buffer buffer
-      (delq nil
-            (mapcar
-             (lambda (entry)
-               (when-let* ((line (emacs-cpp-review--locate (plist-get entry :line)
-                                                           (plist-get entry :text)))
-                           (region (flymake-diag-region buffer line)))
-                 (flymake-make-diagnostic buffer (car region) (cdr region)
-                                          (plist-get entry :type)
-                                          (list emacs-cpp-review-origin nil
-                                                (plist-get entry :message)))))
-             entries)))))
+      ;; `emacs-cpp-review--locate' answers an absolute line, and
+      ;; `flymake-diag-region' counts from the narrowed start (T-241).
+      (save-restriction
+        (widen)
+        (delq nil
+              (mapcar
+               (lambda (entry)
+                 (when-let* ((line (emacs-cpp-review--locate (plist-get entry :line)
+                                                             (plist-get entry :text)))
+                             (region (flymake-diag-region buffer line)))
+                   (flymake-make-diagnostic buffer (car region) (cdr region)
+                                            (plist-get entry :type)
+                                            (list emacs-cpp-review-origin nil
+                                                  (plist-get entry :message)))))
+               entries))))))
 
 (defun emacs-cpp-review--list-entry (file entries &optional except)
   "Return a `flymake-list-only-diagnostics' entry for FILE's ENTRIES, or nil.
