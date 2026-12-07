@@ -1,0 +1,194 @@
+From c5c235e17a49d573f3071d4a2d573daf91db8e82 Mon Sep 17 00:00:00 2001
+From: Ferdinand Vanmaele <ferdinand-joseph.vanmaele@uni-a.de>
+Date: Mon, 7 Dec 2026 11:17:12 +0100
+Subject: [PATCH] [clangd] Index navigation: the compile database asked inside
+ the config context
+
+The background index asks the database for a TU's command inside the
+file's config context, so CompileFlags from .clangd are in the command
+its shards store; navigation from the index compared them with a command
+asked outside it, and with any CompileFlags every shard counted as
+indexed with another command. The main file's command, and a header's
+includer's, are now asked inside the context the server's
+ContextProvider gives that file (emacs-cpp T-187, D-251).
+
+Test: NavigationFromShardWithConfigCompileFlags (a source and a header,
+one compile database per session).
+---
+ clang-tools-extra/clangd/ClangdServer.cpp     |  15 ++-
+ .../clangd/unittests/BackgroundIndexTests.cpp | 111 ++++++++++++++++++
+ 2 files changed, 121 insertions(+), 5 deletions(-)
+
+diff --git a/clang-tools-extra/clangd/ClangdServer.cpp b/clang-tools-extra/clangd/ClangdServer.cpp
+index 107f6cc..c33a558 100644
+--- a/clang-tools-extra/clangd/ClangdServer.cpp
++++ b/clang-tools-extra/clangd/ClangdServer.cpp
+@@ -1031,10 +1031,16 @@ ClangdServer::navigationShard(PathRef File,
+     return std::nullopt;
+   }
+   // The background index takes its commands from the same database, asked
+-  // by the name it gives the file (the command names the file as asked).
++  // by the name it gives the file (the command names the file as asked) and
++  // inside the file's config context, whose CompileFlags edit the command
++  // (emacs-cpp T-187, D-251).
++  auto CommandOf = [&](PathRef Path) {
++    WithContext WithConfig(ContextProvider ? ContextProvider(Path)
++                                           : Context::current().clone());
++    return CDB.getCompileCommand(Path);
++  };
+   if (clangd::shardIsOfMainFile(*Shard, IndexedPath)) {
+-    if (!clangd::shardCommandMatches(*Shard,
+-                                     CDB.getCompileCommand(IndexedPath))) {
++    if (!clangd::shardCommandMatches(*Shard, CommandOf(IndexedPath))) {
+       vlog("Navigation in {0} needs the AST: the shard was indexed with "
+            "another compile command",
+            File);
+@@ -1063,8 +1069,7 @@ ClangdServer::navigationShard(PathRef File,
+            File);
+       return std::nullopt;
+     }
+-    if (!clangd::headerShardCommandMatches(*Shard,
+-                                           CDB.getCompileCommand(*Includer))) {
++    if (!clangd::headerShardCommandMatches(*Shard, CommandOf(*Includer))) {
+       vlog("Navigation in {0} needs the AST: its shard was indexed with "
+            "other flags than {1}'s current command",
+            File, *Includer);
+diff --git a/clang-tools-extra/clangd/unittests/BackgroundIndexTests.cpp b/clang-tools-extra/clangd/unittests/BackgroundIndexTests.cpp
+index d4c754a..fe7d2e9 100644
+--- a/clang-tools-extra/clangd/unittests/BackgroundIndexTests.cpp
++++ b/clang-tools-extra/clangd/unittests/BackgroundIndexTests.cpp
+@@ -1,6 +1,8 @@
+ #include "Annotations.h"
+ #include "CompileCommands.h"
+ #include "Config.h"
++#include "ConfigFragment.h"
++#include "ConfigProvider.h"
+ #include "Headers.h"
+ #include "IncluderFromIndexCDB.h"
+ #include "SyncAPI.h"
+@@ -15,6 +17,7 @@
+ #include "index/BackgroundRebuild.h"
+ #include "index/MemIndex.h"
+ #include "support/Cancellation.h"
++#include "support/Logger.h"
+ #include "clang/Tooling/ArgumentsAdjusters.h"
+ #include "clang/Tooling/CompilationDatabase.h"
+ #include "llvm/ADT/STLExtras.h"
+@@ -1427,6 +1430,114 @@ TEST_F(BackgroundIndexTest, MainFileThroughASymlink) {
+   llvm::sys::fs::remove_directories(Root);
+ }
+ 
++// T-187 (review 0156, emacs-cpp): CompileFlags from clangd's config edit the
++// command the background index stores (it asks the database in the file's
++// config context); the server compares a shard with the command it asks
++// outside that context, so every shard counts as indexed with another command
++// and navigation from the index is off for the whole project.
++TEST_F(BackgroundIndexTest, NavigationFromShardWithConfigCompileFlags) {
++  class AddFlag : public config::Provider {
++    std::vector<config::CompiledFragment>
++    getFragments(const config::Params &,
++                 config::DiagnosticCallback DC) const override {
++      config::Fragment F;
++      F.CompileFlags.Add.emplace_back("-DFROM_CONFIG=1");
++      return {std::move(F).compile(DC)};
++    }
++  } Config;
++  class Capture : public Logger {
++  public:
++    void log(Level, const char *,
++             const llvm::formatv_object_base &Message) override {
++      std::lock_guard<std::mutex> Lock(Mu);
++      Lines.push_back(Message.str());
++    }
++    bool saw(llvm::StringRef Text) {
++      std::lock_guard<std::mutex> Lock(Mu);
++      return llvm::any_of(Lines, [&](const std::string &Line) {
++        return llvm::StringRef(Line).contains(Text);
++      });
++    }
++
++  private:
++    std::mutex Mu;
++    std::vector<std::string> Lines;
++  } Log;
++  LoggingSession Session(Log);
++
++  llvm::SmallString<128> Temp, Root;
++  ASSERT_FALSE(llvm::sys::fs::createUniqueDirectory("clangd-config", Temp));
++  ASSERT_FALSE(llvm::sys::fs::real_path(Temp, Root));
++  std::string Main = (Root + "/A.cc").str();
++  std::string Header = (Root + "/A.h").str();
++  Annotations Code(R"cpp(#include "A.h"
++    int foo() { return 1; }
++    int y = ^foo();
++  )cpp");
++  // A header is compared with its includer's command (D-251).
++  Annotations HeaderCode(R"cpp(#pragma once
++    int bar();
++    inline int z = ^bar();
++  )cpp");
++  {
++    std::error_code EC;
++    llvm::raw_fd_ostream Out(Header, EC);
++    ASSERT_FALSE(EC);
++    Out << HeaderCode.code();
++  }
++  {
++    std::error_code EC;
++    llvm::raw_fd_ostream Out(Main, EC);
++    ASSERT_FALSE(EC);
++    Out << Code.code();
++  }
++  {
++    std::error_code EC;
++    llvm::raw_fd_ostream Out((Root + "/compile_commands.json").str(), EC);
++    ASSERT_FALSE(EC);
++    Out << "[{\"directory\": \"" << Root << "\", \"file\": \"" << Main
++        << "\", \"command\": \"clang++ -c " << Main << "\"}]";
++  }
++  RealThreadsafeFS FS;
++  DirectoryBasedGlobalCompilationDatabase::Options DBOpts(FS);
++  auto Opts = ClangdServer::optsForTest();
++  Opts.ContextProvider =
++      ClangdServer::createConfiguredContextProvider(&Config, nullptr);
++  Opts.BackgroundIndex = true;
++  Opts.NavigationFromIndex = true;
++  {
++    // The first session writes A.cc's shard (under Root/.cache).
++    // Each session its own database, as a restarted clangd: the second
++    // session's background index loads the stored shards when the database
++    // announces the project (the header's includer is recorded then).
++    DirectoryBasedGlobalCompilationDatabase Base(DBOpts);
++    OverlayCDB CDB(&Base, /*FallbackFlags=*/{}, CommandMangler::forTests());
++    ClangdServer Server(CDB, FS, Opts);
++    Server.addDocument(Main, Code.code());
++    ASSERT_TRUE(Server.blockUntilIdleForTest());
++  }
++  {
++    // Each session its own database, as a restarted clangd: the second
++    // session's background index loads the stored shards when the database
++    // announces the project (the header's includer is recorded then).
++    DirectoryBasedGlobalCompilationDatabase Base(DBOpts);
++    OverlayCDB CDB(&Base, /*FallbackFlags=*/{}, CommandMangler::forTests());
++    ClangdServer Server(CDB, FS, Opts);
++    Server.addDocument(Main, Code.code());
++    auto Result = runLocateSymbolAt(Server, Main, Code.point());
++    ASSERT_TRUE(bool(Result)) << Result.takeError();
++    Server.addDocument(Header, HeaderCode.code());
++    Result = runLocateSymbolAt(Server, Header, HeaderCode.point());
++    ASSERT_TRUE(bool(Result)) << Result.takeError();
++    ASSERT_TRUE(Server.blockUntilIdleForTest());
++    EXPECT_FALSE(Log.saw("indexed with another compile command"));
++    EXPECT_FALSE(Log.saw("indexed with other flags"));
++    EXPECT_TRUE(Log.saw("A.cc answered from the index shard"));
++    EXPECT_TRUE(Log.saw("A.h answered from the index shard"));
++  }
++  llvm::sys::fs::remove_directories(Root);
++}
++
+ // T-185 (review 0156, emacs-cpp): the server asks for a file's shard by the
+ // editor's spelling; the shards are stored under the real path, so navigation
+ // from the index is off for a project reached through a symlink.
+-- 
+2.56.1
+

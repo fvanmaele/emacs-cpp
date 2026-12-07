@@ -51,7 +51,9 @@
 # the background index reindexes a TU reached from a changed file only when the compile
 # database lists it (0037, D-249, T-184);
 # navigation from the index finds the shard of a file named through a symbolic link
-# (0038, D-250, T-185).
+# (0038, D-250, T-185);
+# navigation from the index asks the compile database inside the file's config context
+# (0039, D-251, T-187).
 # Also
 # clangd-indexer, from the same tree, so that a library's offline index is written in
 # the format this clangd reads (D-133, T-118; `make library-index`).
@@ -76,6 +78,7 @@
 # 0036: --start-number 36 (T-180).
 # 0037: --start-number 37 (T-184).
 # 0038: --start-number 38 (T-185).
+# 0039: --start-number 39 (T-187).
 
 pkgname=clangd-index-nav
 pkgver=23.1.7
@@ -126,7 +129,8 @@ source=("https://github.com/llvm/llvm-project/releases/download/llvmorg-$pkgver/
         0035-clangd-Index-navigation-drop-a-constructor-beside-an.patch
         0036-clangd-Index-navigation-answer-only-while-the-last-p.patch
         0037-clangd-Background-index-reindex-a-reached-TU-only-wh.patch
-        0038-clangd-Index-navigation-a-file-named-through-a-symbo.patch)
+        0038-clangd-Index-navigation-a-file-named-through-a-symbo.patch
+        0039-clangd-Index-navigation-the-compile-database-asked-i.patch)
 sha256sums=('dad1251bcc0b96000c6dc68097b571b7de9794cb77c30c0adbd35d297de6923c'
             'a8c5acda8b7e43611f22297cb9ba6f95e62c464a6ac78f8027c267973d4702bb'
             '3b3cce804554ab484a2f5396f28cb87f66b87ad4ccd4d6e8e65f4bc7e89feab1'
@@ -165,7 +169,8 @@ sha256sums=('dad1251bcc0b96000c6dc68097b571b7de9794cb77c30c0adbd35d297de6923c'
             'fc8c5dd9deb453b1698e6b4958857d0c191831b3d7207e9dc5eb6907739caaa5'
             '842122ab0c535867644621ebdd3b295b619ff031ea712066d1ca21e6c6ec784e'
             'bbd7eea3994ab5bbefbede9cd4bf134841c5b74e27a03fcb21c6c08c257a8e9e'
-            '4b13a2c088ec08ba67af4572048e30fc6664bfc2ca36f83be3ea09e5f754f0d0')
+            '4b13a2c088ec08ba67af4572048e30fc6664bfc2ca36f83be3ea09e5f754f0d0'
+            '3a4cfe80cc2929bf6eb78f4b80f23ec327e419d3a1acaff94a9fa25311085a69')
 
 prepare() {
   cd llvm-project-$pkgver.src

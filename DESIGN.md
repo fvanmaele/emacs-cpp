@@ -705,6 +705,7 @@ Known defects: none yet (nothing built).
   includer's for a header), as the background index does. Case against: a config
   evaluation per navigation request (clangd caches parsed `.clangd` files; cost
   UNVERIFIED).
+  Built 2026-12-07 as patch 0039 (T-187, 0180), for a source and a header.
 - DECIDED D-250 (owner 2026-12-07: "(a) Resolve real path" for O-120; T-185, D-114):
   the server resolves a file's real path before it loads the file's shard. Case
   against: a path resolution per navigation request (a few `lstat` calls; under an
