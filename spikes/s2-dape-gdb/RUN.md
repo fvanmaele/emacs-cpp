@@ -67,3 +67,10 @@ keys are under `C-x C-a`. Report anything that looks wrong.
 ## Hand back
 `spikes/s2-dape-gdb/results.log` (run 1 kept as `results-run1.log`); delete
 `/tmp/s2` afterwards.
+
+## T-230 (2026-12-07): breakpoints through a link
+`t230.sh` and `t230.el` are a later measurement kept beside this spike, not part of
+it: whether `gdb-preset` and `lldb-preset` stop at a breakpoint when the build and
+Emacs name the project through different links (O-134). Each case a fresh stub
+project under `${TMPDIR:-/tmp}` (a few MB, the directory printed). Results: journal
+0183, RESEARCH_platform_differences 2.9; the Arch run is H-51.

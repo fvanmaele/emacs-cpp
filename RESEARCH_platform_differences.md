@@ -246,6 +246,45 @@ path): configured through a symlinked directory, 3 references in 2 files
   `BackgroundIndexTests.cpp` with a symlinked directory (`InMemoryFileSystem`
   supports symbolic links).
 
+### 2.9 The debugger: breakpoints through a link (T-230, 2026-12-07)
+Found by T-168's hand check on a copy of RMO under `/private/tmp` (0182): the session
+ran to its end past a breakpoint. Measured on the Mac with a stub project (one source,
+the breakpoint in `main`), configured and built from batch Emacs as `C-c p c o` and
+`C-c p c c` do, an `lldb-preset` session started as `C-x C-a d` starts it; lldb-dap
+23.1.6 (MacPorts), CMake 3.31.12, dape d4c2a11. Probe: `spikes/s2-dape-gdb/t230.sh`
+and `t230.el` (the scratch runs before it were the same code).
+
+| Case | CMake's source directory, debug info | Emacs's buffer | verified | stopped |
+|---|---|---|---|---|
+| A1: opened as `/private/tmp/...` | `/tmp/...` | `/private/tmp/...` | false | no |
+| A2: opened as `/tmp/...` (control) | `/tmp/...` | `/tmp/...` | true | yes |
+| L1: configured through a link, opened by the real path (all under `/tmp`) | the real path | the real path | true | yes |
+| L2: configured by the real path, opened through the link | the real path | the link's | false | no |
+| A1 with dape's `prefix-local` / `prefix-remote` | `/tmp/...` | `/private/tmp/...` | true | yes |
+| L2 with dape's prefixes | the real path | the link's | true | yes |
+| A1 with lldb's `target.source-map` | `/tmp/...` | `/private/tmp/...` | true | yes |
+| L2 with lldb's `target.source-map` | the real path | the link's | true | yes |
+
+- lldb-dap matches a breakpoint's file by its path as written: a spelling the debug
+  info does not use answers `verified: false`, and the program runs past it.
+- With either remedy the stop's frame opens in the buffer holding the breakpoint:
+  dape maps the frame's path back with `prefix-local` (`dape--file-name-local`);
+  with `target.source-map` lldb itself reports the frame under Emacs's spelling.
+- L1: configured from Emacs through a link under `/tmp`, CMake 3.31 wrote the real
+  path, not the link's (so 2.2's "a configure from Emacs writes the spelling the
+  project was opened under" does not hold there; outside `/tmp` not measured on the
+  Mac). CMake 4 keeps a link's spelling (2.2, read), so on Arch L1 is expected to
+  differ too.
+- dape greys an unverified breakpoint only in its info buffer's list, and only while a
+  session is live; the mark in the source buffer is unchanged. A session that ends
+  shows nothing.
+- dape's prefixes and lldb's map each hold one pair: a buffer opened under a third
+  spelling (the project's root through the link, one file by its real path) is not
+  mapped. Files outside the source directory (a library's headers) keep the spelling
+  the compiler was given.
+- gdb: not on the Mac (no gdb for Apple silicon); the probe runs it on Arch (H-51),
+  with gdb's `set substitute-path` as its own map. UNVERIFIED until then.
+
 ## 3. File watches (carried over from RESEARCH_file_watches_macos.md, T-029)
 Measured 2026-10-09 on the owner's Mac (MacPorts Emacs 31.1, `emacs-app` with kqueue).
 

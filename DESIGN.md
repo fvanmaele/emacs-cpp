@@ -3609,6 +3609,37 @@ list is offered when the owner asks where things stand.
   platform, a dry run, restoring a backup, shell or Emacs Lisp. Findings in; O-130.
 
 ## Open questions ledger (LIVING)
+- O-134 (OPEN 2026-12-07; T-230, 0183, RESEARCH_platform_differences 2.9): a debug
+  session never stops at a breakpoint when Emacs names the project through another
+  link than the build did: lldb-dap matches the path as written and answers
+  `verified: false` (measured on the Mac: under `/private/tmp`, where CMake 3.31 writes
+  `/tmp`, and a project opened through a link to its real directory). The owner's
+  projects under `~/source/repos` have no link. gdb on Arch: H-51, UNVERIFIED. Options:
+  (a) the presets' `fn` (`emacs-cpp-debug--prepare-build`) sets dape's `prefix-local`
+  (the project root as Emacs names it) and `prefix-remote` (the file API's source
+  directory, CMake's spelling) when the two differ as strings and not as true names;
+  dape's documented keys for an adapter that names files otherwise (TRAMP,
+  containers); one place for both adapters; measured: A1 and L2 stop, the frame in
+  the breakpoint's buffer. ~45 min with an ERT test on a linked stub project. Against:
+  one pair: a buffer opened under a third spelling, or a library header, is not
+  mapped; gdb's behaviour with it UNVERIFIED (dape maps before gdb sees the path).
+  (b) each adapter's own map: lldb's `settings set target.source-map` in the init
+  commands (measured: A1 and L2 stop), gdb's `set substitute-path` in a generated
+  script (UNVERIFIED). Against: two mechanisms, one per adapter; the same one-pair
+  limit; gdb unmeasured.
+  (c) refuse the session, naming both spellings and how to open the project under the
+  build's (or to configure again from Emacs). Against: under `/private/tmp` CMake 3.31
+  never writes that spelling, so such a project is only debugged after reopening it as
+  `/tmp`; costs the user a step (a) does not.
+  (d) leave it; the manual names the limit. Against: silent: the program runs past the
+  breakpoint (on RMO's copy to its end) and dape shows nothing once the session ends;
+  against "fail loudly".
+  Combined: (a) with a message naming the two spellings when it maps them (a line in
+  the echo area at the session's start), so the mapping is visible. Against: one more
+  line at each such start.
+  Recommendation: (a) with the message. The gap is lldb-dap's string match (LLVM's,
+  not a tool the owner controls); dape's prefixes are its mechanism for exactly this,
+  not a workaround around dape.
 - O-133 (RESOLVED 2026-12-07 with D-265: (a); owner: "(a) Only listed TUs", after a
   clarification; T-184, D-249, D-235, 0180): patch 0024's check at the shard
   load reindexes a TU whose stored command differs from its current one. For a TU the
