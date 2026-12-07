@@ -62,7 +62,9 @@
 # the background index rewrites the shards of headers above a file changed while clangd
 # was not running, each by one TU (0043, D-262, T-179);
 # a clean run after errors is clean in the in-memory index at once, and a run with
-# errors does not replace a clean version of the same content (0044, D-267, T-233).
+# errors does not replace a clean version of the same content (0044, D-267, T-233);
+# the loader counts the sources it reindexes for errors in one line at the default
+# log level (0045, D-267, T-234).
 # Also
 # clangd-indexer, from the same tree, so that a library's offline index is written in
 # the format this clangd reads (D-133, T-118; `make library-index`).
@@ -93,6 +95,7 @@
 # 0042: --start-number 42 (T-229).
 # 0043: --start-number 43 (T-179).
 # 0044: --start-number 44 (T-233).
+# 0045: --start-number 45 (T-234).
 
 pkgname=clangd-index-nav
 pkgver=23.1.7
@@ -149,7 +152,8 @@ source=("https://github.com/llvm/llvm-project/releases/download/llvmorg-$pkgver/
         0041-clangd-Header-flags-from-the-index-the-includer-wait.patch
         0042-clangd-Background-index-no-reindex-with-an-inferred-.patch
         0043-clangd-Background-index-rewrite-headers-above-a-chan.patch
-        0044-clangd-Background-index-a-clean-run-after-errors-is-.patch)
+        0044-clangd-Background-index-a-clean-run-after-errors-is-.patch
+        0045-clangd-Background-index-count-the-TUs-reindexed-for-.patch)
 sha256sums=('dad1251bcc0b96000c6dc68097b571b7de9794cb77c30c0adbd35d297de6923c'
             'a8c5acda8b7e43611f22297cb9ba6f95e62c464a6ac78f8027c267973d4702bb'
             '3b3cce804554ab484a2f5396f28cb87f66b87ad4ccd4d6e8e65f4bc7e89feab1'
@@ -194,7 +198,8 @@ sha256sums=('dad1251bcc0b96000c6dc68097b571b7de9794cb77c30c0adbd35d297de6923c'
             '76c7413215e695fe74061452d939bb4ba96e4f679c1e1f201a2ad9bd91be3009'
             '19a80600cfe9252d739eb1d718d2346b15188bb2e9f3abae72d7fc9dbc0c67f8'
             '5b67fee5839efb5568718d1c9682b5032bb3d247f32f31a1cb0f9a00d5c3a5d6'
-            'b1ccfa11ffff0f433dc4c7a7474a26eaa6243e5d4048e752a7f108257dc179ec')
+            'b1ccfa11ffff0f433dc4c7a7474a26eaa6243e5d4048e752a7f108257dc179ec'
+            '6f5c72620eef6d0b48375e9c997bfe32a212b45e3d21b9d8eee6d44c8aac38cb')
 
 prepare() {
   cd llvm-project-$pkgver.src

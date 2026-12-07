@@ -1,0 +1,110 @@
+From 895e65a897f1e199118dd1ca109002f0ce9d07bf Mon Sep 17 00:00:00 2001
+From: Ferdinand Vanmaele <ferdinand-joseph.vanmaele@uni-a.de>
+Date: Mon, 7 Dec 2026 23:17:44 +0100
+Subject: [PATCH] [clangd] Background index: count the TUs reindexed for errors
+
+The loader reindexes a TU whose shard, or a shard it reached, was indexed
+with errors; each such TU was named in a vlog line only, seen with
+--log=verbose. One line at the default level now counts them per load,
+as the reindexes for a changed command and for changed includes are
+counted: "Reindexing N files whose shards were indexed with errors".
+A TU is counted once however many of its shards are flagged
+(emacs-cpp T-234, D-267).
+---
+ clang-tools-extra/clangd/index/Background.cpp |  9 +++-
+ .../clangd/unittests/BackgroundIndexTests.cpp | 45 +++++++++++++++++++
+ 2 files changed, 53 insertions(+), 1 deletion(-)
+
+diff --git a/clang-tools-extra/clangd/index/Background.cpp b/clang-tools-extra/clangd/index/Background.cpp
+index a2f425d..635f33a 100644
+--- a/clang-tools-extra/clangd/index/Background.cpp
++++ b/clang-tools-extra/clangd/index/Background.cpp
+@@ -751,6 +751,8 @@ BackgroundIndex::loadProject(std::vector<std::string> MainFiles) {
+   // gone without any file in the shard's include graph changing (a header
+   // that did not exist then is not in it, a fixed header reindexes only one
+   // of its includers), and a flagged shard may lack symbols and references.
++  // Those TUs are counted at the default log level (emacs-cpp T-234, D-267).
++  llvm::DenseSet<PathRef> ErrorsTUs;
+   for (size_t I = 0; I < Result.size(); ++I) {
+     const LoadedShard &LS = Result[I];
+     bool Stale = StaleShards[I];
+@@ -758,14 +760,19 @@ BackgroundIndex::loadProject(std::vector<std::string> MainFiles) {
+       continue;
+     PathRef TUForFile = LS.DependentTU;
+     assert(!TUForFile.empty() && "File without a TU!");
+-    if (!Stale)
++    if (!Stale) {
+       vlog("Reindexing {0}: the shard of {1} was indexed with errors",
+            TUForFile, LS.AbsolutePath);
++      ErrorsTUs.insert(TUForFile);
++    }
+ 
+     // FIXME: Try looking at other TUs if no compile commands are available
+     // for this TU, i.e TU was deleted after we performed indexing.
+     TUsToIndex.insert(TUForFile);
+   }
++  if (!ErrorsTUs.empty())
++    log("Reindexing {0} files whose shards were indexed with errors",
++        ErrorsTUs.size());
+   // Every TU whose shard was indexed with another compile command than its
+   // current one: navigation from the index declines such a shard
+   // (shardCommandMatches) until the file changes. The command holds what
+diff --git a/clang-tools-extra/clangd/unittests/BackgroundIndexTests.cpp b/clang-tools-extra/clangd/unittests/BackgroundIndexTests.cpp
+index 32f445a..b09be95 100644
+--- a/clang-tools-extra/clangd/unittests/BackgroundIndexTests.cpp
++++ b/clang-tools-extra/clangd/unittests/BackgroundIndexTests.cpp
+@@ -2791,6 +2791,51 @@ bool writeT189File(llvm::StringRef Path, llvm::StringRef Text) {
+ }
+ } // namespace
+ 
++// emacs-cpp T-234 (D-267): the sources reindexed because a shard of theirs
++// was indexed with errors are counted in one line per load at the default
++// level, as 0022's and 0024's reindexes are; a TU counted once however many of
++// its shards are flagged (A.cc's own and common.h's).
++TEST_F(BackgroundIndexTest, ErrorsRetriedCountedInOneLine) {
++  MockFS FS;
++  llvm::StringMap<std::string> Storage;
++  size_t CacheHits = 0;
++  MemoryShardStorage MSS(Storage, CacheHits);
++  FS.Files[testPath("common.h")] = "int common();";
++  FS.Files[testPath("A.cc")] =
++      "#include \"common.h\"\n#include \"B.h\"\nint a = b();";
++  FS.Files[testPath("A2.cc")] = "#include \"B.h\"\nint a2 = b();";
++  auto Index = [&](T189Log *Log) {
++    std::optional<LoggingSession> Session;
++    if (Log)
++      Session.emplace(*Log);
++    OverlayCDB CDB(/*Base=*/nullptr);
++    BackgroundIndex Idx(FS, CDB, [&](llvm::StringRef) { return &MSS; },
++                        /*Opts=*/{});
++    for (llvm::StringRef Name : {"A.cc", "A2.cc"}) {
++      tooling::CompileCommand Cmd;
++      Cmd.Filename = testPath(Name);
++      Cmd.Directory = testRoot();
++      Cmd.CommandLine = {"clang++", testPath(Name)};
++      CDB.setCompileCommand(testPath(Name), Cmd);
++    }
++    ASSERT_TRUE(Idx.blockUntilIdleForTest());
++  };
++  Index(nullptr);
++  ASSERT_THAT(MSS.loadShard(testPath("common.h"))
++                  ->Sources->lookup("unittest:///common.h"),
++              hadErrors());
++
++  FS.Files[testPath("B.h")] = "int b();";
++  T189Log Log;
++  Index(&Log);
++  // One load per source (the database announces each alone): A.cc's holds two
++  // flagged shards of one TU, A2.cc's one.
++  EXPECT_EQ(Log.count("Reindexing 1 files whose shards were indexed with "
++                      "errors"),
++            2u);
++  EXPECT_EQ(Log.count("files whose shards were indexed with errors"), 2u);
++}
++
+ // 0001's server option and 0002's race: without NavigationFromIndex the index
+ // never answers; with it, while the file's AST worker is held, the index
+ // answers, and the AST's answer that follows is dropped: the request's
+-- 
+2.56.1
+
