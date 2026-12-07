@@ -721,6 +721,7 @@ Known defects: none yet (nothing built).
   index path answers nothing at a method's declaration that has overrides; the parse
   answers (stock lists a pure virtual method's overrides). Case against: `M-.` there
   waits for the parse.
+  Built 2026-12-07 as patch 0033 (T-182, 0180).
 - DECIDED D-246 (owner 2026-12-07: "(a) Drop constructor" for O-116; T-181, D-212): the
   index path drops a constructor where another symbol is referenced at the same range
   (the class at a call, the variable at `Abc a(1)`); a form the tests show differing

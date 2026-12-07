@@ -1,0 +1,191 @@
+From 7e25ed23bd8228922f5c8e886dd9aa74542c79de Mon Sep 17 00:00:00 2001
+From: Ferdinand Vanmaele <ferdinand-joseph.vanmaele@uni-a.de>
+Date: Mon, 7 Dec 2026 10:08:26 +0100
+Subject: [PATCH] [clangd] Index navigation: decline at the declaration of a
+ method with overrides
+
+Go-to-definition on a pure virtual method's declaration lists the method
+and its overrides in the AST path (D92299); the index path answered the
+method alone, so the jump did not move. At a declaration or definition
+of a method the index knows overrides of (OverriddenBy relations, from
+the index or the shard), the index path now declines and the AST
+answers (emacs-cpp T-182, D-247). At a call the index still answers.
+
+Test: PureVirtualDeclarationListsItsOverrides (with a call site).
+---
+ clang-tools-extra/clangd/ClangdServer.cpp     |  7 +++
+ clang-tools-extra/clangd/XRefs.cpp            | 48 ++++++++++++++++-
+ clang-tools-extra/clangd/XRefs.h              |  9 ++++
+ .../clangd/unittests/BackgroundIndexTests.cpp | 52 +++++++++++++++++++
+ 4 files changed, 115 insertions(+), 1 deletion(-)
+
+diff --git a/clang-tools-extra/clangd/ClangdServer.cpp b/clang-tools-extra/clangd/ClangdServer.cpp
+index aa0035c..94a34b7 100644
+--- a/clang-tools-extra/clangd/ClangdServer.cpp
++++ b/clang-tools-extra/clangd/ClangdServer.cpp
+@@ -1071,6 +1071,13 @@ void ClangdServer::locateSymbolAt(PathRef File, Position Pos,
+       if (!Indexed ||
+           !waitForNavigationIndex([&] { return Answer->answered(); }))
+         return;
++      if (clangd::atDeclarationOfOverriddenMethod(*Indexed->first, Path, Pos,
++                                                  Indexed->second, Index)) {
++        vlog("Definitions in {0} need the AST: a method with overrides is "
++             "declared there",
++             Path);
++        return;
++      }
+       auto Result =
+           clangd::locateIndexedSymbols(Indexed->second, *Indexed->first, Path,
+                                        Index);
+diff --git a/clang-tools-extra/clangd/XRefs.cpp b/clang-tools-extra/clangd/XRefs.cpp
+index d533775..aaf989a 100644
+--- a/clang-tools-extra/clangd/XRefs.cpp
++++ b/clang-tools-extra/clangd/XRefs.cpp
+@@ -2784,6 +2784,51 @@ std::vector<SymbolID> symbolsAtFromShard(const IndexFileIn &Shard,
+   return Best;
+ }
+ 
++bool atDeclarationOfOverriddenMethod(const IndexFileIn &Shard,
++                                     llvm::StringRef MainFilePath,
++                                     Position Pos, llvm::ArrayRef<SymbolID> IDs,
++                                     const SymbolIndex *Index) {
++  if (!Shard.Refs || IDs.empty())
++    return false;
++  std::string FileURI = URI::create(MainFilePath).toString();
++  auto Key = [](uint32_t Line, uint32_t Column) {
++    return std::make_pair(Line, Column);
++  };
++  const auto Cursor = Key(Pos.line, Pos.character);
++  RelationsRequest Req;
++  Req.Predicate = RelationKind::OverriddenBy;
++  Req.Limit = 1;
++  for (const auto &[ID, Refs] : *Shard.Refs) {
++    if (!llvm::is_contained(IDs, ID))
++      continue;
++    for (const Ref &R : Refs) {
++      if (llvm::StringRef(R.Location.FileURI) != FileURI ||
++          (R.Kind & RefKind::Spelled) != RefKind::Spelled ||
++          !static_cast<bool>(R.Kind &
++                             (RefKind::Declaration | RefKind::Definition)))
++        continue;
++      auto Start = Key(R.Location.Start.line(), R.Location.Start.column());
++      auto End = Key(R.Location.End.line(), R.Location.End.column());
++      if (Start <= Cursor && Cursor <= End) {
++        Req.Subjects.insert(ID);
++        break;
++      }
++    }
++  }
++  if (Req.Subjects.empty())
++    return false;
++  bool Overridden = false;
++  auto Found = [&](const SymbolID &, const Symbol &) { Overridden = true; };
++  if (Index)
++    Index->relations(Req, Found);
++  if (!Overridden && Shard.Relations)
++    for (const Relation &R : *Shard.Relations)
++      if (R.Predicate == RelationKind::OverriddenBy &&
++          Req.Subjects.contains(R.Subject))
++        Overridden = true;
++  return Overridden;
++}
++
+ std::optional<std::vector<LocatedSymbol>>
+ locateIndexedSymbols(llvm::ArrayRef<SymbolID> IDs, const IndexFileIn &Shard,
+                      llvm::StringRef MainFilePath, const SymbolIndex *Index) {
+@@ -2942,7 +2987,8 @@ locateSymbolFromShard(const IndexFileIn &Shard, llvm::StringRef MainFilePath,
+                       llvm::StringRef Content, Position Pos,
+                       const SymbolIndex *Index) {
+   auto IDs = symbolsAtFromShard(Shard, MainFilePath, Content, Pos);
+-  if (IDs.empty())
++  if (IDs.empty() ||
++      atDeclarationOfOverriddenMethod(Shard, MainFilePath, Pos, IDs, Index))
+     return std::nullopt;
+   return locateIndexedSymbols(IDs, Shard, MainFilePath, Index);
+ }
+diff --git a/clang-tools-extra/clangd/XRefs.h b/clang-tools-extra/clangd/XRefs.h
+index ce69d0b..fb4384b 100644
+--- a/clang-tools-extra/clangd/XRefs.h
++++ b/clang-tools-extra/clangd/XRefs.h
+@@ -174,6 +174,15 @@ std::vector<SymbolID> symbolsAtFromShard(const IndexFileIn &Shard,
+                                          llvm::StringRef Content,
+                                          Position Pos);
+ 
++/// Whether \p Pos lies on a declaration or definition, recorded in \p Shard,
++/// of a method among \p IDs that \p Index knows overrides of. The AST path
++/// answers go-to-definition there (for a pure virtual method: the method and
++/// its overrides), so the index path leaves it to the AST (emacs-cpp T-182).
++bool atDeclarationOfOverriddenMethod(const IndexFileIn &Shard,
++                                     llvm::StringRef MainFilePath,
++                                     Position Pos, llvm::ArrayRef<SymbolID> IDs,
++                                     const SymbolIndex *Index);
++
+ /// locateSymbolAt for the indexed symbols \p IDs, answered from \p Index (or the
+ /// shard's own symbols) without an AST; symbols located at the same place are
+ /// reported once. Returns std::nullopt while any of them is unknown, e.g. before
+diff --git a/clang-tools-extra/clangd/unittests/BackgroundIndexTests.cpp b/clang-tools-extra/clangd/unittests/BackgroundIndexTests.cpp
+index dc93450..1729991 100644
+--- a/clang-tools-extra/clangd/unittests/BackgroundIndexTests.cpp
++++ b/clang-tools-extra/clangd/unittests/BackgroundIndexTests.cpp
+@@ -753,6 +753,58 @@ TEST(NavigationFromShard, MethodReferencesMatchTheAST) {
+   EXPECT_TRUE(Limited->HasMore);
+ }
+ 
++TEST(NavigationFromShard, PureVirtualDeclarationListsItsOverrides) {
++  // T-182: stock answers a pure virtual method's declaration with the method
++  // and its overrides (clangd's D92299), so M-. moves; the index path answers
++  // the method alone.
++  Annotations Main(R"cpp(
++    struct Base {
++      virtual void $decl^f() = 0;
++    };
++    struct Derived : Base {
++      void f() override;
++    };
++    void Derived::f() {}
++    void g(Base &B) { B.$call^f(); }
++  )cpp");
++  std::string MainPath = testPath("root/A.cc");
++  MockFS FS;
++  FS.Files[MainPath] = Main.code();
++  llvm::StringMap<std::string> Storage;
++  size_t CacheHits = 0;
++  MemoryShardStorage MSS(Storage, CacheHits);
++  OverlayCDB CDB(/*Base=*/nullptr);
++  BackgroundIndex Idx(FS, CDB, [&](llvm::StringRef) { return &MSS; },
++                      BackgroundIndex::Options{});
++  tooling::CompileCommand Cmd;
++  Cmd.Filename = MainPath;
++  Cmd.Directory = testPath("root");
++  Cmd.CommandLine = {"clang++", MainPath};
++  CDB.setCompileCommand(MainPath, Cmd);
++  ASSERT_TRUE(Idx.blockUntilIdleForTest());
++  auto Shard = Idx.loadShard(MainPath);
++  ASSERT_TRUE(Shard);
++  TestTU TU;
++  TU.Filename = "root/A.cc";
++  TU.Code = Main.code().str();
++  ParsedAST AST = TU.build();
++  auto FromAST = locateSymbolAt(AST, Main.point("decl"), &Idx);
++  ASSERT_EQ(FromAST.size(), 2u);
++  auto FromShard = locateSymbolFromShard(*Shard, MainPath, Main.code(),
++                                         Main.point("decl"), &Idx);
++  // No answer lets the AST answer; an answer must list the override too.
++  if (FromShard)
++    EXPECT_EQ(FromShard->size(), FromAST.size());
++  // At a call the index answers, the method alone, as the AST does.
++  auto CallFromAST = locateSymbolAt(AST, Main.point("call"), &Idx);
++  auto CallFromShard = locateSymbolFromShard(*Shard, MainPath, Main.code(),
++                                             Main.point("call"), &Idx);
++  ASSERT_TRUE(CallFromShard);
++  ASSERT_EQ(CallFromShard->size(), 1u);
++  ASSERT_EQ(CallFromAST.size(), 1u);
++  EXPECT_EQ((*CallFromShard)[0].ID, CallFromAST[0].ID);
++}
++
+ TEST(NavigationFromShard, SymbolsWithoutLocationAnswerNothing) {
+   // An index answer with no location would win the race against the AST's
+   // and show nothing; it must leave the answer to the AST.
+-- 
+2.56.1
+
