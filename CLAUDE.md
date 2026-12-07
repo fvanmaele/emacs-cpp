@@ -176,7 +176,7 @@ Then the ruled rows in the suggested order (29 commits 0bb9e1a .. 05fcf31): T-19
 T-200 (dape patch 0001), T-227 (a shadowing init file warned at startup); T-225 measured
 (no later shard load); T-223 measured, O-114 ruled (a) (D-262), O-131 .. O-133 ruled (a)
 (D-263 - D-265); clangd 23.1.7-1: the 23.1.7 pin and patches 0029 - 0043 (0180;
-ClangdTests whole on the Mac; installs H-50 on the Mac, H-42 on Arch); `make doctor`
+ClangdTests whole on the Mac; installed on the Mac 2026-12-07, Arch in H-42); `make doctor`
 (T-226, D-260, 0181); CTest commands `C-c p c n` / `c f` / `c F` and `C-x C-a C-t`
 (T-168, D-261, 0182); `make clangd` on Arch removes other versions' files (T-220, its
 run in H-42). New rows: T-230 (breakpoints under a linked path), T-231 (an Arch rebuild
