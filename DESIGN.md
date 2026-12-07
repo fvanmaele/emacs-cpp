@@ -3307,6 +3307,19 @@ list is offered when the owner asks where things stand.
   the Mac. Nothing on Arch. Findings in; O-92 -> D-210.
 
 ## Open questions ledger (LIVING)
+- O-123 (OPEN 2026-12-07; T-201, D-097): `C-c l N` passes every source of the
+  database to `sh -c` in one argument; Linux refuses one argument over 131072 bytes.
+  deal.II's own list is about 27 KiB (420 sources); a database above about 1200
+  entries of 100-byte paths fails on Arch with "Argument list too long" (this
+  repository's LLVM build: 581 KiB). Options:
+  (a) the sources in a response file (`@file`, read by the tool: checked on the Mac with
+  the installed clang-change-namespace, same output), written to the project's build
+  directory next to `compile_commands.json` and removed when the run ends. Against: a
+  file the config writes into the build directory (a D-nnn); a run killed before its
+  end leaves it there.
+  (b) as today, the limit written in DESIGN. Against: a large project fails on Arch
+  with the shell's error and nothing renamed.
+  Recommendation: (a).
 - O-122 (OPEN 2026-12-07; T-221, D-236, 0173): a first `M-?` answered by the parse
   before the stored shards load lists only the open file's references: on RMO 4 of 12
   sessions gave 1 location of 11 (stock 23.1.6 once, the patched binary three times);
