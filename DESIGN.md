@@ -672,6 +672,25 @@ Known defects: none yet (nothing built).
   Built in T-033 (0042, pkgrel 7): on RMO (Mac) one session rewrote the five flagged
   shards; after a restart their first `M-.` took 5 ms - 2.7 s instead of 7.4 - 12.6 s;
   ClangdTests 1414 / 1414. pkgrel 7 on Arch, S9 run 4 unchanged (owner 2026-10-09).
+- DECIDED D-265 (owner 2026-12-07: "(a) Only listed TUs" for O-133, after a
+  clarification; T-184, D-249, D-235): patch 0024's startup check reindexes a TU for a
+  changed command only when the compile database lists it (a command not inferred), as
+  D-249 for the TUs reached from a changed file. Case against: an unlisted TU's shard
+  keeps its old command (navigation from the index declines it, as before).
+- DECIDED D-264 (owner 2026-12-07: "(a) As built" for O-132; T-178, D-243): a
+  workspace-symbol query holding `<` stays without mid-word matches, operator names too
+  (patch 0031): `<<`, `<`, `op<<` find the operators, `r<<` and `tor<<` nothing. Case
+  against: a query starting inside an operator's name and holding `<` finds nothing.
+- DECIDED D-263 (owner 2026-12-07: "(a) Accept, amend" for O-131; T-224, T-228, D-241):
+  T-224's done when becomes "the source is not held by the includer wait" (met by patch
+  0041); stock's scheduling, a file's first preamble holding its parse slot, is kept.
+  Case against: files opened at once before a source still delay it (1.5 - 5.6 s on RMO
+  with 11 headers), as stock would (stock not measured).
+- DECIDED D-262 (owner 2026-12-07: "(a) Rewrite at reindex" for O-114; T-179, T-223,
+  D-244, D-217): a reindexed TU also rewrites the shards of its files that include a
+  changed file, directly or not, each by one TU, in 23.1.7-1. Case against: up to 3 s (11
+  %) more startup reindex after the most included header changed (T-223's prototype, an
+  upper bound); a header saved during a session stays stale until the next start.
 - DECIDED D-258 (owner 2026-12-07: "(b) Defer until seen" for O-128; T-158, D-213): the
   loose qualifier's flat rank stays; T-158 waits until a loose qualified query ranks
   badly in use; spike S29 stays written in O-128 with its criteria. Case against: a bad
@@ -3471,7 +3490,8 @@ list is offered when the owner asks where things stand.
   platform, a dry run, restoring a backup, shell or Emacs Lisp. Findings in; O-130.
 
 ## Open questions ledger (LIVING)
-- O-133 (OPEN 2026-12-07; T-184, D-249, D-235, 0180): patch 0024's check at the shard
+- O-133 (RESOLVED 2026-12-07 with D-265: (a); owner: "(a) Only listed TUs", after a
+  clarification; T-184, D-249, D-235, 0180): patch 0024's check at the shard
   load reindexes a TU whose stored command differs from its current one. For a TU the
   database no longer lists (a source now in a unity build), the current command is
   inferred, and interpolation drops `-o` (`InterpolatingCompilationDatabase.cpp`), so it
@@ -3484,8 +3504,9 @@ list is offered when the owner asks where things stand.
   (b) as built. Against: an inferred command's errors in the index, once per unlisted
   source.
   Recommendation: (a).
-- O-132 (OPEN 2026-12-07; T-178, D-243, 0180): D-243 matches a workspace-symbol query
-  holding `~` or `<` without mid-word matches (patch 0031). An operator's `<` is part of
+- O-132 (RESOLVED 2026-12-07 with D-264: (a); owner: "(a) As built"; T-178, D-243,
+  0180): D-243 matches a workspace-symbol query holding `~` or `<` without mid-word
+  matches (patch 0031). An operator's `<` is part of
   its name, which the ruling did not name: probed on patch 0031's build, `<<`, `<` and
   `op<<` find the operators, `r<<` and `tor<<` (a query starting inside the name) find
   nothing; without `<`, `erator` still finds them mid-word. Options:
@@ -3496,7 +3517,8 @@ list is offered when the owner asks where things stand.
   Against: one more rule in the workspace-symbol path, and the mid-word scan for every
   such query.
   Recommendation: (a).
-- O-131 (OPEN 2026-12-07; T-224, T-228, D-241, 0180): with patch 0041 a header waiting
+- O-131 (RESOLVED 2026-12-07 with D-263: (a); owner: "(a) Accept, amend"; T-224, T-228,
+  D-241, 0180): with patch 0041 a header waiting
   for its includer gives its parse slot back. On RMO's copy with 11 headers opened before
   a source, the source's first diagnostics came at 6.6 - 10.3 s against 4.7 - 5.1 s alone
   (load 9 - 12; without the patch 14.8 - 21.1 s, 0169), so T-224's done when (within 1 s)
@@ -3780,8 +3802,9 @@ list is offered when the owner asks where things stand.
   (or there was none); else the parse answers. Against: after an undo, `M-.` waits for
   the reparse (stock's time); the server tracks the version its index last saw.
   Recommendation: (b): the window is a reparse long, and the parse's answer is right.
-- O-114 (OPEN 2026-12-07; owner 2026-12-07: "Measure and compare practical cases for
-  (a) and (b)" (D-244, T-223); T-179, D-217, 0170): a header opened directly answers
+- O-114 (RESOLVED 2026-12-07 with D-262: (a); owner: "(a) Rewrite at reindex"; earlier
+  2026-12-07: "Measure and compare practical cases for (a) and (b)" (D-244, T-223);
+  T-179, D-217, 0170): a header opened directly answers
   from its shard; when a header it includes changed (`f(long)` to `f(int)`), the TU's
   reindex rewrites the changed header's shard and the main file's (patch 0022), not the
   unchanged header's (`BackgroundIndex::update` writes a header only when its digest
@@ -6601,6 +6624,10 @@ existing `~/.emacs` shadows `~/.emacs.d/init.el`); `custom-file` lives outside t
 | D-259 | 2026-12-07 | O-129 (c): T-025 closed; a dape connect-wait patch only when the failure is seen again | 5 | O-129, owner, T-025 |
 | D-260 | 2026-12-07 | O-130 (a) + (c): `make doctor` over one checks file; an `early-init.el` warning for a shadowing init file | 5 | O-130, owner, T-026, T-226, T-227 |
 | D-261 | 2026-12-07 | O-90 (e): CTest-level test commands (one test, the file's tests, rerun failed, debug one) | 8 | O-90, owner, T-168 |
+| D-262 | 2026-12-07 | O-114 (a): a reindexed TU rewrites the shards of its files above a changed file | 7 | O-114, owner, T-179 |
+| D-263 | 2026-12-07 | O-131 (a): T-224's done when amended; stock's first-preamble slot kept | 7 | O-131, owner, T-224, T-228 |
+| D-264 | 2026-12-07 | O-132 (a): queries holding `<` stay without mid-word matches, operators too | 7 | O-132, owner, T-178 |
+| D-265 | 2026-12-07 | O-133 (a): patch 0024 reindexes for a changed command only TUs the database lists | 7 | O-133, owner, T-184 |
 
 ## Parity verdicts (from RESEARCH_*.md)
 Per row in section 1 (D-126). From research: refactorings, `RESEARCH_refactoring.md`
