@@ -484,8 +484,9 @@ finds its own missing piece, one restart at a time.
   `customize-variable`). Not checked (not ruled): Emacs's version and build options.
 - Tests: per check, ERT for met and missed on stubs (a temporary directory, a stub
   program); the doctor in a child Emacs over an empty temporary HOME (exit 1, every
-  failure listed); startup unchanged (`make test`). No test reaches the doctor's exit 0
-  or its `skipped ... needs make packages` line (review 2026-12-07, T-237).
+  failure listed); its exit status on stub checks in a child Emacs (0 when all are
+  met, 1 when one fails) and the `skipped ... needs make packages` line without
+  `lib/load-path.el` (T-237, after review 2026-12-07); startup unchanged (`make test`).
 
 | Check | Where before | When |
 |-------|--------------|------|

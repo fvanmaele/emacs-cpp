@@ -335,6 +335,50 @@ FAIL test-fail b: no b
 1 ok, 3 FAIL, 1 warn, 0 skipped
 "))))
 
+(ert-deftest emacs-cpp-checks-doctor-skips-what-needs-packages ()
+  "D-260, T-237: before `make packages' (no lib/load-path.el) a check that needs a
+package is skipped with the fix named, and counted; nothing fails for it."
+  (load (expand-file-name "scripts/doctor.el" build-packages-root) nil t)
+  (let* (failures
+         (output
+          (cl-letf (((symbol-function 'emacs-cpp-doctor--packages) #'ignore))
+            (with-output-to-string
+              (setq failures
+                    (emacs-cpp-doctor-run
+                     `((test-pass :args ,(lambda () nil))
+                       (test-fail :needs emacs-cpp-no-such-package
+                                  :args ,(lambda () (list "v"))))))))))
+    (should (equal failures 0))
+    (should (equal output "ok test-pass
+skipped test-fail: needs `make packages'
+
+1 ok, 0 FAIL, 0 warn, 1 skipped
+"))))
+
+(ert-deftest emacs-cpp-checks-doctor-exit-status ()
+  "D-260, T-237: `make doctor's command exits 0 when every check is met, 1 when
+one fails (stub checks in a child Emacs over an empty HOME)."
+  (emacs-cpp-checks-test--with-dir home
+    (dolist (case '((test-pass . 0) (test-fail . 1)))
+      (let* ((process-environment (cons (concat "HOME=" home) process-environment))
+             (output
+              (with-temp-buffer
+                (list (call-process
+                       (expand-file-name invocation-name invocation-directory)
+                       nil t nil "-Q" "--batch" "-l"
+                       (expand-file-name "scripts/doctor.el" build-packages-root)
+                       "--eval"
+                       (format "(progn (defun emacs-cpp-check-test-pass () nil)
+  (defun emacs-cpp-check-test-fail () \"no x\")
+  (setq emacs-cpp-checks '((%s :args ignore))))" (car case))
+                       "-f" "emacs-cpp-doctor-batch")
+                      (buffer-string)))))
+        (should (equal (car output) (cdr case)))
+        (should (string-match-p (if (eql (cdr case) 0)
+                                    "^1 ok, 0 FAIL, 0 warn, 0 skipped$"
+                                  "^0 ok, 1 FAIL, 0 warn, 0 skipped$")
+                                (cadr output)))))))
+
 (ert-deftest emacs-cpp-checks-doctor-in-a-child-emacs ()
   "D-260: `make doctor's command over an empty HOME: exit 1, the links failing
 with their fix, a line for every check of this platform."
