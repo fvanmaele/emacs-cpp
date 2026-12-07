@@ -101,8 +101,11 @@ Continue's place while it runs."
   (init-test--load)
   (cl-letf (((symbol-function 'dape--live-connection) nil)
             (dape-active-mode nil))
-    (should-not (emacs-cpp-toolbar--session-p))
-    (should-not (emacs-cpp-toolbar--stopped-p))))
+    (let ((before features))
+      (should-not (emacs-cpp-toolbar--session-p))
+      (should-not (emacs-cpp-toolbar--stopped-p))
+      ;; T-198: nothing loaded on the way, dape least of all.
+      (should (eq features before)))))
 
 (ert-deftest init-toolbar-icon-colour ()
   "D-210: icons are drawn in `emacs-cpp-toolbar-icon-color' when set, else in the

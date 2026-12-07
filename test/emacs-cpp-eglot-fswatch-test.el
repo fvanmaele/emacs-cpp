@@ -35,6 +35,39 @@
     (should-not (funcall match "*.py" "m.py" "sub/"))
     (should-error (emacs-cpp-eglot-fswatch-glob-regexp "{a,b"))))
 
+(ert-deftest emacs-cpp-eglot-fswatch-base-uri-watchers ()
+  "T-198: a watcher with a baseUri, a string or a WorkspaceFolder, matches under
+its base, its kind kept; one based outside the root is left out (D-121)."
+  (init-test--load)
+  (require 'emacs-cpp-eglot-fswatch)
+  (let* ((top (file-name-as-directory
+               (file-truename (make-temp-file "emacs-cpp-fswatch-base" t))))
+         (root (expand-file-name "root/" top)))
+    (unwind-protect
+        (progn
+          (make-directory (expand-file-name "sub" root) t)
+          (make-directory (expand-file-name "elsewhere" top) t)
+          (let ((matchers
+                 (emacs-cpp-eglot-fswatch--matchers
+                  (vector (list :globPattern
+                                (list :baseUri (eglot-path-to-uri
+                                                (expand-file-name "sub" root))
+                                      :pattern "*.py")
+                                :kind 2)
+                          (list :globPattern
+                                (list :baseUri (list :uri (eglot-path-to-uri
+                                                           (expand-file-name "elsewhere" top)))
+                                      :pattern "*.py"))
+                          (list :globPattern "**/*.h"))
+                  root))
+                (case-fold-search nil))
+            (should (= 2 (length matchers)))
+            (should (string-match-p (car (nth 0 matchers)) "sub/m.py"))
+            (should-not (string-match-p (car (nth 0 matchers)) "m.py"))
+            (should (= 2 (cdr (nth 0 matchers))))
+            (should (string-match-p (car (nth 1 matchers)) "a/b.h"))))
+      (delete-directory top t))))
+
 (ert-deftest emacs-cpp-eglot-fswatch-merge ()
   "Records of one path become one, flags joined, in first-seen order."
   (init-test--load)
