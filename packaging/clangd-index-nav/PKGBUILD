@@ -42,7 +42,8 @@
 # T-178);
 # a qualified workspace/symbol query's answer cut at its limit (0032, D-255, T-186);
 # navigation from the index declines at the declaration of a method with overrides
-# (0033, D-247, T-182).
+# (0033, D-247, T-182);
+# navigation from the index declines at a name after `~` (0034, D-256, T-222).
 # Also
 # clangd-indexer, from the same tree, so that a library's offline index is written in
 # the format this clangd reads (D-133, T-118; `make library-index`).
@@ -62,6 +63,7 @@
 # 0031: --start-number 31 (T-178).
 # 0032: --start-number 32 (T-186).
 # 0033: --start-number 33 (T-182).
+# 0034: --start-number 34 (T-222).
 
 pkgname=clangd-index-nav
 pkgver=23.1.7
@@ -107,7 +109,8 @@ source=("https://github.com/llvm/llvm-project/releases/download/llvmorg-$pkgver/
         0030-clangd-Tests-for-paths-of-this-series-no-test-reache.patch
         0031-clangd-workspace-symbol-a-query-holding-or-without-m.patch
         0032-clangd-workspace-symbol-a-qualified-query-s-answer-c.patch
-        0033-clangd-Index-navigation-decline-at-the-declaration-o.patch)
+        0033-clangd-Index-navigation-decline-at-the-declaration-o.patch
+        0034-clangd-Index-navigation-decline-at-a-name-after.patch)
 sha256sums=('dad1251bcc0b96000c6dc68097b571b7de9794cb77c30c0adbd35d297de6923c'
             'a8c5acda8b7e43611f22297cb9ba6f95e62c464a6ac78f8027c267973d4702bb'
             '3b3cce804554ab484a2f5396f28cb87f66b87ad4ccd4d6e8e65f4bc7e89feab1'
@@ -141,7 +144,8 @@ sha256sums=('dad1251bcc0b96000c6dc68097b571b7de9794cb77c30c0adbd35d297de6923c'
             'af94ac9aad714fd9814166d29d3f7607833e89c02fd3c61c65b76d20a4b83fd1'
             'd99dc1e79f648b5f1590893f6ee0eb6ccda0c3bdaecd3b58915a40b6252c7745'
             'e042a1d4c0d44f3c9e765da89e40ed67c111b383a5604e2254698002c121d010'
-            '86dc3d1269de7964e6b8dded6dc5de93918182a8e34afeefb2d32b3fe90d54c0')
+            '86dc3d1269de7964e6b8dded6dc5de93918182a8e34afeefb2d32b3fe90d54c0'
+            '663b819f58e8fedfe37f5d7e058207603f64cebcedcf692417a9c64254e1c8af')
 
 prepare() {
   cd llvm-project-$pkgver.src

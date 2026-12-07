@@ -683,6 +683,7 @@ Known defects: none yet (nothing built).
 - DECIDED D-256 (owner 2026-12-07: "(b) Decline, parse answers" for O-126; T-222): the
   index path answers nothing at a name that follows `~`; the parse answers, as on `~`
   itself. Case against: those sites wait for the parse.
+  Built 2026-12-07 as patch 0034 (T-222, 0180), for definitions and references.
 - DECIDED D-255 (owner 2026-12-07: "(b) Patch: cut at limit" for O-125; T-186; corrects
   D-213's case against): a qualified workspace symbol query still asks the index for 5
   times its limit and its results are cut at the limit (a clangd patch). Case against:

@@ -1,0 +1,159 @@
+From dfead6a18db2308929162382ce0a627a75d9c167 Mon Sep 17 00:00:00 2001
+From: Ferdinand Vanmaele <ferdinand-joseph.vanmaele@uni-a.de>
+Date: Mon, 7 Dec 2026 10:13:25 +0100
+Subject: [PATCH] [clangd] Index navigation: decline at a name after `~`
+
+With the cursor on a destructor's name after `~` (`b.~Base()`,
+`Derived::~Derived()`), the shard records the class there, so the index
+path answered the class's references and declaration; the AST answers the
+destructor's (and its overrides'). The index path now answers nothing at a
+name that follows `~` (blanks between allowed), for definitions and
+references; the AST answers, as on `~` itself (emacs-cpp T-222, D-256).
+
+Test: DestructorNameAnswersTheDestructorsReferences (with the definitions).
+---
+ clang-tools-extra/clangd/XRefs.cpp            | 19 +++++
+ clang-tools-extra/clangd/XRefs.h              |  3 +-
+ .../clangd/unittests/BackgroundIndexTests.cpp | 75 +++++++++++++++++++
+ 3 files changed, 96 insertions(+), 1 deletion(-)
+
+diff --git a/clang-tools-extra/clangd/XRefs.cpp b/clang-tools-extra/clangd/XRefs.cpp
+index aaf989a..f77f39f 100644
+--- a/clang-tools-extra/clangd/XRefs.cpp
++++ b/clang-tools-extra/clangd/XRefs.cpp
+@@ -2738,6 +2738,22 @@ std::optional<LocatedSymbol> locateIncludeFromShard(const IndexFileIn &Shard,
+   return File;
+ }
+ 
++// Whether the name at \p Pos follows a `~` (blanks between allowed): a
++// destructor's name, where the index records the class (emacs-cpp T-222).
++static bool nameFollowsTilde(llvm::StringRef Content, Position Pos) {
++  auto Offset = positionToOffset(Content, Pos);
++  if (!Offset) {
++    llvm::consumeError(Offset.takeError());
++    return false;
++  }
++  size_t Start = *Offset;
++  while (Start > 0 && isAsciiIdentifierContinue(Content[Start - 1]))
++    --Start;
++  while (Start > 0 && isHorizontalWhitespace(Content[Start - 1]))
++    --Start;
++  return Start > 0 && Content[Start - 1] == '~';
++}
++
+ std::vector<SymbolID> symbolsAtFromShard(const IndexFileIn &Shard,
+                                          llvm::StringRef MainFilePath,
+                                          llvm::StringRef Content,
+@@ -2745,6 +2761,9 @@ std::vector<SymbolID> symbolsAtFromShard(const IndexFileIn &Shard,
+   // The shard's positions are only valid for the content it was built from.
+   if (!whyShardCannotAnswer(Shard, MainFilePath, Content).empty())
+     return {};
++  // At a destructor's name the shard records the class; the AST answers.
++  if (nameFollowsTilde(Content, Pos))
++    return {};
+   std::string FileURI = URI::create(MainFilePath).toString();
+ 
+   auto Key = [](uint32_t Line, uint32_t Column) {
+diff --git a/clang-tools-extra/clangd/XRefs.h b/clang-tools-extra/clangd/XRefs.h
+index fb4384b..f4e9336 100644
+--- a/clang-tools-extra/clangd/XRefs.h
++++ b/clang-tools-extra/clangd/XRefs.h
+@@ -168,7 +168,8 @@ std::optional<LocatedSymbol> locateIncludeFromShard(const IndexFileIn &Shard,
+ /// Answers only when \p Content, the file's current text, is the text the shard
+ /// was built from (equal digest, built without errors); returns std::nullopt
+ /// otherwise (empty), or when the shard records no reference at \p Pos (e.g.
+-/// `auto`, #include lines, comments). Callers then use the AST.
++/// `auto`, #include lines, comments), or at a name after `~` (a destructor's:
++/// the shard records the class there). Callers then use the AST.
+ std::vector<SymbolID> symbolsAtFromShard(const IndexFileIn &Shard,
+                                          llvm::StringRef MainFilePath,
+                                          llvm::StringRef Content,
+diff --git a/clang-tools-extra/clangd/unittests/BackgroundIndexTests.cpp b/clang-tools-extra/clangd/unittests/BackgroundIndexTests.cpp
+index 1729991..8f75ced 100644
+--- a/clang-tools-extra/clangd/unittests/BackgroundIndexTests.cpp
++++ b/clang-tools-extra/clangd/unittests/BackgroundIndexTests.cpp
+@@ -753,6 +753,81 @@ TEST(NavigationFromShard, MethodReferencesMatchTheAST) {
+   EXPECT_TRUE(Limited->HasMore);
+ }
+ 
++// T-222 (T-189's test, emacs-cpp): with the cursor on a destructor's name
++// after `~`, the index path answers with the class's references; the AST's
++// are the destructor's (and its overrides').
++TEST(NavigationFromShard, DestructorNameAnswersTheDestructorsReferences) {
++  Annotations Header(R"cpp(
++    #pragma once
++    struct Base {
++      virtual ~Base();
++      virtual operator int() const;
++    };
++    struct Derived : Base {
++      ~Derived() override;
++      operator int() const override;
++    };
++  )cpp");
++  Annotations Main(R"cpp(
++    #include "base.h"
++    Derived::~$ddef^Derived() {}
++    Derived::operator int() const { return 1; }
++    int use(Base &b, Derived &d) {
++      b.~Ba$bdtor^se();
++      d.~Derived();
++      return 0;
++    }
++  )cpp");
++  std::string MainPath = testPath("root/A.cc");
++  MockFS FS;
++  FS.Files[testPath("root/base.h")] = Header.code();
++  FS.Files[MainPath] = Main.code();
++  llvm::StringMap<std::string> Storage;
++  size_t CacheHits = 0;
++  MemoryShardStorage MSS(Storage, CacheHits);
++  OverlayCDB CDB(/*Base=*/nullptr);
++  BackgroundIndex Idx(FS, CDB, [&](llvm::StringRef) { return &MSS; },
++                      BackgroundIndex::Options{});
++  tooling::CompileCommand Cmd;
++  Cmd.Filename = MainPath;
++  Cmd.Directory = testPath("root");
++  Cmd.CommandLine = {"clang++", MainPath};
++  CDB.setCompileCommand(MainPath, Cmd);
++  ASSERT_TRUE(Idx.blockUntilIdleForTest());
++  auto Shard = Idx.loadShard(MainPath);
++  ASSERT_TRUE(Shard);
++  TestTU TU;
++  TU.Filename = "root/A.cc";
++  TU.Code = Main.code().str();
++  TU.AdditionalFiles["root/base.h"] = Header.code().str();
++  ParsedAST AST = TU.build();
++  auto Merged = [](const ReferencesResult &R) {
++    std::map<std::pair<std::string, Range>, unsigned> M;
++    for (const auto &Ref : R.References)
++      M[{Ref.Loc.uri.file().str(), Ref.Loc.range}] |= Ref.Attributes;
++    return M;
++  };
++  for (const char *Point : {"bdtor", "ddef"}) {
++    SCOPED_TRACE(Point);
++    // A name after `~` is left to the AST (D-256): no definition either.
++    EXPECT_FALSE(locateSymbolFromShard(*Shard, MainPath, Main.code(),
++                                       Main.point(Point), &Idx));
++    auto FromShard = findReferencesFromShard(*Shard, MainPath, Main.code(),
++                                             Main.point(Point), 0, &Idx);
++    if (!FromShard)
++      continue; // no answer: the AST answers
++    auto FromAST = findReferences(AST, Main.point(Point), 0, &Idx);
++    std::string Shown;
++    for (const auto &[Where, Attributes] : Merged(*FromShard))
++      Shown += llvm::formatv("{0}:{1} {2}; ",
++                             llvm::sys::path::filename(Where.first),
++                             Where.second.start.line, Attributes)
++                   .str();
++    EXPECT_EQ(Merged(*FromShard), Merged(FromAST)) << Shown;
++  }
++}
++// End of T-222's case.
++
+ TEST(NavigationFromShard, PureVirtualDeclarationListsItsOverrides) {
+   // T-182: stock answers a pure virtual method's declaration with the method
+   // and its overrides (clangd's D92299), so M-. moves; the index path answers
+-- 
+2.56.1
+
