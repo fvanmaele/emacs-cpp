@@ -11,9 +11,14 @@ help: ## list targets (default; builds nothing)
 
 EMACS ?= emacs
 
-.PHONY: packages epdfinfo test test-gui clangd clangd-install library-index macos-ports leftovers-check
+.PHONY: packages epdfinfo test test-gui clangd clangd-install library-index macos-ports leftovers-check doctor
 packages: ## byte-compile lib/ submodules; write lib/load-path.el, lib/autoloads.el
 	$(EMACS) -Q --batch -l scripts/build-packages.el -f build-packages-batch
+
+# Every check of the machine at once, each failure with its fix; reads, changes nothing
+# (D-260, DESIGN 5.1).  Runs before `make packages' too.
+doctor: ## list what the configuration needs and misses on this machine, with the fixes
+	$(EMACS) -Q --batch -l scripts/doctor.el -f emacs-cpp-doctor-batch
 
 # Apart from `packages', which needs no C compiler and no poppler (D-199).
 epdfinfo: ## build pdf-tools' server against the system's poppler; rerun after poppler changes

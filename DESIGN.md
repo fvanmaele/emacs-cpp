@@ -277,7 +277,8 @@ Observed on the owner's Mac, 2026-10-09 (D-050):
 
 ## 5. Load model (the core contract)
 - `early-init.el`: frame / UI settings, startup garbage-collection threshold,
-  `package-enable-at-startup` nil. Nothing else.
+  `package-enable-at-startup` nil; since D-260 (c) the warning for a shadowing init
+  file, from `lisp/emacs-cpp-checks.el`, which it loads (5.1). Nothing else.
 - `init.el`: adds the generated load path and autoloads (below), loads `use-package`
   and sets its defaults, then `require`s `lisp/init-*.el` in a fixed, listed order.
   Module order is the contract; a module may depend only on modules loaded before it.
@@ -444,10 +445,10 @@ Observed on the owner's Mac, 2026-10-09 (D-050):
   window, so scrolling from line 99 to 100 widened it and shifted the text sideways.
 
 ### 5.1 `make doctor`: every check in one file (D-260, 2026-12-07)
-Built in T-226; findings in RESEARCH_setup_wizard 1, 2 and 6. The configuration checks
-the machine in fourteen places: at startup (a missing piece stops it, principle 1), at
-first use (a `user-error` naming the fix) or when a package loads. Each place finds its
-own missing piece, one restart at a time.
+Built in T-226 (0181); findings in RESEARCH_setup_wizard 1, 2 and 6. The configuration
+checks the machine in fourteen places: at startup (a missing piece stops it, principle
+1), at first use (a `user-error` naming the fix) or when a package loads. Each place
+finds its own missing piece, one restart at a time.
 - `lisp/emacs-cpp-checks.el` (NEW) loads no package, only Emacs's own libraries. A check
   is a function `emacs-cpp-check-NAME`: it takes what it checks as arguments (a program,
   a directory, the icons) and returns nil when met, else one message: what is missing

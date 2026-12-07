@@ -13,15 +13,13 @@
 
 (require 'emacs-cpp-presets)
 (require 'emacs-cpp-reverter)
+(require 'emacs-cpp-checks)
 
 (defun emacs-cpp-search-program-check (program)
   "Return PROGRAM, a key of `xref-search-program-alist', when its executable is found.
 Signal an error naming the executable otherwise (D-081)."
-  (let ((executable (if (eq program 'ripgrep) "rg" (symbol-name program))))
-    (unless (executable-find executable)
-      (error "emacs-cpp: %s is not on exec-path; textual search (C-c p ?) runs it (D-081)"
-             executable))
-    program))
+  (emacs-cpp-check-or-error 'search-program program)
+  program)
 
 ;; Built in: a buffer without unsaved edits follows its file when a program outside
 ;; Emacs changes it; eglot gives the server a buffer's text in place of its file, so
@@ -47,8 +45,7 @@ Signal an error naming the executable otherwise (D-081)."
   "Return \"fd\" when it is on `exec-path'; signal an error naming it otherwise (D-183).
 projectile lists a git project with one fd over its root, which enters submodules;
 its per-submodule pass is off, so without fd the submodules' files would vanish."
-  (unless (executable-find "fd")
-    (error "emacs-cpp: fd is not on exec-path; projectile lists projects with it (D-183)"))
+  (emacs-cpp-check-or-error 'fd)
   "fd")
 
 ;; One listing per `C-c p f' and `M-o', no cache (D-179): fd over the root already

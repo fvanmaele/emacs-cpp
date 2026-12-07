@@ -13,10 +13,10 @@
 (require 'emacs-cpp-presets)
 (require 'init-lsp)
 (require 'emacs-cpp-refactor)
+(require 'emacs-cpp-checks)
 
 ;; Fail loudly (DESIGN 4): without the grammar `c++-ts-mode' cannot work.
-(unless (treesit-language-available-p 'cpp)
-  (error "emacs-cpp: tree-sitter C++ grammar missing; install tree-sitter-cpp (D-008)"))
+(emacs-cpp-check-or-error 'cpp-grammar)
 
 (add-to-list 'major-mode-remap-alist '(c++-mode . c++-ts-mode))
 ;; .h is C++ in the owner's projects, and no C grammar is installed (D-008).

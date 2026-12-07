@@ -29,6 +29,7 @@
 (require 'subr-x)
 (require 'seq)
 (require 'emacs-cpp-library-index)
+(require 'emacs-cpp-checks)
 
 (defcustom emacs-cpp-presets-state-file
   (expand-file-name "emacs-cpp-presets.eld" user-emacs-directory)
@@ -45,8 +46,7 @@ them, otherwise eglot is refused rather than started without them."
   :type '(choice (const :tag "System clangd" nil) file)
   :group 'tools)
 
-(defconst emacs-cpp-presets--patched-flags
-  '("--navigation-from-index" "--header-flags-from-index")
+(defconst emacs-cpp-presets--patched-flags emacs-cpp-checks-clangd-patched-flags
   "Flags of the patched clangd (D-026, D-028), passed when it is configured.")
 
 (defvar emacs-cpp-presets--navigation-support nil
@@ -393,14 +393,7 @@ Asked once per program file version."
         (cached emacs-cpp-presets--navigation-support))
     (if (and cached (equal (car cached) program) (equal (cadr cached) modtime))
         (cddr cached)
-      (let ((missing
-             (with-temp-buffer
-               (if (eql 0 (call-process program nil t nil "--help-hidden"))
-                   (seq-remove (lambda (flag)
-                                 (goto-char (point-min))
-                                 (search-forward flag nil t))
-                               emacs-cpp-presets--patched-flags)
-                 emacs-cpp-presets--patched-flags))))
+      (let ((missing (emacs-cpp-checks-clangd-missing-flags program)))
         (setq emacs-cpp-presets--navigation-support
               (cons program (cons modtime missing)))
         missing))))
@@ -408,18 +401,11 @@ Asked once per program file version."
 (defun emacs-cpp-presets--clangd-program ()
   "Return the clangd program and the arguments that come with it (D-026)."
   (let ((program emacs-cpp-clangd-program))
-    (cond
-     ((null program) (list "clangd"))
-     ((not (file-executable-p program))
-      (user-error
-       "emacs-cpp: emacs-cpp-clangd-program %s is not executable; install \
-packaging/clangd-index-nav or set it to nil (D-026)" program))
-     ((emacs-cpp-presets--missing-flags program)
-      (user-error
-       "emacs-cpp: %s lacks %s; it is not the current patched clangd, rebuild \
-packaging/clangd-index-nav (D-026)"
-       program (string-join (emacs-cpp-presets--missing-flags program) " ")))
-     (t (cons program emacs-cpp-presets--patched-flags)))))
+    (emacs-cpp-check-or-user-error 'clangd-program program
+                                   #'emacs-cpp-presets--missing-flags)
+    (if program
+        (cons program emacs-cpp-presets--patched-flags)
+      (list "clangd"))))
 
 (defun emacs-cpp-presets--clangd-command (project)
   "Return the clangd command for PROJECT, or signal why there is none."

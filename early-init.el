@@ -29,24 +29,16 @@ At 32 MB: 5 a run, 23 ms.")
 ;; then the bare name, and "init" in ~/.emacs.d the same way, so a stale init.elc
 ;; wins over the link to this repository's init.el (`_emacs' is read only on
 ;; MS-DOS and Windows, startup.el).
-(defun emacs-cpp-shadowing-init-files (&optional home emacs-dir)
-  "Return the existing files Emacs would load instead of this configuration.
-HOME defaults to \"~\", EMACS-DIR to `user-emacs-directory' (D-260)."
-  (let ((home (or home "~")))
-    (seq-filter #'file-exists-p
-                (list (expand-file-name ".emacs.elc" home)
-                      (expand-file-name ".emacs.el" home)
-                      (expand-file-name ".emacs" home)
-                      (expand-file-name "init.elc" (or emacs-dir user-emacs-directory))))))
+;; The files are named in lisp/emacs-cpp-checks.el, every check of the machine in
+;; one file (D-260, DESIGN 5.1), loaded through this file's true name as init.el
+;; finds the repository.
+(require 'emacs-cpp-checks
+         (expand-file-name "lisp/emacs-cpp-checks"
+                           (file-name-directory
+                            (file-truename (or load-file-name buffer-file-name)))))
 
-(dolist (file (emacs-cpp-shadowing-init-files))
-  (delay-warning
-   'emacs-cpp
-   (format-message "Emacs loads %s instead of ~/.emacs.d/init.el, so this \
-configuration does not run.  Move it aside and restart Emacs: mv %s %s.retired (D-260)"
-                   (abbreviate-file-name file) (abbreviate-file-name file)
-                   (abbreviate-file-name file))
-   :warning))
+(dolist (file (emacs-cpp-checks-shadowing-init-files))
+  (delay-warning 'emacs-cpp (emacs-cpp-checks-shadowing-message file) :warning))
 
 ;; Packages come from the submodules in lib/ (D-006), never from package.el.
 (setq package-enable-at-startup nil)

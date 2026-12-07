@@ -11,18 +11,14 @@
 
 ;;; Code:
 
-(defconst emacs-cpp-cmake-mode-directory
-  (pcase system-type
-    ('gnu/linux "/usr/share/emacs/site-lisp")
-    ('darwin "/opt/local/share/emacs/site-lisp")
-    (_ (error "emacs-cpp: no cmake-mode directory known for %s (D-050)" system-type)))
-  "Where the system cmake package installs cmake-mode.el (D-013, D-053).")
+(require 'emacs-cpp-checks)
 
 ;; Fail loudly (DESIGN 4): without it CMake files open in fundamental-mode.
-(unless (file-exists-p (expand-file-name "cmake-mode.el" emacs-cpp-cmake-mode-directory))
-  (error "emacs-cpp: no cmake-mode.el in %s; install %s (D-013)"
-         emacs-cpp-cmake-mode-directory
-         (if (eq system-type 'darwin) "the cmake port" "the cmake package")))
+(emacs-cpp-check-or-error 'cmake-mode system-type)
+
+(defconst emacs-cpp-cmake-mode-directory
+  (emacs-cpp-checks-cmake-mode-directory system-type)
+  "Where the system cmake package installs cmake-mode.el (D-013, D-053).")
 
 (use-package cmake-mode
   :load-path emacs-cpp-cmake-mode-directory

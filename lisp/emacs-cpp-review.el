@@ -20,6 +20,7 @@
 ;; startup: the hooks below take functions before it is loaded.
 (require 'cl-lib)
 (require 'subr-x)
+(require 'emacs-cpp-checks)
 
 (defvar flymake-mode)
 (defvar flymake-list-only-diagnostics)
@@ -144,8 +145,8 @@ diagnostics with origin `claude-review'; `C-c l e' lists them."
       (process-put emacs-cpp-review--process 'emacs-cpp-review-cancelled t)
       (delete-process emacs-cpp-review--process))
     (let* ((program (or (executable-find emacs-cpp-review-program)
-                        (user-error "emacs-cpp-review: `%s' is not on PATH; install \
-Claude Code or set `emacs-cpp-review-program' (D-224)" emacs-cpp-review-program)))
+                        (user-error "emacs-cpp-review: %s"
+                                    (emacs-cpp-check-claude emacs-cpp-review-program))))
            (root (emacs-cpp-review--root))
            ;; A submodule's own edits (the patches `make packages' applies) are not
            ;; the change; a moved pin still shows.

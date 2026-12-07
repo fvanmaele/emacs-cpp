@@ -12,6 +12,7 @@
 ;;; Code:
 
 (require 'emacs-cpp-internals)
+(require 'emacs-cpp-checks)
 
 (defun emacs-cpp-lsp-server (modes contact)
   "Make eglot start CONTACT for buffers in MODES, ahead of its own entries (D-091).
@@ -44,19 +45,8 @@ set its own."
   "Return PROGRAM when it is the patched fswatch (D-109); signal otherwise (D-127).
 The patched build has `--queue-limit' (fswatch patch 0001); it is read from the
 binary, 0.1 ms, not from `--help', which would start a process at every startup.
-The error names the command that installs it."
-  (unless (and program (file-executable-p program))
-    (error "emacs-cpp: no fswatch at %s; build packaging/fswatch-no-loss (Arch: cd \
-packaging/fswatch-no-loss && makepkg -si; macOS: sh \
-packaging/fswatch-no-loss/build-macos.sh), D-127"
-           program))
-  (unless (with-temp-buffer
-            (set-buffer-multibyte nil)
-            (insert-file-contents-literally program)
-            (search-forward "queue-limit" nil t))
-    (error "emacs-cpp: %s is not the patched fswatch (no --queue-limit); build \
-packaging/fswatch-no-loss (Arch: cd packaging/fswatch-no-loss && \
-makepkg -si; macOS: sh packaging/fswatch-no-loss/build-macos.sh), D-109, D-127" program))
+The error names the command that installs it (`emacs-cpp-check-fswatch')."
+  (emacs-cpp-check-or-error 'fswatch program)
   program)
 
 (defvar-local emacs-cpp-lsp-file-state nil

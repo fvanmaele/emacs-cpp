@@ -23,6 +23,7 @@
 (require 'cl-lib)
 (require 'grep)
 (require 'xref)
+(require 'emacs-cpp-checks)
 
 (defcustom emacs-cpp-namespace-program
   "~/opt/clang-change-namespace/bin/clang-change-namespace"
@@ -34,15 +35,8 @@ more sources (D-094)."
 
 (defun emacs-cpp-refactor--tool (name)
   "Return the absolute file name of the clang tool NAME, or signal an error."
-  (let ((file (if emacs-cpp-default-llvm-tools-dir
-                  (expand-file-name name emacs-cpp-default-llvm-tools-dir)
-                (executable-find name))))
-    (unless (and file (file-executable-p file))
-      (user-error "emacs-cpp: %s not found%s; it comes with clang (D-094)" name
-                  (if emacs-cpp-default-llvm-tools-dir
-                      (format " in %s" emacs-cpp-default-llvm-tools-dir)
-                    " on exec-path")))
-    file))
+  (emacs-cpp-check-or-user-error 'clang-tool name emacs-cpp-default-llvm-tools-dir)
+  (emacs-cpp-checks-clang-tool-file name emacs-cpp-default-llvm-tools-dir))
 
 (defun emacs-cpp-refactor--project ()
   "Return (ROOT DATABASE-DIR SOURCES) of the current project's active preset.
@@ -158,12 +152,8 @@ still be added to the build (CMakeLists.txt); a message says so."
 
 (defun emacs-cpp-refactor--change-namespace-program ()
   "Return the patched clang-change-namespace, or signal an error when missing."
-  (let ((file (expand-file-name emacs-cpp-namespace-program)))
-    (unless (file-executable-p file)
-      (user-error "emacs-cpp: %s not found; build it with \
-packaging/clang-change-namespace/build.sh, or set \
-`emacs-cpp-namespace-program' (D-097)" file))
-    file))
+  (emacs-cpp-check-or-user-error 'change-namespace emacs-cpp-namespace-program)
+  (expand-file-name emacs-cpp-namespace-program))
 
 (defun emacs-cpp-refactor--ere-quote (string)
   "Quote STRING for a POSIX extended regular expression (the tool's -file_pattern)."

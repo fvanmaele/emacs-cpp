@@ -39,6 +39,7 @@ A teaching + decision log that runs alongside `git log`. Two jobs:
 | 0177 | 2026-12-07 | T-194: the reverter's buffer state survives a major-mode change | T-194 | D-242 |
 | 0178 | 2026-12-07 | T-225: the patched clangd's later shard load is not the patches' | T-225, T-205 | D-252 |
 | 0179 | 2026-12-07 | T-223: a header shard's staleness, O-114's (a) and (b) measured on RMO | T-223, T-179 | D-244, O-114 |
+| 0181 | 2026-12-07 | `make doctor`: every check of the machine in one file | T-226 | D-260 |
 | 0180 | 2026-12-07 | clangd-index-nav 23.1.7-1: the pin to LLVM 23.1.7 and the fixes ruled 2026-12-07 | T-177 - T-190, T-221, T-222, T-224, T-228, T-229 | D-248, D-207, D-241 - D-252, D-262 - D-265 |
 | 0161 | 2026-12-05 | T-212: a TU indexed with another compile command is reindexed at startup (patch 0024) | T-212 | D-235 |
 | 0160 | 2026-12-05 | S28: PASS, references of methods from the index with overrides through its relations | S28, T-209 | D-229, D-231, O-105 |

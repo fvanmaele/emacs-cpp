@@ -29,6 +29,7 @@
 ;;; Code:
 
 (require 'emacs-cpp-presets)
+(require 'emacs-cpp-checks)
 
 (defcustom emacs-cpp-debug-lazy-symbols nil
   "Non-nil: gdb loads shared-library symbols on demand (D-030).
@@ -252,15 +253,8 @@ dape calls this again after the build, so it sets the command, never appends."
   "Return the lldb-dap program to start, or refuse with the fix (D-051).
 The `command' of `lldb-preset'."
   (let ((program emacs-cpp-debug-lldb-dap-program))
-    (or (if (file-name-absolute-p program)
-            (and (file-executable-p program) program)
-          (executable-find program))
-        (user-error "emacs-cpp: no lldb-dap at %s; %s, or set \
-emacs-cpp-debug-lldb-dap-program (D-051)"
-                    program (if (eq system-type 'darwin)
-                                "install the lldb-23 port and run `sudo port select \
---set lldb mp-lldb-23'"
-                              "install the lldb package")))))
+    (emacs-cpp-check-or-user-error 'lldb-dap program system-type)
+    (emacs-cpp-checks-lldb-dap-file program)))
 
 (defun emacs-cpp-debug--args ()
   "Return `emacs-cpp-debug-args' as dape's `:args', a vector (D-216)."
@@ -271,10 +265,8 @@ emacs-cpp-debug-lldb-dap-program (D-051)"
 The `command' of `gdb-preset' (D-216): dape's own check says only that the
 command is missing; a project's `dape-command' is the usual reason on the Mac."
   (or (executable-find program)
-      (user-error "emacs-cpp: gdb-preset needs %s, which is not installed%s; use \
-lldb-preset (D-051)%s"
-                  program
-                  (if (eq system-type 'darwin) " (Apple silicon has none)" "")
+      (user-error "emacs-cpp: %s%s"
+                  (emacs-cpp-check-gdb program system-type)
                   (if dape-command
                       (format ".  This project's `dape-command' (%S, from its \
 .dir-locals.el) names it; give the project only its arguments in \

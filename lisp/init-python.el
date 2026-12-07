@@ -20,19 +20,16 @@
 ;;; Code:
 
 (require 'init-lsp)
+(require 'emacs-cpp-checks)
 
 ;; Fail loudly (DESIGN 4), as for C++ (D-008).
-(unless (treesit-language-available-p 'python)
-  (error "emacs-cpp: tree-sitter Python grammar missing; install tree-sitter-python \
-\(D-045)"))
+(emacs-cpp-check-or-error 'python-grammar)
 
 ;; The platform's server (D-140), named so that another server eglot knows (pylsp,
 ;; basedpyright) does not take over when installed later (D-091); a missing one
 ;; stops startup, as the search program does (D-081).
-(unless (executable-find (car emacs-cpp-default-python-server))
-  (error "emacs-cpp: the Python language server %s is not on exec-path; install it \
-with `%s' (D-140)"
-         (car emacs-cpp-default-python-server) emacs-cpp-default-python-server-install))
+(emacs-cpp-check-or-error 'python-server (car emacs-cpp-default-python-server)
+                          emacs-cpp-default-python-server-install)
 
 (defun emacs-cpp-python--interpreter-dir ()
   "Return the directory of `python3''s true name, or nil without a `python3'.

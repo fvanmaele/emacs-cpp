@@ -7,6 +7,7 @@
 ;;; Code:
 
 (require 'emacs-cpp-internals)
+(require 'emacs-cpp-checks)
 
 ;; Built-in theme, carried over from the retired ~/.emacs, unless one was saved with
 ;; `M-x customize-themes'.  custom.el loads at the end of init.el, so the choice is
@@ -21,41 +22,14 @@
 ;; A `default' face saved with Customize wins over every theme (D-040's order), so
 ;; colours saved with it keep the text area of any theme in those colours (D-220,
 ;; T-165).  init.el checks it once custom.el has loaded; a warning, Emacs still starts.
-(defconst emacs-cpp-ui-default-face-colour-attributes
-  '(:background :foreground :inverse-video)
-  "Attributes of a Customize-saved `default' face that hide the theme (D-220).")
-
-(defun emacs-cpp-ui--saved-default-colours ()
-  "Return the colour attributes the `user' theme's spec of `default' sets.
-In the order of `emacs-cpp-ui-default-face-colour-attributes'; nil when none."
-  (let ((spec (cadr (assq 'user (get 'default 'theme-face))))
-        found)
-    (dolist (entry spec)
-      (let ((attributes (cdr-safe entry)))
-        ;; (DISPLAY PLIST) as well as (DISPLAY . PLIST).
-        (when (and (consp (car-safe attributes)) (null (cdr attributes)))
-          (setq attributes (car attributes)))
-        (dolist (attribute emacs-cpp-ui-default-face-colour-attributes)
-          (when (plist-member attributes attribute)
-            (push attribute found)))))
-    (seq-filter (lambda (attribute) (memq attribute found))
-                emacs-cpp-ui-default-face-colour-attributes)))
-
 (defun emacs-cpp-ui-check-default-face ()
   "Warn when the `default' face saved with Customize sets its own colours (D-220).
-The warning names `custom-file', the attributes and the fix."
-  (when-let* ((colours (emacs-cpp-ui--saved-default-colours)))
-    (display-warning
-     'emacs-cpp
-     (format-message
-      "The `default' face saved with Customize in %s sets %s.  A face saved there \
-wins over every theme, so the text area keeps these colours under any theme.  Fix: \
-remove %s from the `default' entry of `custom-set-faces' in that file and keep the \
-font attributes (D-220)."
-      (abbreviate-file-name custom-file)
-      (mapconcat #'symbol-name colours ", ")
-      (if (cdr colours) "them" "it"))
-     :warning)))
+The warning names `custom-file', the attributes and the fix; the check is
+`emacs-cpp-check-default-face', over the `user' theme's spec of `default'."
+  (when-let* ((message (emacs-cpp-check-default-face
+                        (cadr (assq 'user (get 'default 'theme-face)))
+                        custom-file)))
+    (display-warning 'emacs-cpp message :warning)))
 
 ;; Built in: right click opens a menu (D-093): in code, Find Definition and Find
 ;; References at the click (Emacs's own), the language server's commands
@@ -140,9 +114,7 @@ Nil outside prompts, where the timer has its usual delay."
 ;; Emacs's own again (D-121, was D-108).
 (use-package info
   :config
-  (unless (file-exists-p (expand-file-name "dir" emacs-cpp-info-directory))
-    (error "emacs-cpp: no %s/dir; run `make packages' in %s (D-039)"
-           emacs-cpp-info-directory emacs-cpp-root))
+  (emacs-cpp-check-or-error 'info-manuals emacs-cpp-info-directory emacs-cpp-root)
   (info-initialize)
   (add-to-list 'Info-directory-list emacs-cpp-info-directory))
 

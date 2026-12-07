@@ -12,6 +12,7 @@
 ;;; Code:
 
 (require 'cl-lib)
+(require 'emacs-cpp-checks)
 
 (defvar pdf-info-epdfinfo-program)
 (defvar image-mode-winprops-alist)
@@ -100,9 +101,7 @@ error: the export shows pandoc's output and signals."
 
 (defun emacs-cpp-markdown--check-pandoc ()
   "Signal an error naming the install command when pandoc is not on `exec-path'."
-  (unless (executable-find "pandoc")
-    (error "emacs-cpp: pandoc is not on exec-path; install: %s (D-184, D-204)"
-           emacs-cpp-default-markdown-pdf-install)))
+  (emacs-cpp-check-or-error 'pandoc emacs-cpp-default-markdown-pdf-install))
 
 (defun emacs-cpp-markdown--html (begin end buffer)
   "Write the HTML of BEGIN..END into BUFFER through pandoc: `markdown-command' (D-204).
@@ -159,11 +158,7 @@ it runs.  A pass holds for the session; a failure is checked again next time, so
 that no restart is needed after the build."
   (require 'pdf-info)
   (unless (equal emacs-cpp-pdf--server-checked pdf-info-epdfinfo-program)
-    (condition-case err
-        (pdf-info-check-epdfinfo)
-      (error
-       (error "emacs-cpp: pdf-tools' server does not run: %s; run `make epdfinfo' in %s (D-199)"
-              (error-message-string err) emacs-cpp-root)))
+    (emacs-cpp-check-or-error 'epdfinfo pdf-info-epdfinfo-program emacs-cpp-root)
     (setq emacs-cpp-pdf--server-checked pdf-info-epdfinfo-program)))
 
 (defun emacs-cpp-pdf-view-mode ()
@@ -201,14 +196,10 @@ pandoc and ENGINE, with the install command; then OPENER, the program that opens
 the PDF outside Emacs (D-202), or, when OPENER is nil, pdf-tools' server, which
 shows it (D-199); all before LaTeX has run."
   (emacs-cpp-markdown--check-pandoc)
-  (unless (executable-find engine)
-    (error "emacs-cpp: %s is not on exec-path; install: %s (D-184)"
-           engine emacs-cpp-default-markdown-pdf-install))
+  (emacs-cpp-check-or-error 'pdf-engine engine emacs-cpp-default-markdown-pdf-install)
   (if (null opener)
       (emacs-cpp-pdf--check-server)
-    (unless (executable-find opener)
-      (error "emacs-cpp: %s, which opens the PDF outside Emacs, is not on exec-path \
-\(`emacs-cpp-default-pdf-open-command', D-202)" opener))))
+    (emacs-cpp-check-or-error 'pdf-opener opener)))
 
 (defun emacs-cpp-markdown--show-pdf (pdf)
   "Show PDF in another window, reverting its buffer when it has one.  Return it."

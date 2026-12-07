@@ -42,6 +42,9 @@
    (directory-file-name (file-name-directory (or load-file-name buffer-file-name))))
   "Root of the emacs-cpp repository (the parent of scripts/).")
 
+;; The submodule check is the doctor's too (D-260, DESIGN 5.1).
+(require 'emacs-cpp-checks (expand-file-name "lisp/emacs-cpp-checks" build-packages-root))
+
 (defconst build-packages-known-keys
   '("path" "url" "branch" "ignore" "shallow" "load-path" "build-exclude" "info" "patch")
   "Keys allowed in a .gitmodules submodule section.")
@@ -290,28 +293,11 @@ A forgotten `patch' line would otherwise leave the patch silently unapplied."
 
 (defun build-packages-check-submodules (root specs)
   "Signal an error unless every submodule of SPECS under ROOT is checked out at
-the commit ROOT pins (D-116).  `git submodule status' marks a submodule not
-initialized with `-' (a submodule added since the last `git submodule update'
-is an empty directory) and one at another commit with `+'."
-  (let* ((paths (mapcar (lambda (spec) (plist-get spec :path)) specs))
-         (lines (split-string (apply #'build-packages--run "git" "-C" root
-                                     "submodule" "status" "--" paths)
-                              "\n" t))
-         missing moved)
-    (dolist (line lines)
-      (when (string-match "\\`\\([-+U ]\\)[0-9a-f]+ \\([^ ]+\\)" line)
-        (pcase (match-string 1 line)
-          ("-" (push (match-string 2 line) missing))
-          ((or "+" "U") (push (match-string 2 line) moved)))))
-    (setq missing (nreverse missing) moved (nreverse moved))
-    (when missing
-      (error "build-packages: submodule(s) not checked out:\n  %s\nrun `git submodule \
-update --init %s'"
-             (string-join missing "\n  ") (string-join missing " ")))
-    (when moved
-      (error "build-packages: submodule(s) not at the pinned commit:\n  %s\nrun `git \
-submodule update %s', or `git add' them to pin the commit checked out"
-             (string-join moved "\n  ") (string-join moved " ")))))
+the commit ROOT pins (D-116): `emacs-cpp-check-submodules', which `make doctor'
+runs too (D-260)."
+  (when-let* ((message (emacs-cpp-check-submodules
+                        root (mapcar (lambda (spec) (plist-get spec :path)) specs))))
+    (error "build-packages: %s" message)))
 
 (defun build-packages-patched-paths (dir patches)
   "Return the paths, relative to DIR, that PATCHES change, create or rename.

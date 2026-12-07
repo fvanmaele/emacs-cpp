@@ -65,7 +65,12 @@ ln -s ~/source/repos/emacs-cpp/init.el       ~/.emacs.d/init.el
 ln -s ~/source/repos/emacs-cpp/early-init.el ~/.emacs.d/early-init.el
 ```
 Start Emacs. A missing package, grammar or generated file stops startup with an error
-that names the fix (DESIGN 4).
+that names the fix (DESIGN 4). To see every missing piece at once, startup's and the
+ones met only on use (the debugger, the PDF tools, the patched clangd), with the fix of
+each, before or after `make packages` (it changes nothing; exit 1 on any failure):
+```sh
+make doctor
+```
 
 ### 4. Optional: the patched clangd and clang-change-namespace
 `packaging/clangd-index-nav` builds clangd with local patches, at the LLVM release its
@@ -325,6 +330,7 @@ Load order is the contract: a module may only use modules loaded before it (DESI
 | `early-init.el` | before the first frame: startup GC threshold, no package.el |
 | `init.el` | loads the generated files, sets up use-package, requires the modules |
 | `lisp/defaults-gnu-linux.el`, `lisp/defaults-darwin.el` | defaults by platform (D-055) |
+| `lisp/emacs-cpp-checks.el` | every check of the machine, called by the modules and `make doctor` (D-260) |
 | `lisp/init-ui.el` | theme, which-key, Info manuals of the packages |
 | `lisp/init-completion.el` | vertico, orderless, consult, embark, corfu, ...; yasnippet |
 | `lisp/init-project.el` | projectile, treemacs (`C-c t`) |
@@ -355,6 +361,7 @@ history and caches.
 |---|---|
 | `Makefile`, `standard.mk` | `make packages`, `test`, `check`; bare `make` prints help |
 | `scripts/build-packages.el` | builds `lib/` from the `.gitmodules` entries |
+| `scripts/doctor.el` | `make doctor`: every check of `lisp/emacs-cpp-checks.el` at once (D-260) |
 | `scripts/check-standard.sh` | docs consistency (`make docs-check`) |
 | `scripts/measure-startup.sh` | startup time measurement (DESIGN 11) |
 | `test/*-test.el` | ERT tests, one file per module |

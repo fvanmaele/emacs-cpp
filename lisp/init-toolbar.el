@@ -16,6 +16,7 @@
 (require 'seq)
 (require 'tool-bar)
 (require 'emacs-cpp-internals)
+(require 'emacs-cpp-checks)
 
 (defconst emacs-cpp-toolbar-icon-directory (expand-file-name "icons/lucide" emacs-cpp-root)
   "Directory of the tool bar's SVG icons, Lucide 1.69.0 (D-210).")
@@ -121,8 +122,7 @@ placeholder; the first graphical frame draws the bar again."
   "Return the image of ICON, a file name without extension, drawn in COLOR.
 Lucide's strokes are `currentColor', which Emacs sets from `:foreground'."
   (let ((file (expand-file-name (concat icon ".svg") emacs-cpp-toolbar-icon-directory)))
-    (unless (file-readable-p file)
-      (error "emacs-cpp: the tool bar's icon %s is missing (D-210)" file))
+    (emacs-cpp-check-or-error 'toolbar-icons emacs-cpp-toolbar-icon-directory (list icon))
     (create-image file 'svg nil
                   :foreground color
                   :width emacs-cpp-toolbar-icon-size :height emacs-cpp-toolbar-icon-size
@@ -194,9 +194,7 @@ A daemon starts with a terminal frame, so its bar waits for `emacsclient -c'."
 
 (defun emacs-cpp-toolbar-setup ()
   "Show the tool bar with this configuration's buttons (D-210)."
-  (unless (image-type-available-p 'svg)
-    (error "emacs-cpp: this Emacs cannot draw SVG images, which the tool bar's \
-icons are (D-210)"))
+  (emacs-cpp-check-or-error 'svg)
   ;; The bar first: given a map of one entry, `tool-bar-mode' puts Emacs's stock
   ;; buttons into it.  The refresh then replaces whatever map is there.
   (tool-bar-mode 1)
