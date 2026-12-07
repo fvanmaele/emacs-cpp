@@ -1882,7 +1882,43 @@ from the stored index (patches 0006, 0018) and waits for the shards to load unti
   test under dape with its own command, arguments and working directory. A framework's
   test at point (GoogleTest, pytest) waits until a project uses one. Case against: own
   Lisp, about an M; the file-to-test join untried; results stay CTest's text. Tier 2:
-  its DESIGN section and done when before code.
+  its DESIGN section and done when before code. Shape: 8.1 (T-168).
+
+### 8.1 CTest commands (D-261, 2026-12-07)
+Built in T-168; findings in RESEARCH_test_runner 4 - 8. CTest is the only layer every
+project here has (RMO: one plain `add_test` per executable, its own `check.h` output), so
+the commands work on CTest's tests, never a framework's.
+- `lisp/emacs-cpp-ctest.el` (NEW, beside the presets module, loads no package): the
+  active preset's build directory as `C-c p c t` uses it (D-035); its tests from `ctest
+  --test-dir DIR --show-only=json-v1` (name, command, `WORKING_DIRECTORY`,
+  `ENVIRONMENT`); a run is `ctest --test-dir DIR -R '^NAME$' --output-on-failure` in a
+  compilation buffer from the project root, as projectile's commands run, the name's
+  regular-expression characters escaped.
+- Keys, beside `C-c p c t` in projectile's map (init-project): `C-c p c n` runs one
+  test picked by name (completion over the listing, the last pick first); `C-c p c f`
+  runs the tests of the current file: the file API's targets listing the file among
+  their sources (the codemodel the debug presets read, D-056; its reader moves from
+  init-debug into the presets module so both use it), their artifacts, and the tests
+  whose command runs one of them; `C-c p c F` runs `ctest --rerun-failed`.
+- `C-x C-a C-t` (dape's map, init-debug; free in dape) debugs one test picked by name:
+  the machine's preset (`emacs-cpp-debug-default-configuration`) with the test's
+  program, arguments and working directory, so the target is built first as for `C-x
+  C-a d` (D-033). The working directory is `WORKING_DIRECTORY`, else CTest's own: the
+  build directory of the `CMakeLists.txt` that added the test (from the listing's
+  backtrace). A test whose command is no executable target, or that sets
+  `ENVIRONMENT`, is refused with the reason (not passed on: no project here sets it).
+  dape is started through its internal `dape--config-eval`, checked at dape's load
+  like eglot's internals.
+- Refusals name the fix: no project, no build directory or no tests listed (configure
+  with `C-c p c o`), no file API reply (configure once), a file no test's target builds
+  (a header, a library source).
+- Results stay CTest's text in the compilation buffer (D-261's case against); GoogleTest's
+  `file:line: Failure` lines are locations there, RMO's `FAIL  name` lines are not.
+- Tests: ERT on a stub CTest project configured with the real cmake and ctest (two
+  executables, one with `WORKING_DIRECTORY`); the run commands' strings, the file join
+  (a source, a header, a file of no target), the debug configuration's plist; a hand
+  check on a copy of RMO on the Mac (list, a file's test, a run, rerun failed, a debug
+  session stopping at a breakpoint).
 
 ## 9. Debugger (dape)
 - DECIDED D-002: dape is the debugger front-end; gdb 17 via its native DAP interpreter
