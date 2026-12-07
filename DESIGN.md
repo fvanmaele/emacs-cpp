@@ -3307,6 +3307,29 @@ list is offered when the owner asks where things stand.
   the Mac. Nothing on Arch. Findings in; O-92 -> D-210.
 
 ## Open questions ledger (LIVING)
+- O-118 (OPEN 2026-12-07; T-177, D-207): when the clangd pin moves from LLVM 23.1.5 to
+  23.1.7 (released 2026-12-02). Checked in the session's scratch directory: the
+  release tarball's sha256 `dad1251b...6923c` matches GitHub's asset digest; all 28
+  patches apply to 23.1.7's clangd sources in order with no offset and no fuzz; clangd's
+  own sources differ from 23.1.5 in two files, `index/SymbolCollector.cpp` and
+  `CodeComplete.cpp` (declarations inside `export`, `extern "C"` and unscoped enums are
+  indexed under the enclosing scope: a C++20 modules fix), and two test files; the rest
+  of LLVM (clang's parser) changed too, not read. The work, whenever it is done:
+  `pkgver=23.1.7`, `pkgrel=1`, the new sha256 in the PKGBUILD; `make clangd` on the Mac
+  (about 15 min, 0139; T-170 then removes 23.1.5's tree, tarball and test build); the
+  test build configured again from the new tree and ClangdTests run whole (its build
+  time UNVERIFIED); `make test`; the owner's `make clangd-install` on the Mac and the
+  Arch install (H-42). Options:
+  (a) now, alone. Against: one more install on both machines before the fixes of
+  O-113 - O-117 need another; nothing the owner uses is in the change (no modules).
+  (b) together with the pkgrel that carries the fixes of O-113 - O-117 (and O-111 if
+  ruled (b)): one rebuild, one install per machine. Against: the pin stays two
+  releases behind until those rulings; a fix found in 23.1.8 meanwhile restarts the
+  check.
+  (c) not before a release that changes something the owner uses. Against: the rebase
+  grows with every skipped release; Arch's LLVM moves on (D-207 pins clangd alone, so
+  only the patches' rebase is at stake).
+  Recommendation: (b).
 - O-117 (OPEN 2026-12-07; T-182, D-026, S26, 0170): `M-.` on a pure virtual method's
   declaration: stock answers the method and its overrides (`XRefs.cpp`,
   `isPureVirtual`, clangd's D92299), so the cursor moves; the index path answers the
