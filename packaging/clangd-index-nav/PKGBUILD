@@ -52,8 +52,8 @@
 # 0028: --start-number 28 (T-217).
 
 pkgname=clangd-index-nav
-pkgver=23.1.5
-pkgrel=11
+pkgver=23.1.7
+pkgrel=1
 pkgdesc="clangd $pkgver answering navigation from its index before parsing (emacs-cpp patches)"
 arch=(x86_64)
 url="https://github.com/llvm/llvm-project"
@@ -91,7 +91,7 @@ source=("https://github.com/llvm/llvm-project/releases/download/llvmorg-$pkgver/
         0026-clangd-Index-navigation-wait-for-the-stored-shards-w.patch
         0027-clangd-Header-flags-wait-for-a-header-s-includer-wit.patch
         0028-clangd-Header-flags-show-a-header-s-wait-for-its-inc.patch)
-sha256sums=('fb50b1eac93ddeb3aa8dab4cfe324dff74f4a9c2bdee6160c9e36188f8d06a6e'
+sha256sums=('dad1251bcc0b96000c6dc68097b571b7de9794cb77c30c0adbd35d297de6923c'
             'a8c5acda8b7e43611f22297cb9ba6f95e62c464a6ac78f8027c267973d4702bb'
             '3b3cce804554ab484a2f5396f28cb87f66b87ad4ccd4d6e8e65f4bc7e89feab1'
             '38d74440d2f6ebc79e0efde2f2633188965e7789d7448809816deff03617b2e5'

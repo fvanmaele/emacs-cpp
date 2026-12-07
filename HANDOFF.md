@@ -75,8 +75,8 @@ divergence from upstream below exists to keep the editor interactive in front of
 The patched clangd lives in `packaging/clangd-index-nav/`: `PKGBUILD` (Arch, tarball +
 patches, installed to `/opt/clangd-index-nav`) and `build-macos.sh` (macOS,
 `~/opt/clangd-index-nav`, D-052). Since 2026-11-18 both build one LLVM release, pinned
-in the PKGBUILD (23.1.5), self-contained: nothing of the system's LLVM is linked
-(D-207, superseding D-123 and D-100). The config uses it
+in the PKGBUILD (23.1.7 since 2026-12-07, D-248), self-contained: nothing of the
+system's LLVM is linked (D-207, superseding D-123 and D-100). The config uses it
 only when `emacs-cpp-clangd-program` names it, and refuses a binary that lacks the
 patched flags (D-026). Every behaviour change is behind a hidden flag or a request
 field, so the patched binary behaves as upstream unless asked. None of these patches

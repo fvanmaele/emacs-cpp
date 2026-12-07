@@ -715,6 +715,7 @@ Known defects: none yet (nothing built).
   pin moves to LLVM 23.1.7 in the pkgrel that carries the fixes ruled 2026-12-07, one
   rebuild and one install per machine. Case against: the pin stays two releases behind
   until then; a 23.1.8 meanwhile restarts the check.
+  The pin moved 2026-12-07 (T-177, 0180): 23.1.7-1, the fixes follow as patches 0029 on.
 - DECIDED D-247 (owner 2026-12-07: "(b) Decline, parse answers" for O-117; T-182): the
   index path answers nothing at a method's declaration that has overrides; the parse
   answers (stock lists a pure virtual method's overrides). Case against: `M-.` there
