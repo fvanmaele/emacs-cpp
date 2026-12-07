@@ -410,7 +410,7 @@ Observed on the owner's Mac, 2026-10-09 (D-050):
   test per check; two places name the shadowing files. Corrected 2026-12-07 (T-227,
   `startup.el`): `~/_emacs` is read only on MS-DOS and Windows; `~/.emacs.elc` counts
   too, `load` taking `.elc`, then `.el`, then the bare name. (c) built 2026-12-07
-  (T-227): one warning per file at the end of startup.
+  (T-227): one warning per file at the end of startup. (a)'s shape: DESIGN 5.1 (T-226).
 - DECIDED D-041 (owner 2026-10-08): built-in `recentf-mode` is on, 200 files, Emacs's
   state files under `~/.emacs.d/.cache/` left out. `C-x b` (consult) lists recent
   files below the buffers, `C-x C-r` is `consult-recent-file` (instead of
@@ -442,6 +442,76 @@ Observed on the owner's Mac, 2026-10-09 (D-050):
   (`display-line-numbers-width-start` t) and never narrows
   (`display-line-numbers-grow-only` t). Emacs's default sizes it for the lines in the
   window, so scrolling from line 99 to 100 widened it and shifted the text sideways.
+
+### 5.1 `make doctor`: every check in one file (D-260, 2026-12-07)
+Built in T-226; findings in RESEARCH_setup_wizard 1, 2 and 6. The configuration checks
+the machine in fourteen places: at startup (a missing piece stops it, principle 1), at
+first use (a `user-error` naming the fix) or when a package loads. Each place finds its
+own missing piece, one restart at a time.
+- `lisp/emacs-cpp-checks.el` (NEW) loads no package, only Emacs's own libraries. A check
+  is a function `emacs-cpp-check-NAME`: it takes what it checks as arguments (a program,
+  a directory, the icons) and returns nil when met, else one message: what is missing
+  and the command or setting that fixes it, word for word the module's message before,
+  without the `emacs-cpp: ` prefix. A module calls `(emacs-cpp-check-or-error
+  'NAME ARGS...)` at startup and `(emacs-cpp-check-or-user-error 'NAME ARGS...)` on use;
+  it keeps when it checks (at load, on use, after a package loads).
+- `emacs-cpp-checks` lists every check in order: its name, when the configuration makes
+  it (`startup`, `use`, `after PACKAGE`, `doctor` only), whether a miss is an error or a
+  warning, and a function giving its arguments as the configuration would: the platform
+  defaults, `exec-path` as init.el sets it, the owner's values saved in `custom-file`.
+- Checks of what a project or a tool gives (a preset, a glob, a tool's output) stay in
+  their modules: they check the project, not the machine. So do the guards that a
+  vendored package still has what a module changes (dape's five configuration checks,
+  diff-hl's `diff-hl-update-once`): each sits in the code it protects, and the doctor's
+  submodule check covers the package. This reads D-260's "every check the modules make"
+  as every check of the machine (the session's reading, 2026-12-07).
+- `early-init.el` loads the checks file through its own true name (as init.el finds the
+  repository) and takes the shadowing check's files for its warning (D-260 (c)): one
+  place names the shadowing files.
+- `make doctor` runs `emacs --batch -Q` with `scripts/doctor.el` (NEW): every check, a
+  line each, `ok NAME`, `FAIL NAME: message` or `warn NAME: message`, then the counts;
+  exit 1 on any FAIL. A check that needs a package (pdf-tools) loads it from
+  `lib/` when `make packages` has run, else prints `skipped NAME: needs make packages`
+  (the packages check fails then): the doctor runs before and after `make packages`. It
+  reads `custom-file` for the owner's saved values and changes nothing.
+- Checks only the doctor makes (D-260): a shadowing init file (fix: `mv FILE
+  FILE.retired`); `~/.emacs.d/init.el` and `~/.emacs.d/early-init.el` links resolving
+  to this clone's files (fix: README's two `ln -s`); every submodule at its pin (`git
+  submodule status`: no line starting `+`, `-` or `U`; fix: `git submodule update
+  --init`, then `make packages`); `emacs-cpp-clangd-program` set and the patched build
+  (its two flags, as the presets module reads them; fix: `make clangd`, the install,
+  `customize-variable`). Not checked (not ruled): Emacs's version and build options.
+- Tests: per check, ERT for met and missed on stubs (a temporary directory, a stub
+  program); the doctor in a child Emacs over a temporary HOME, once with pieces missing
+  (exit 1, every failure listed) and once complete (exit 0); startup unchanged (`make
+  test`).
+
+| Check | Where before | When |
+|-------|--------------|------|
+| packages built (`lib/load-path.el`) | init.el | startup |
+| platform defaults file | init.el | startup |
+| vendored manuals (`lib/info/dir`) | init-ui | startup (info loads) |
+| a saved `default` face with colours | init-ui (warning, D-220) | startup |
+| search program (`rg` / `grep`) | init-project | startup |
+| fd | init-project | startup |
+| patched fswatch | init-lsp | startup |
+| C++ grammar | init-cpp | startup |
+| cmake-mode.el | init-cmake | startup |
+| Python grammar | init-python | startup |
+| Python server | init-python | startup |
+| SVG images | init-toolbar | startup (bar shown) |
+| tool bar icons | init-toolbar | each icon drawn |
+| clangd program (executable, patched flags) | emacs-cpp-presets | use (eglot starts) |
+| lldb-dap / gdb | init-debug | use |
+| clang tools (`run-clang-tidy`, `clang-tidy`, `clang-apply-replacements`, `clang-move`) | emacs-cpp-refactor | use |
+| patched clang-change-namespace | emacs-cpp-refactor | use |
+| `claude` | emacs-cpp-review | use |
+| pandoc, LaTeX engine, PDF opener | init-writing | use |
+| pdf-tools' server (`epdfinfo`) | init-writing | use (after pdf-tools) |
+| shadowing init files | early-init.el (warning) | startup and doctor |
+| the two links | none | doctor |
+| submodules at their pins | none | doctor |
+| `emacs-cpp-clangd-program` the patched build | none (nil allowed) | doctor |
 
 ## 6. Architecture
 Current overview for any reader: `ARCHITECTURE.md` (2026-11-04). The table below is the
