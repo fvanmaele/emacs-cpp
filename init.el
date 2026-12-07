@@ -68,4 +68,7 @@
 (when (file-exists-p custom-file)
   (load custom-file nil t))
 
+;; A `default' face saved there with its own colours hides every theme (D-220).
+(emacs-cpp-ui-check-default-face)
+
 ;;; init.el ends here

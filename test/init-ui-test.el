@@ -10,7 +10,9 @@
 ;; and the hook functions are called as the minibuffer would call them.
 ;;
 ;; The vendored packages' manuals come first (D-039); eglot's is Emacs's own again
-;; (D-121), listed once in C-h i.
+;; (D-121), listed once in C-h i.  A `default' face saved with Customize with its own
+;; colours is warned about after custom.el loads (D-220), checked with a temporary
+;; `custom-file'.
 
 ;;; Code:
 
@@ -85,6 +87,68 @@ Emacs's own manuals from Emacs; C-h i lists Eglot once."
     (indent-region (point-min) (point-max))
     (should (string-match-p "^            print 1;$" (buffer-string)))
     (should-not (string-match-p "\t" (buffer-string)))))
+
+(defun init-ui-test--check-with-custom-file (text)
+  "Load TEXT as a temporary `custom-file', run the D-220 check, return its warnings.
+Each warning is (TYPE MESSAGE LEVEL).  The `default' face's saved specs are put
+back and the file removed afterwards."
+  (let* ((file (make-temp-file "init-ui-test-custom" nil ".el"
+                               (concat ";; -*- lexical-binding: t -*-\n" text)))
+         (custom-file file)
+         (theme-face (get 'default 'theme-face))
+         (saved-face (get 'default 'saved-face))
+         warnings)
+    (unwind-protect
+        (cl-letf (((symbol-function 'display-warning)
+                   (lambda (type message &optional level _buffer)
+                     (push (list type message level) warnings))))
+          (load file nil t)
+          (emacs-cpp-ui-check-default-face))
+      (put 'default 'theme-face theme-face)
+      (put 'default 'saved-face saved-face)
+      (custom-theme-recalc-face 'default)
+      (delete-file file))
+    (nreverse warnings)))
+
+(ert-deftest init-ui-default-face-colours-warned ()
+  "D-220: a `default' face saved with its own colours gives one warning naming
+`custom-file', the attributes and the fix."
+  (init-test--load)
+  (let ((warnings (init-ui-test--check-with-custom-file "\
+(custom-set-faces
+ '(default ((t (:family \"Menlo\" :height 120 :background \"#ffffff\"
+               :foreground \"#000000\"))))
+ '(region ((t (:background \"yellow\")))))\n")))
+    (should (= (length warnings) 1))
+    (pcase-let ((`(,type ,message ,level) (car warnings)))
+      (should (eq type 'emacs-cpp))
+      (should (eq level :warning))
+      (should (string-search "init-ui-test-custom" message))
+      (should (string-search ":background, :foreground" message))
+      (should-not (string-search ":inverse-video" message))
+      (should (string-search "remove them" message))
+      (should (string-search "keep the font" message))))
+  ;; The old (DISPLAY PLIST) form, one attribute.
+  (let ((warnings (init-ui-test--check-with-custom-file "\
+(custom-set-faces '(default ((t (:inverse-video t)))))\n")))
+    (should (= (length warnings) 1))
+    (should (string-search ":inverse-video.  " (nth 1 (car warnings))))
+    (should (string-search "remove it" (nth 1 (car warnings))))))
+
+(ert-deftest init-ui-default-face-font-only-not-warned ()
+  "D-220: a `default' face saved with font attributes only, another face's colours,
+or no saved face at all give no warning; init.el checks after loading custom.el."
+  (init-test--load)
+  (should-not (init-ui-test--check-with-custom-file "\
+(custom-set-faces
+ '(default ((t (:family \"Menlo\" :height 120))))
+ '(region ((t (:background \"yellow\")))))\n"))
+  (should-not (init-ui-test--check-with-custom-file ";; nothing saved\n"))
+  (with-temp-buffer
+    (insert-file-contents (expand-file-name "init.el" build-packages-root))
+    (let ((load-at (search-forward "(load custom-file nil t)" nil t)))
+      (should load-at)
+      (should (search-forward "(emacs-cpp-ui-check-default-face)" nil t)))))
 
 (provide 'init-ui-test)
 ;;; init-ui-test.el ends here

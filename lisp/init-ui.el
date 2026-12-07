@@ -18,6 +18,45 @@
     (load-theme 'modus-vivendi-tritanopia t)))
 (add-hook 'after-init-hook #'emacs-cpp-ui-default-theme -90)
 
+;; A `default' face saved with Customize wins over every theme (D-040's order), so
+;; colours saved with it keep the text area of any theme in those colours (D-220,
+;; T-165).  init.el checks it once custom.el has loaded; a warning, Emacs still starts.
+(defconst emacs-cpp-ui-default-face-colour-attributes
+  '(:background :foreground :inverse-video)
+  "Attributes of a Customize-saved `default' face that hide the theme (D-220).")
+
+(defun emacs-cpp-ui--saved-default-colours ()
+  "Return the colour attributes the `user' theme's spec of `default' sets.
+In the order of `emacs-cpp-ui-default-face-colour-attributes'; nil when none."
+  (let ((spec (cadr (assq 'user (get 'default 'theme-face))))
+        found)
+    (dolist (entry spec)
+      (let ((attributes (cdr-safe entry)))
+        ;; (DISPLAY PLIST) as well as (DISPLAY . PLIST).
+        (when (and (consp (car-safe attributes)) (null (cdr attributes)))
+          (setq attributes (car attributes)))
+        (dolist (attribute emacs-cpp-ui-default-face-colour-attributes)
+          (when (plist-member attributes attribute)
+            (push attribute found)))))
+    (seq-filter (lambda (attribute) (memq attribute found))
+                emacs-cpp-ui-default-face-colour-attributes)))
+
+(defun emacs-cpp-ui-check-default-face ()
+  "Warn when the `default' face saved with Customize sets its own colours (D-220).
+The warning names `custom-file', the attributes and the fix."
+  (when-let* ((colours (emacs-cpp-ui--saved-default-colours)))
+    (display-warning
+     'emacs-cpp
+     (format-message
+      "The `default' face saved with Customize in %s sets %s.  A face saved there \
+wins over every theme, so the text area keeps these colours under any theme.  Fix: \
+remove %s from the `default' entry of `custom-set-faces' in that file and keep the \
+font attributes (D-220)."
+      (abbreviate-file-name custom-file)
+      (mapconcat #'symbol-name colours ", ")
+      (if (cdr colours) "them" "it"))
+     :warning)))
+
 ;; Built in: right click opens a menu (D-093): in code, Find Definition and Find
 ;; References at the click (Emacs's own), the language server's commands
 ;; (lisp/init-lsp.el), and the editing entries.  Shift+Click still extends the

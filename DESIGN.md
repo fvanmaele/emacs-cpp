@@ -379,6 +379,8 @@ Observed on the owner's Mac, 2026-10-09 (D-050):
   not an error: Emacs still starts and shows text (DESIGN 5's stop is for missing
   modules and packages); not silent, per "fail loudly". Not checked: other faces
   (a theme-proof colour on one face is a choice, on `default` it hides the theme).
+  Built 2026-12-07 (T-165, 0176): `emacs-cpp-ui-check-default-face` in
+  `lisp/init-ui.el`, called in `init.el` right after `custom.el` loads.
 - DECIDED D-041 (owner 2026-10-08): built-in `recentf-mode` is on, 200 files, Emacs's
   state files under `~/.emacs.d/.cache/` left out. `C-x b` (consult) lists recent
   files below the buffers, `C-x C-r` is `consult-recent-file` (instead of
