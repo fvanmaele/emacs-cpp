@@ -700,6 +700,8 @@ Known defects: none yet (nothing built).
   of the cross-file answer paths stock leaves alone.
   (c) placed 2026-12-07: not the patches; on one copy and index the patched and the
   unpatched binary load the shards alike, 0173's gap compared two copies (T-225, 0178).
+  (a) built 2026-12-07 as patch 0040 (T-221, 0180): the hold inside the request, its parse
+  slot given back, ended also by an edit; RMO 12 of 12 sessions complete (stock 7 of 12).
 - DECIDED D-251 (owner 2026-12-07: "(a) Read in config" for O-121; T-187): navigation
   from the index asks the compile database inside the file's config context (the
   includer's for a header), as the background index does. Case against: a config

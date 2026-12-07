@@ -1,0 +1,432 @@
+From aea04f2872153473757d367a28724bf63a5eca8d Mon Sep 17 00:00:00 2001
+From: Ferdinand Vanmaele <ferdinand-joseph.vanmaele@uni-a.de>
+Date: Mon, 7 Dec 2026 11:33:20 +0100
+Subject: [PATCH] [clangd] Index navigation: the parse's cross-file answer
+ waits for the stored shards
+
+Before the background index's stored shards load, the server's index
+holds only the open files: an answer from the parse that uses it, the
+references or a definition in another file, lists the open file alone,
+and nothing says so. With NavigationFromIndex, such an answer now waits,
+inside its request, until the shards are loaded (the wait ends as the
+index path's: answered, cancelled, shutting down), then is computed
+again; an edit of the file meanwhile ends the wait with the answer as
+computed. The request gives its parse slot back while it waits
+(TUScheduler::withSlotReleased); a definition in the file itself does
+not wait (emacs-cpp T-221, D-252).
+
+Test: ParseAnswersWaitForTheStoredShards (references, a definition in
+another file, a local definition, an edit during the wait).
+---
+ clang-tools-extra/clangd/ClangdServer.cpp     |  69 ++++++-
+ clang-tools-extra/clangd/ClangdServer.h       |  11 ++
+ clang-tools-extra/clangd/TUScheduler.cpp      |  17 ++
+ clang-tools-extra/clangd/TUScheduler.h        |   6 +
+ clang-tools-extra/clangd/index/Background.cpp |   7 +
+ clang-tools-extra/clangd/index/Background.h   |   5 +
+ .../clangd/unittests/BackgroundIndexTests.cpp | 169 ++++++++++++++++++
+ 7 files changed, 279 insertions(+), 5 deletions(-)
+
+diff --git a/clang-tools-extra/clangd/ClangdServer.cpp b/clang-tools-extra/clangd/ClangdServer.cpp
+index c33a558..f12e6c0 100644
+--- a/clang-tools-extra/clangd/ClangdServer.cpp
++++ b/clang-tools-extra/clangd/ClangdServer.cpp
+@@ -1005,6 +1005,39 @@ bool ClangdServer::waitForNavigationIndex(llvm::function_ref<bool()> Answered) {
+       [&] { return ShuttingDown || isCancelled() || Answered(); });
+ }
+ 
++bool ClangdServer::storedShardsPending() const {
++  return NavigationFromIndex && BackgroundIdx &&
++         !BackgroundIdx->storedShardsLoaded();
++}
++
++bool ClangdServer::holdForStoredShards(PathRef File, llvm::StringRef Contents,
++                                       llvm::function_ref<bool()> Answered) {
++  bool DraftChanged = false;
++  bool Loaded = false;
++  TUScheduler::withSlotReleased([&] {
++    Loaded = waitForNavigationIndex([&] {
++      if (Answered())
++        return true;
++      auto Draft = getDraft(File);
++      DraftChanged = !Draft || *Draft != Contents;
++      return DraftChanged;
++    });
++  });
++  return Loaded && !DraftChanged;
++}
++
++namespace {
++// Whether the stored shards may change a definition answer from the parse: a
++// symbol without a definition, or with one outside \p MainFile (the index
++// gives definitions the parse does not see).
++bool definitionsLeave(const std::vector<LocatedSymbol> &Symbols,
++                      llvm::StringRef MainFile) {
++  return llvm::any_of(Symbols, [&](const LocatedSymbol &Symbol) {
++    return !Symbol.Definition || Symbol.Definition->uri.file() != MainFile;
++  });
++}
++} // namespace
++
+ std::optional<ClangdServer::NavigationShard>
+ ClangdServer::navigationShard(PathRef File,
+                               llvm::function_ref<bool()> Answered) {
+@@ -1140,13 +1173,29 @@ void ClangdServer::locateSymbolAt(PathRef File, Position Pos,
+       else if (Answer->answer(std::move(*Result)))
+         vlog("Definitions in {0} answered from the index shard", Path);
+     });
+-  auto Action = [Pos, Answer,
++  auto Action = [Pos, Answer, Path = File.str(),
+                  this](llvm::Expected<InputsAndAST> InpAST) mutable {
+     if (Answer->answered())
+       return;
+     if (!InpAST)
+       return (void)Answer->answer(InpAST.takeError());
+-    Answer->answer(clangd::locateSymbolAt(InpAST->AST, Pos, Index));
++    auto Result = clangd::locateSymbolAt(InpAST->AST, Pos, Index);
++    // A definition in another file comes from the index: before its stored
++    // shards load, only from the open files' (emacs-cpp T-221, D-252).
++    if (storedShardsPending()) {
++      const auto &SM = InpAST->AST.getSourceManager();
++      std::string MainFile = Path;
++      if (auto Main = SM.getFileEntryRefForID(SM.getMainFileID()))
++        if (auto Canonical = getCanonicalPath(*Main, SM.getFileManager()))
++          MainFile = *Canonical;
++      if (definitionsLeave(Result, MainFile)) {
++        vlog("Definitions in {0} wait for the stored index shards", Path);
++        if (holdForStoredShards(Path, InpAST->Inputs.Contents,
++                                [&] { return Answer->answered(); }))
++          Result = clangd::locateSymbolAt(InpAST->AST, Pos, Index);
++      }
++    }
++    Answer->answer(std::move(Result));
+   };
+ 
+   WorkScheduler->runWithAST("Definitions", File, std::move(Action));
+@@ -1371,14 +1420,24 @@ void ClangdServer::findReferences(PathRef File, Position Pos, uint32_t Limit,
+       else if (Answer->answer(std::move(*Result)))
+         vlog("References in {0} answered from the index shard", Path);
+     });
+-  auto Action = [Pos, Limit, AddContainer, Answer,
++  auto Action = [Pos, Limit, AddContainer, Answer, Path = File.str(),
+                  this](llvm::Expected<InputsAndAST> InpAST) mutable {
+     if (Answer->answered())
+       return;
+     if (!InpAST)
+       return (void)Answer->answer(InpAST.takeError());
+-    Answer->answer(
+-        clangd::findReferences(InpAST->AST, Pos, Limit, Index, AddContainer));
++    auto Result =
++        clangd::findReferences(InpAST->AST, Pos, Limit, Index, AddContainer);
++    // Other files' references come from the index: before its stored shards
++    // load, only from the open files' (emacs-cpp T-221, D-252).
++    if (storedShardsPending()) {
++      vlog("References in {0} wait for the stored index shards", Path);
++      if (holdForStoredShards(Path, InpAST->Inputs.Contents,
++                              [&] { return Answer->answered(); }))
++        Result = clangd::findReferences(InpAST->AST, Pos, Limit, Index,
++                                        AddContainer);
++    }
++    Answer->answer(std::move(Result));
+   };
+ 
+   WorkScheduler->runWithAST("References", File, std::move(Action));
+diff --git a/clang-tools-extra/clangd/ClangdServer.h b/clang-tools-extra/clangd/ClangdServer.h
+index c6a9532..98120ba 100644
+--- a/clang-tools-extra/clangd/ClangdServer.h
++++ b/clang-tools-extra/clangd/ClangdServer.h
+@@ -534,6 +534,17 @@ private:
+   /// an answer from it is not partial, with no time limit; false once the
+   /// request was answered (by the AST) or cancelled, or the server stops.
+   bool waitForNavigationIndex(llvm::function_ref<bool()> Answered);
++  /// With NavigationFromIndex: whether the background index's stored shards
++  /// are still to load, so that an answer from the parse that uses the index
++  /// may miss other files (emacs-cpp T-221, D-252).
++  bool storedShardsPending() const;
++  /// In a request on \p File's AST, built from \p Contents: waits, the
++  /// request's parse slot given back, as waitForNavigationIndex and also
++  /// until \p File's draft is no longer \p Contents (an edit is not held up).
++  /// Returns whether the shards are loaded and the draft unchanged: the answer
++  /// is then computed again; otherwise it is given as computed (stock's).
++  bool holdForStoredShards(PathRef File, llvm::StringRef Contents,
++                           llvm::function_ref<bool()> Answered);
+ 
+   const GlobalCompilationDatabase &CDB;
+   const ThreadsafeFS &getHeaderFS() const {
+diff --git a/clang-tools-extra/clangd/TUScheduler.cpp b/clang-tools-extra/clangd/TUScheduler.cpp
+index ff6a8e5..8a213f8 100644
+--- a/clang-tools-extra/clangd/TUScheduler.cpp
++++ b/clang-tools-extra/clangd/TUScheduler.cpp
+@@ -1336,6 +1336,10 @@ void ASTWorker::stop() {
+   RequestsCV.notify_all();
+ }
+ 
++// The slot of TUScheduler's Barrier the current ASTWorker request holds, if
++// any (TUScheduler::withSlotReleased).
++thread_local std::unique_lock<Semaphore> *HeldSlot = nullptr;
++
+ void ASTWorker::runTask(llvm::StringRef Name, llvm::function_ref<void()> Task) {
+   ThreadCrashReporter ScopedReporter([this, Name]() {
+     llvm::errs() << "Signalled during AST worker action: " << Name << "\n";
+@@ -1477,7 +1481,9 @@ void ASTWorker::run() {
+         Status.ASTActivity.K = ASTAction::RunningAction;
+         Status.ASTActivity.Name = CurrentRequest->Name;
+       });
++      HeldSlot = &Lock;
+       runTask(CurrentRequest->Name, CurrentRequest->Action);
++      HeldSlot = nullptr;
+     }
+ 
+     bool IsEmpty = false;
+@@ -1651,6 +1657,17 @@ struct TUScheduler::FileData {
+   ASTWorkerHandle Worker;
+ };
+ 
++void TUScheduler::withSlotReleased(llvm::function_ref<void()> Wait) {
++  std::unique_lock<Semaphore> *Slot = HeldSlot;
++  if (!Slot || !Slot->owns_lock())
++    return Wait();
++  HeldSlot = nullptr;
++  Slot->unlock();
++  Wait();
++  Slot->lock();
++  HeldSlot = Slot;
++}
++
+ TUScheduler::TUScheduler(const GlobalCompilationDatabase &CDB,
+                          const Options &Opts,
+                          std::unique_ptr<ParsingCallbacks> Callbacks)
+diff --git a/clang-tools-extra/clangd/TUScheduler.h b/clang-tools-extra/clangd/TUScheduler.h
+index 71e9288..12f19a5 100644
+--- a/clang-tools-extra/clangd/TUScheduler.h
++++ b/clang-tools-extra/clangd/TUScheduler.h
+@@ -220,6 +220,12 @@ public:
+ /// them. Each task has a name, used for tracing (should be UpperCamelCase).
+ class TUScheduler {
+ public:
++  /// Runs \p Wait with the slot (of Options::AsyncThreadsCount) the current
++  /// file request holds given back, and takes one again after it, so that
++  /// other files' work runs meanwhile: for a request that waits for something
++  /// else (emacs-cpp T-221). Elsewhere \p Wait just runs.
++  static void withSlotReleased(llvm::function_ref<void()> Wait);
++
+   struct Options {
+     /// Number of concurrent actions.
+     /// Governs per-file worker threads and threads spawned for other tasks.
+diff --git a/clang-tools-extra/clangd/index/Background.cpp b/clang-tools-extra/clangd/index/Background.cpp
+index 49dcb14..ea5cebc 100644
+--- a/clang-tools-extra/clangd/index/Background.cpp
++++ b/clang-tools-extra/clangd/index/Background.cpp
+@@ -607,6 +607,13 @@ bool BackgroundIndex::waitForLoadedShards(llvm::function_ref<bool()> Stop) {
+   return true;
+ }
+ 
++bool BackgroundIndex::storedShardsLoaded() {
++  if (!CDB.blockUntilIdle(Deadline::zero()))
++    return false;
++  std::lock_guard<std::mutex> Lock(IncludersMu);
++  return ShardsLoading == 0;
++}
++
+ void BackgroundIndex::projectLoadFinished() {
+   {
+     std::lock_guard<std::mutex> Lock(IncludersMu);
+diff --git a/clang-tools-extra/clangd/index/Background.h b/clang-tools-extra/clangd/index/Background.h
+index b9f295c..5108ea7 100644
+--- a/clang-tools-extra/clangd/index/Background.h
++++ b/clang-tools-extra/clangd/index/Background.h
+@@ -207,6 +207,11 @@ public:
+   /// from the first of several shards.
+   bool waitForLoadedShards(llvm::function_ref<bool()> Stop);
+ 
++  /// Whether waitForLoadedShards() would return true at once: the compile
++  /// database hands over no project and no stored shards are loading. Does
++  /// not wait.
++  bool storedShardsLoaded();
++
+   /// Boosts priority of indexing related to Path.
+   /// Typically used to index TUs when headers are opened.
+   void boostRelated(llvm::StringRef Path);
+diff --git a/clang-tools-extra/clangd/unittests/BackgroundIndexTests.cpp b/clang-tools-extra/clangd/unittests/BackgroundIndexTests.cpp
+index fe7d2e9..29c799d 100644
+--- a/clang-tools-extra/clangd/unittests/BackgroundIndexTests.cpp
++++ b/clang-tools-extra/clangd/unittests/BackgroundIndexTests.cpp
+@@ -2735,6 +2735,175 @@ TEST_F(BackgroundIndexTest, IndexAnswersOnlyWhileTheLastParseIsTheDraft) {
+   llvm::sys::fs::remove_directories(Root);
+ }
+ 
++// T-221 (emacs-cpp, D-252): before the stored shards load, the server's index
++// holds only the open files; an answer from the parse that uses it (the
++// references, a definition in another file) waits for them, then is complete.
++// An edit meanwhile ends the wait with the answer as computed.
++TEST_F(BackgroundIndexTest, ParseAnswersWaitForTheStoredShards) {
++  T189Log Log;
++  LoggingSession Session(Log);
++  llvm::SmallString<128> Temp, Root;
++  ASSERT_FALSE(llvm::sys::fs::createUniqueDirectory("clangd-t221", Temp));
++  ASSERT_FALSE(llvm::sys::fs::real_path(Temp, Root));
++  std::string APath = (Root + "/A.cc").str(), BPath = (Root + "/B.cc").str();
++  Annotations A(R"cpp(
++    int $def[[foo]]() { return 1; }
++    int a = $ref[[foo]]();
++  )cpp");
++  Annotations B(R"cpp(
++    int foo();
++    int b = ^foo();
++    int $bar[[bar]]() { return 2; }
++    int c = $local^bar();
++  )cpp");
++  ASSERT_TRUE(writeT189File(APath, A.code()));
++  ASSERT_TRUE(writeT189File(BPath, B.code()));
++  auto Entry = [&](const std::string &File) {
++    return "{\"directory\": \"" + Root.str().str() + "\", \"file\": \"" + File +
++           "\", \"command\": \"clang++ -c " + File + "\"}";
++  };
++  ASSERT_TRUE(writeT189File((Root + "/compile_commands.json").str(),
++                            "[" + Entry(APath) + ", " + Entry(BPath) + "]"));
++  RealThreadsafeFS FS;
++  DirectoryBasedGlobalCompilationDatabase::Options DBOpts(FS);
++  // While HoldLoad, the stored shards' load (on the background index's
++  // workers, which ask for each file's context first) waits for Release.
++  std::atomic<bool> HoldLoad{false}, Release{false};
++  auto Opts = ClangdServer::optsForTest();
++  Opts.BackgroundIndex = true;
++  Opts.BuildDynamicSymbolIndex = true;
++  Opts.ContextProvider = [&](PathRef) {
++    llvm::SmallString<64> Thread;
++    llvm::get_thread_name(Thread);
++    if (HoldLoad && Thread.str().starts_with("background-worker")) {
++      auto Until = std::chrono::steady_clock::now() + std::chrono::seconds(20);
++      while (!Release && std::chrono::steady_clock::now() < Until)
++        std::this_thread::sleep_for(std::chrono::milliseconds(10));
++    }
++    return Context::current().clone();
++  };
++  {
++    // The first session stores both files' shards.
++    DirectoryBasedGlobalCompilationDatabase Base(DBOpts);
++    OverlayCDB CDB(&Base, /*FallbackFlags=*/{}, CommandMangler::forTests());
++    ClangdServer Server(CDB, FS, Opts);
++    Server.addDocument(BPath, B.code());
++    ASSERT_TRUE(Server.blockUntilIdleForTest());
++  }
++  Opts.NavigationFromIndex = true;
++  // Waits until \p Done or the log shows the parse's answer held (one
++  // request at a time).
++  const char *HeldLine = "wait for the stored index shards";
++  auto UntilHeldOr = [&](unsigned Before, std::atomic<bool> &Done) {
++    auto Until = std::chrono::steady_clock::now() + std::chrono::seconds(10);
++    while (!Done && Log.count(HeldLine) == Before &&
++           std::chrono::steady_clock::now() < Until)
++      std::this_thread::sleep_for(std::chrono::milliseconds(10));
++  };
++  auto HasARef = [&](const ReferencesResult &R) {
++    return llvm::any_of(R.References, [&](const auto &Ref) {
++      return Ref.Loc.uri.file() == APath && Ref.Loc.range == A.range("ref");
++    });
++  };
++  {
++    // References, and a definition in the file itself.
++    HoldLoad = true;
++    Release = false;
++    DirectoryBasedGlobalCompilationDatabase Base(DBOpts);
++    OverlayCDB CDB(&Base, /*FallbackFlags=*/{}, CommandMangler::forTests());
++    ClangdServer Server(CDB, FS, Opts);
++    Server.addDocument(BPath, B.code());
++    auto Local = runLocateSymbolAt(Server, BPath, B.point("local"));
++    ASSERT_TRUE(bool(Local)) << Local.takeError();
++    ASSERT_EQ(Local->size(), 1u);
++    EXPECT_EQ(Local->front().PreferredDeclaration.range, B.range("bar"));
++    unsigned Held = Log.count(HeldLine);
++    std::atomic<bool> Got{false};
++    ReferencesResult Refs;
++    Notification Answered;
++    Server.findReferences(BPath, B.point(), /*Limit=*/0, /*AddContainer=*/false,
++                          [&](llvm::Expected<ReferencesResult> R) {
++                            if (!R)
++                              ADD_FAILURE() << llvm::toString(R.takeError());
++                            else
++                              Refs = std::move(*R);
++                            Got = true;
++                            Answered.notify();
++                          });
++    UntilHeldOr(Held, Got);
++    EXPECT_FALSE(Got) << "answered before the stored shards loaded";
++    Release = true;
++    Answered.wait();
++    EXPECT_TRUE(HasARef(Refs));
++    EXPECT_TRUE(Server.blockUntilIdleForTest());
++  }
++  {
++    // A definition in another file.
++    HoldLoad = true;
++    Release = false;
++    DirectoryBasedGlobalCompilationDatabase Base(DBOpts);
++    OverlayCDB CDB(&Base, /*FallbackFlags=*/{}, CommandMangler::forTests());
++    ClangdServer Server(CDB, FS, Opts);
++    Server.addDocument(BPath, B.code());
++    unsigned Held = Log.count(HeldLine);
++    std::atomic<bool> Got{false};
++    std::vector<LocatedSymbol> Located;
++    Notification Answered;
++    Server.locateSymbolAt(BPath, B.point(),
++                          [&](llvm::Expected<std::vector<LocatedSymbol>> R) {
++                            if (!R)
++                              ADD_FAILURE() << llvm::toString(R.takeError());
++                            else
++                              Located = std::move(*R);
++                            Got = true;
++                            Answered.notify();
++                          });
++    UntilHeldOr(Held, Got);
++    EXPECT_FALSE(Got) << "answered before the stored shards loaded";
++    Release = true;
++    Answered.wait();
++    ASSERT_EQ(Located.size(), 1u);
++    ASSERT_TRUE(Located[0].Definition);
++    EXPECT_EQ(Located[0].Definition->uri.file(), APath);
++    EXPECT_EQ(Located[0].Definition->range, A.range("def"));
++    EXPECT_TRUE(Server.blockUntilIdleForTest());
++  }
++  {
++    // An edit while the references wait: the answer as computed, at once.
++    HoldLoad = true;
++    Release = false;
++    DirectoryBasedGlobalCompilationDatabase Base(DBOpts);
++    OverlayCDB CDB(&Base, /*FallbackFlags=*/{}, CommandMangler::forTests());
++    ClangdServer Server(CDB, FS, Opts);
++    Server.addDocument(BPath, B.code());
++    unsigned Held = Log.count(HeldLine);
++    std::atomic<bool> Got{false};
++    ReferencesResult Refs;
++    Notification Answered;
++    Server.findReferences(BPath, B.point(), /*Limit=*/0, /*AddContainer=*/false,
++                          [&](llvm::Expected<ReferencesResult> R) {
++                            if (!R)
++                              ADD_FAILURE() << llvm::toString(R.takeError());
++                            else
++                              Refs = std::move(*R);
++                            Got = true;
++                            Answered.notify();
++                          });
++    UntilHeldOr(Held, Got);
++    EXPECT_FALSE(Got);
++    Server.addDocument(BPath, "// edited\n" + B.code().str());
++    auto Until = std::chrono::steady_clock::now() + std::chrono::seconds(10);
++    while (!Got && std::chrono::steady_clock::now() < Until)
++      std::this_thread::sleep_for(std::chrono::milliseconds(10));
++    EXPECT_TRUE(Got) << "the edit did not end the wait";
++    EXPECT_FALSE(HasARef(Refs));
++    Release = true;
++    Answered.wait();
++    EXPECT_TRUE(Server.blockUntilIdleForTest());
++  }
++  llvm::sys::fs::remove_directories(Root);
++}
++
+ #ifndef _WIN32 // Symbolic links need privileges there.
+ // T-185, the server: a file the editor opens through the link gets its
+ // definition from the index, located as the index names it.
+-- 
+2.56.1
+
