@@ -50,6 +50,7 @@ A teaching + decision log that runs alongside `git log`. Two jobs:
 | 0193 | 2026-12-08 | T-267: undone edits reload a kept buffer; the question's dialog (O-142, T-274) and the auto-save diff (T-275) found | T-267 | D-279 |
 | 0194 | 2026-12-08 | T-270: a patched clang-move keeps the old header, including the new one, when every class moves | T-270 | D-280 |
 | 0195 | 2026-12-08 | T-266: eglot's code-action menu can miss a quickfix (a kept answer); reproduced, reported | T-266 | - |
+| 0196 | 2026-12-08 | llm_vibecoding_standard 2.21.0 -> 2.24.0.1: `docs-check` green, `standard.toml`, rules 4, 26, 33 | T-173, T-169 | - |
 | 0184 | 2026-12-07 | S29: PASS, the reverter and the names it never matches (8 of 11 forms missed today) | T-195, S29 | O-135 |
 | 0183 | 2026-12-07 | T-230: breakpoints through a link, measured on the Mac | T-230 | O-134 |
 | 0182 | 2026-12-07 | CTest's tests one at a time: by name, the file's, the failed, debug one | T-168, T-230 | D-261 |

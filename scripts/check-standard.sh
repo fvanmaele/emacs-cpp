@@ -5,21 +5,23 @@
 # standard.just; `--progress`, `make progress`, prints the project's progress instead, rule 36).
 # Every check skips with a notice
 # when its input file is absent (mid-adoption) and fails loudly otherwise. Exit 1 on any
-# failure. STANDARD_WIDTH overrides the 128-column prose limit; 0 turns the width pass
-# off (research repos). STANDARD_TYPOGRAPHY=fail turns the typography note (dashes, smart
-# quotes, ellipsis, emoji in docs) into a failure, fenced code blocks exempt; default note.
-# STANDARD_SKIP lists docs the check never reads (fork only). STANDARD_CODE_UNICODE lists
-# code files that must keep their non-ASCII (each backed by a D-row): localized UI text or a
-# test of it, a test fixture of real data (accented names), a file the repo never edits (an
-# applied migration); they skip the ASCII pass and still get the typography note (2.9.0, a
-# Czech dashboard; 2.14.0, an adopter's frozen migration and real-name fixtures).
-# STANDARD_FORK_BASE=<git ref> (forks): the code-ASCII pass reads only lines ADDED since
-# that ref, so upstream's unicode is not this fork's problem (from a fork adopter's request).
+# failure. Its settings come from `standard.toml` (2.22.0, the reader below; before 2.22.0 they
+# were STANDARD_* variables in the build file). [docs] width overrides the 128-column prose
+# limit; 0 turns the width pass off (research repos). [docs] typography = "fail" turns the
+# typography note (dashes, smart quotes, ellipsis, emoji in docs) into a failure, fenced code
+# blocks exempt; default note. [checks] skip lists docs the check never reads (fork only).
+# [code] unicode_files lists code files that must keep their non-ASCII (each backed by a
+# D-row): localized UI text or a test of it, a test fixture of real data (accented names), a file
+# the repo never edits (an applied migration); they skip the ASCII pass and still get the
+# typography note (2.9.0, a Czech dashboard; 2.14.0, an adopter's frozen migration and real-name
+# fixtures). [code] fork_base = "<git ref>" (forks): the code-ASCII pass reads only lines ADDED
+# since that ref, so upstream's unicode is not this fork's problem (from a fork adopter's request).
+# `--settings` (`make settings`) prints the settings that differ from the defaults and where each
+# came from; `--setting <section.key>` prints one value, for the hooks.
 #
 # Not checked, manual: every PROPOSED line in RESEARCH_*.md has a ruling in DESIGN.
+# shellcheck disable=SC2154 # the S_* settings are assigned by eval "$settings" below
 set -u
-WIDTH=${STANDARD_WIDTH:-128}
-TYPO=${STANDARD_TYPOGRAPHY:-note}
 rc=0
 # One reading of a `waits on` id, for check 18 and the --progress mode (2.20.0): `T-nnn`, `H-n`,
 # `Q-n` or `O-n`, a T, Q or O id may carry `<repo>:`, and `upstream <ref>` names a wait outside the
@@ -33,7 +35,200 @@ h_items() { [ -f TODO_human.md ] && grep -oE '[*][*]H-[0-9]+[*][*]|^#+ +H-[0-9]+
     | grep -oE 'H-[0-9]+' | tr '\n' ' '; }
 fail() { printf 'check: %s\n' "$*" >&2; rc=1; }
 skip() { printf 'check: skip: %s\n' "$*"; }
-case "$TYPO" in note|fail) ;; *) fail "STANDARD_TYPOGRAPHY takes note or fail, not '$TYPO'"; TYPO=note ;; esac
+# Settings (2.22.0, README "Settings"): `standard.toml` in the repo root wins, then an old STANDARD_*
+# variable (a build-file line, or a hook installed before 2.22.0), then the owner's global file
+# (`$XDG_CONFIG_HOME/llm_vibecoding_standard/config.toml`), then the default; `git config
+# standard.auditer` comes after the global file, being machine-wide itself. Strict (rule 32): an
+# unknown section or key, a wrong type or value, a key or section given twice, or a setting in the
+# wrong file stops the run, every such line named. `--settings` prints what differs from the
+# defaults and where it came from; `--setting <section.key>` prints one value (a list space-joined).
+STANDARD_GLOBAL=${XDG_CONFIG_HOME:-${HOME:-}/.config}/llm_vibecoding_standard/config.toml
+settings() { # settings <sh|list|get> [section.key]
+    r=; [ -f standard.toml ] && r=standard.toml
+    g=; [ -f "$STANDARD_GLOBAL" ] && g=$STANDARD_GLOBAL
+    awk -v mode="$1" -v want="${2:-}" -v repo="$r" -v global="$g" -v gpath="$STANDARD_GLOBAL" \
+        -v gitaud="$(git config --path standard.auditer 2>/dev/null)" '
+    function err(where, msg) { printf "check: settings: %s: %s\n", where, msg > "/dev/stderr"; bad = 1 }
+    function ltrim(s) { sub(/^[ \t]+/, "", s); return s }
+    function rest_ok(s) { s = ltrim(s); return s == "" || substr(s, 1, 1) == "#" }
+    # A quoted string at the start of s: qval its text, qrest what follows; 0 with perr on a fault.
+    function quoted(s,    q, i, c, out) {
+        q = substr(s, 1, 1); out = ""
+        for (i = 2; i <= length(s); i++) {
+            c = substr(s, i, 1)
+            if (c == q) { qval = out; qrest = substr(s, i + 1); return 1 }
+            if (q == "\"" && c == "\\") {
+                i++; c = substr(s, i, 1)
+                if (c == "\"" || c == "\\") { out = out c; continue }
+                perr = "the escape \\" c " is not read here; write a literal string, '"'"'...'"'"'"; return 0
+            }
+            out = out c
+        }
+        perr = "the string has no closing " q " on its line"; return 0
+    }
+    # The value after `=`: ptype str, int, bool or list (items space-joined), or bad with perr.
+    function parse(s,    t, n) {
+        s = ltrim(s); ptype = "bad"; pval = ""; perr = ""
+        if (s ~ /^("""|'"'''"')/) { perr = "a multi-line string is not read here"; return }
+        if (s ~ /^["'"'"']/) {
+            if (!quoted(s)) return
+            if (!rest_ok(qrest)) { perr = "text after the value: " ltrim(qrest); return }
+            ptype = "str"; pval = qval; return
+        }
+        if (substr(s, 1, 1) == "[") {
+            s = ltrim(substr(s, 2)); n = 0
+            while (substr(s, 1, 1) != "]") {
+                if (s == "" || substr(s, 1, 1) == "#") { perr = "a list stays on one line here, closed by ]"; return }
+                if (s !~ /^["'"'"']/) { perr = "a list holds quoted strings only"; return }
+                if (!quoted(s)) return
+                if (qval == "" || qval ~ /[ \t]/) { perr = "a list item is a path with no space in it"; return }
+                pval = n++ ? pval " " qval : qval
+                s = ltrim(qrest)
+                if (substr(s, 1, 1) == ",") s = ltrim(substr(s, 2))
+                else if (substr(s, 1, 1) != "]") { perr = "a comma or ] after each list item"; return }
+            }
+            if (!rest_ok(substr(s, 2))) { perr = "text after the list: " ltrim(substr(s, 2)); return }
+            ptype = "list"; return
+        }
+        t = s; sub(/[ \t]*(#.*)?$/, "", t)
+        if (t == "true" || t == "false") { ptype = "bool"; pval = t; return }
+        if (t ~ /^(0|[1-9][0-9]*)$/) { ptype = "int"; pval = t; return }
+        perr = "not a value read here: " t " (a quoted string, a whole number, true or false, or a one-line [list])"
+    }
+    # Does v (parsed as kind) suit key k? Reports at where and returns 0 when not.
+    function typed(k, where, kind, v, raw,    w, a) {
+        w = TYPE[k]
+        if ((w == "int" || w == "bool" || w == "list") ? kind != w : kind != "str") {
+            err(where, k " wants " WANT[w] ", not " raw); return 0 }
+        if (w == "enum" && index("," ALLOW[k] ",", "," v ",") == 0) {
+            a = ALLOW[k]; gsub(/,/, ", ", a); err(where, k " takes one of " a ", not " raw); return 0 }
+        if (w == "size" && v !~ /^[0-9]+[KMGT]$/) { err(where, k " wants " WANT[w] ", not " raw); return 0 }
+        if (w == "space" && !(v ~ /^[0-9]+[KMGT]$/ || (v ~ /^[0-9]+%$/ && v + 0 <= 100))) {
+            err(where, k " wants " WANT[w] ", not " raw); return 0 }
+        return 1
+    }
+    function readfile(path, scope,    line, nr, sec, eq, key, k, where, raw) {
+        sec = ""; nr = 0
+        while ((getline line < path) > 0) {
+            nr++; where = path ":" nr; sub(/\r$/, "", line)
+            if (line ~ /^[ \t]*(#.*)?$/) continue
+            if (line ~ /^[ \t]*\[/) {
+                if (line !~ /^[ \t]*\[[A-Za-z0-9_-]+\][ \t]*(#.*)?$/) {
+                    err(where, "a section line is [name], no [[name]] and no dots"); sec = "?"; continue }
+                sec = line; sub(/^[ \t]*\[/, "", sec); sub(/\].*/, "", sec)
+                if (!(sec in KEYS)) { err(where, "unknown section [" sec "]; the sections are " SECTS); sec = "?"; continue }
+                if ((scope, "[" sec) in SEEN) {
+                    err(where, "[" sec "] again (line " SEEN[scope, "[" sec] " first)"); sec = "?"; continue }
+                SEEN[scope, "[" sec] = nr; continue
+            }
+            if (line !~ /^[ \t]*[A-Za-z0-9_-]+[ \t]*=/) {
+                err(where, "not a setting (key = value), a [section] or a # comment"); continue }
+            eq = index(line, "="); key = substr(line, 1, eq - 1); gsub(/[ \t]/, "", key)
+            if (sec == "?") continue
+            if (sec == "") { err(where, key " stands before any [section]"); continue }
+            k = sec "." key
+            if (!(k in TYPE)) { err(where, "unknown key " key " in [" sec "]; its keys are " KEYS[sec]); continue }
+            if ((scope, k) in SEEN) { err(where, k " set twice (line " SEEN[scope, k] " first)"); continue }
+            SEEN[scope, k] = nr
+            raw = ltrim(substr(line, eq + 1)); parse(raw)
+            if (ptype == "bad") { err(where, k ": " perr); continue }
+            if (SCOPE[k] != "both" && SCOPE[k] != scope) {
+                err(where, k " belongs in " (SCOPE[k] == "repo" ? "the repo'"'"'s standard.toml (a path in the repo)" \
+                    : "the global file " gpath " (a path on this machine)")); continue }
+            if (!typed(k, where, ptype, pval, raw)) continue
+            if (k == "auditer.path" && substr(pval, 1, 2) == "~/") pval = ENVIRON["HOME"] substr(pval, 2)
+            VAL[scope, k] = pval; SRC[scope, k] = where
+        }
+        close(path)
+    }
+    function show(k, v,    w, out, i, n, it) {
+        w = TYPE[k]
+        if (w == "int" || w == "bool") return v
+        if (w != "list") return "\"" v "\""
+        n = split(v, it, " "); out = ""
+        for (i = 1; i <= n; i++) out = out (i > 1 ? ", " : "") "\"" it[i] "\""
+        return "[" out "]"
+    }
+    function shq(s) { gsub(/'"'"'/, "'"'"'\\'"'"''"'"'", s); return "'"'"'" s "'"'"'" }
+    BEGIN {
+        WANT["int"] = "a whole number"; WANT["bool"] = "true or false"; WANT["str"] = "a quoted string"
+        WANT["enum"] = "a quoted string"; WANT["list"] = "a one-line list of quoted paths, [\"a\", \"b\"]"
+        WANT["size"] = "a size, \"1G\" (K, M, G or T, 1024-based)"
+        WANT["space"] = "a percent of the drive, \"10%\", or a size, \"20G\""
+        # key type default (~ empty) scope (both, repo, global) allowed (~ any) old variable (~ none)
+        nk = split("docs.width int 128 both ~ STANDARD_WIDTH|docs.typography enum note both note,fail STANDARD_TYPOGRAPHY|" \
+            "code.unicode_files list ~ repo ~ STANDARD_CODE_UNICODE|code.fork_base str ~ repo ~ STANDARD_FORK_BASE|" \
+            "checks.skip list ~ repo ~ STANDARD_SKIP|checks.not_ids list ~ repo ~ ~|" \
+            "commits.email str ~ both ~ STANDARD_COMMIT_EMAIL|" \
+            "commits.tier1_files int 3 both ~ STANDARD_TIER1_FILES|commits.tier1_lines int 50 both ~ STANDARD_TIER1_LINES|" \
+            "close.open_questions enum all both all,owner,count,off ~|close.tasks_delta bool true both ~ ~|" \
+            "close.progress bool true both ~ ~|close.todo_human bool true both ~ ~|close.docs_touched bool true both ~ ~|" \
+            "close.next_spike bool true both ~ ~|close.commits enum list both list,count,off ~|" \
+            "close.failures bool true both ~ ~|close.estimates enum steps both steps,total,off ~|" \
+            "disk_free.note_below space 10% both ~ ~|leftovers.report_over size 1G both ~ ~|" \
+            "tmpfs.note_over space 80% both ~ ~|tmpfs.scratchpad_over size 1G both ~ ~|auditer.path str ~ global ~ ~", row, "|")
+        for (i = 1; i <= nk; i++) {
+            split(row[i], f, " "); k = f[1]; ORDER[i] = k; TYPE[k] = f[2]; DEF[k] = f[3] == "~" ? "" : f[3]
+            SCOPE[k] = f[4]; ALLOW[k] = f[5]; OLD[k] = f[6] == "~" ? "" : f[6]
+            sec = k; sub(/\..*/, "", sec); key = k; sub(/^[^.]*\./, "", key)
+            if (!(sec in KEYS)) SECTS = SECTS (SECTS == "" ? "" : ", ") sec
+            KEYS[sec] = (sec in KEYS) ? KEYS[sec] ", " key : key
+        }
+        if (global != "") readfile(global, "global")
+        if (repo != "") readfile(repo, "repo")
+        for (i = 1; i <= nk; i++) {
+            k = ORDER[i]; v = OLD[k] == "" ? "" : ENVIRON[OLD[k]]
+            # make keeps the blanks before a trailing comment in a value (`:= 92  # narrow`); 2.21.0 read
+            # them as 92 (2.22.0 fleet run: one such width), so they are trimmed here.
+            gsub(/^[ \t]+|[ \t]+$/, "", v)
+            if (v == "") continue
+            if (TYPE[k] == "list") { gsub(/[ \t]+/, " ", v); v = ltrim(v); sub(/ $/, "", v); kind = "list" }
+            else if (TYPE[k] == "int") kind = v ~ /^(0|[1-9][0-9]*)$/ ? "int" : "str"
+            else kind = "str"
+            if (!typed(k, OLD[k], kind, v, "\"" v "\"")) continue
+            VAL["old", k] = v; SRC["old", k] = OLD[k] ", an old variable"
+            oldused = oldused (oldused == "" ? "" : ", ") OLD[k] " (" k ")"
+        }
+        if (bad) exit 2
+        if (mode == "get" && !(want in TYPE)) { err("--setting", "unknown setting \"" want "\""); exit 2 }
+        for (i = 1; i <= nk; i++) {
+            k = ORDER[i]
+            if (("repo", k) in VAL) { v = VAL["repo", k]; s = SRC["repo", k] }
+            else if (("old", k) in VAL) { v = VAL["old", k]; s = SRC["old", k] }
+            else if (("global", k) in VAL) { v = VAL["global", k]; s = SRC["global", k] }
+            else if (k == "auditer.path" && gitaud != "") {
+                v = gitaud; s = "git config standard.auditer, the old place"; oldgit = 1 }
+            else { v = DEF[k]; s = "" }
+            FIN[k] = v; FSRC[k] = s
+        }
+        if (mode == "get") { print FIN[want]; exit 0 }
+        if (mode == "sh") {
+            for (i = 1; i <= nk; i++) { k = ORDER[i]; n = k; gsub(/\./, "_", n); print "S_" n "=" shq(FIN[k]) }
+            print "S_old_used=" shq(oldused); print "S_old_git=" (oldgit ? 1 : 0); exit 0
+        }
+        # A conditional in a print or printf argument list goes in parentheses: the one-true-awk (macOS
+        # /usr/bin/awk) does not parse `a == b ? x : y` there (2.24.0.1, two adopters on macOS).
+        printf "settings: %s; %s\n", (repo == "" ? "no standard.toml here" : "read standard.toml"), \
+            (global == "" ? "no global file (" gpath ")" : "read " global)
+        for (i = 1; i <= nk; i++) {
+            k = ORDER[i]
+            if (FSRC[k] != "" && FIN[k] != DEF[k]) { print "settings: " k " = " show(k, FIN[k]) " (" FSRC[k] ")"; c++ }
+        }
+        print "settings: " (c ? c (c == 1 ? " differs" : " differ") " from the default, the rest at it" \
+            : "every setting at its default") \
+            " (README \"Settings\")"
+        if (oldused != "") print "settings: old variables to move into standard.toml: " oldused
+        if (oldgit) print "settings: git config standard.auditer is the old place: [auditer] path in " gpath
+    }'
+}
+case "${1:-}" in
+    --settings) settings list || exit 1; exit 0 ;;
+    --setting) settings get "${2:-}" || exit 1; exit 0 ;;
+esac
+settings=$(settings sh) || exit 1
+eval "$settings"
+WIDTH=$S_docs_width
+TYPO=$S_docs_typography
 
 # --progress (rule 36, 2.20.0): how far the project is, from TASKS.md, DESIGN.md's open questions
 # and scope ladder, TODO_human.md and the git tags; printed before any check runs, writes nothing,
@@ -49,6 +244,15 @@ case "$TYPO" in note|fail) ;; *) fail "STANDARD_TYPOGRAPHY takes note or fail, n
 # ready to walk (`ready`, `walking H-n`, or a wait whose every T-nnn and H-n is done) and waiting;
 # any other word is unread and listed.
 if [ "${1:-}" = --progress ]; then
+    # The close block's settings (2.22.0, [close], [leftovers], [tmpfs]), first so that a repo
+    # without TASKS.md shows them too; the `Progress:` line stays the last.
+    off=""
+    for k in tasks_delta progress todo_human docs_touched next_spike failures; do
+        eval "v=\$S_close_$k"; [ "$v" = false ] && off="$off${off:+, }$k"
+    done
+    printf 'close: open_questions %s, commits %s, estimates %s, %s; %s %s, %s %s\n' "$S_close_open_questions" \
+        "$S_close_commits" "$S_close_estimates" "$([ -n "$off" ] && echo "lines off: $off" || echo "every other line on")" \
+        "report leftovers over" "$S_leftovers_report_over" "a scratchpad over" "$S_tmpfs_scratchpad_over"
     [ -f TASKS.md ] || { echo "progress: no TASKS.md here, nothing to measure" >&2; exit 1; }
     set -- TASKS.md; design=no
     [ -f DESIGN.md ] && { set -- DESIGN.md "$@"; design=yes; }
@@ -210,7 +414,35 @@ if [ "${1:-}" = --progress ]; then
     exit 0
 fi
 
-# STANDARD_SKIP (space-separated, repo-relative paths): docs and code files this check never
+# Settings still in an old place (2.22.0): a STANDARD_* variable (a build-file line, or a hook installed
+# before 2.22.0, which passes the defaults it was installed with), or `git config standard.auditer`.
+[ -n "$S_old_used" ] && printf 'check: note: old variables set: %s; %s\n' "$S_old_used" \
+    'standard.toml replaces them: move each value there, delete the lines, reinstall the hooks (README "Settings")'
+[ "$S_old_git" = 1 ] && printf 'check: note: %s %s, then git config --global --unset standard.auditer\n' \
+    'git config standard.auditer is the old place of the audit checkout: set [auditer] path in' "$STANDARD_GLOBAL"
+
+# Space (rule 35, 2.22.0): free space on the drive that holds the repo below [disk_free] note_below, and
+# /tmp held in memory (tmpfs; skipped when /tmp is on disk) used past [tmpfs] note_over, are notes, never
+# failures. A threshold is a percent of the drive or a size, 1024-based. One df each, under a millisecond.
+space_note() { # space_note <dir> <threshold> <free|used> <what> <setting>
+    df -Pk "$1" 2>/dev/null | awk -v t="$2" -v m="$3" -v what="$4" -v key="$5" '
+        function kb(s,    u) { u = substr(s, length(s)); s = substr(s, 1, length(s) - 1)
+            return s * (u == "K" ? 1 : u == "M" ? 1024 : u == "G" ? 1048576 : 1073741824) }
+        function hs(k) { return k >= 1073741824 ? sprintf("%.1fT", k / 1073741824) \
+            : k >= 1048576 ? sprintf("%.1fG", k / 1048576) : sprintf("%.0fM", k / 1024) }
+        NR == 2 && $2 > 0 {
+            v = m == "free" ? $4 : $3; lim = t ~ /%$/ ? $2 * (t + 0) / 100 : kb(t)
+            if (m == "free" ? v < lim : v > lim)
+                printf "check: note: %s: %s %s of %s (%d%%), %s %s \"%s\"\n", what, hs(v), m, hs($2), \
+                    100 * v / $2, (m == "free" ? "below" : "over"), key, t }' \
+        || fail "the space note's awk failed on $1 (above); the note was not given"
+}
+space_note . "$S_disk_free_note_below" free "the drive of this repo" "[disk_free] note_below"
+if [ -r /proc/mounts ] && awk '$2 == "/tmp" && $3 == "tmpfs" { f = 1 } END { exit !f }' /proc/mounts; then
+    space_note /tmp "$S_tmpfs_note_over" used "/tmp, held in memory" "[tmpfs] note_over"
+fi
+
+# [checks] skip (repo-relative paths; STANDARD_SKIP before 2.22.0): docs and code files this check never
 # reads. Only for files the owner does not own: an upstream readme in a fork, a vendored tree
 # (README section "Adopting in a FORK"). A trailing slash is a directory prefix
 # (`vendor/eframe/`); globs are still rejected. Strict: an entry that is a pattern, names an
@@ -226,25 +458,25 @@ protected() {
 }
 SKIP=""
 set -f
-for s in ${STANDARD_SKIP:-}; do
+for s in $S_checks_skip; do
     s=${s#./}
     case "$s" in
-        *[*?[]*) fail "STANDARD_SKIP takes plain paths, not patterns: $s"; continue ;;
+        *[*?[]*) fail "checks.skip takes plain paths, not patterns: $s"; continue ;;
     esac
     if protected "$s"; then
-        fail "STANDARD_SKIP names $s, an artifact of this standard; it is still checked"
+        fail "checks.skip names $s, an artifact of this standard; it is still checked"
     else
         SKIP="$SKIP $s"
     fi
 done
 CODEU=""
 set -f
-for u in ${STANDARD_CODE_UNICODE:-}; do
+for u in $S_code_unicode_files; do
     u=${u#./}
     case "$u" in
-        *[*?[]*) fail "STANDARD_CODE_UNICODE takes plain file paths, not patterns: $u"; continue ;;
+        *[*?[]*) fail "code.unicode_files takes plain file paths, not patterns: $u"; continue ;;
     esac
-    [ -f "$u" ] || { fail "STANDARD_CODE_UNICODE names $u, which is not a file"; continue; }
+    [ -f "$u" ] || { fail "code.unicode_files names $u, which is not a file"; continue; }
     CODEU="$CODEU $u"
 done
 set +f
@@ -286,7 +518,7 @@ for f in ./*.md docs/journal/*.md spikes/README.md spikes/*/*.md standard.mk \
     case "$f" in ./*_handoff.md) continue ;; esac
     [ "$in_git" -eq 1 ] && ignored "$f" && continue
     if skipped "$f"; then
-        skip "${f#./} (STANDARD_SKIP)"
+        skip "${f#./} (checks.skip)"
         skip_entry "$f" >> "$matched"; echo >> "$matched"
         continue
     fi
@@ -295,7 +527,7 @@ done
 
 # 1. Docs: typography notes and prose width. Non-ASCII in docs is allowed (place names,
 # degree signs, the content's own symbols). Em/en dashes, smart quotes, ellipsis and emoji
-# are discouraged: counted per file and printed as a note. STANDARD_TYPOGRAPHY=fail makes
+# are discouraged: counted per file and printed as a note. [docs] typography = "fail" makes
 # each such line a failure instead (2.8.0, an adopter whose owner ruled dashes out needs
 # the hook to hold it); lines inside fenced code blocks are exempt, a box-drawn mockup is
 # not prose. Width: two kinds of line cannot be wrapped and are exempt: markdown table
@@ -307,7 +539,7 @@ for f in $docs; do
             fence { next }
             /\342\200[\223\224]/ || /\342\200[\230-\235]/ || /\342\200\246/ || /\360\237[\214-\253]/ || /\342[\230-\236]/ {
                 printf "%s:%d: typography (dash, smart quote, ellipsis or emoji)\n", f, FNR; bad = 1 }
-            END { exit bad }' "$f" || fail "typography in ${f#./} (above); STANDARD_TYPOGRAPHY=fail"
+            END { exit bad }' "$f" || fail "typography in ${f#./} (above); [docs] typography is fail"
     fi
     t=$(LC_ALL=C awk '
         /\342\200[\223\224]/ { d++ }
@@ -402,16 +634,31 @@ if [ -f DESIGN.md ]; then
     fi
 else skip "DESIGN.md absent"; fi
 
+# checks.not_ids (2.24.0.1, an adopter's handoff): strings shaped like a B-n or W-n that are none, such as
+# a CPU's model number ("Xeon W-2145"); checks 5b and 21 skip them. Strict like checks.skip: an entry of
+# another shape fails here, one that no file of 5b or 21 cites fails after check 21.
+NOTIDS=""
+set -f
+for e in $S_checks_not_ids; do
+    case "$e" in
+        [BW]-*[!0-9]*|[BW]-) fail "checks.not_ids takes B-n or W-n ids, not $e"; continue ;;
+        [BW]-*) NOTIDS="$NOTIDS $e" ;;
+        *) fail "checks.not_ids takes B-n or W-n ids, not $e"; continue ;;
+    esac
+done
+set +f
+not_ids() { awk -v skip=" $NOTIDS " 'index(skip, " " $0 " ") == 0'; }
+
 # 5b. Every B-n (a benchmark, rule 16) cited in the same files has a `| B-n |` row in a doc
 # with a "Benchmarks by id" heading. `<repo>:B-n` and another document's `<prefix>:B-n`
 # are skipped, and so is a B-n inside a longer id (`PK-B-000`) (2.15.0, from an adopter's
-# request; owner, 2026-10-20).
+# request; owner, 2026-10-20), and so is an entry of checks.not_ids.
 bcited=""
 for f in docs/journal/[0-9]*.md POSTMORTEM.md TASKS.md spikes/*/RESULTS.md; do
     [ -f "$f" ] && bcited="$bcited $f"
 done
 # shellcheck disable=SC2086
-bids=$([ -n "$bcited" ] && grep -ohE '(^|[^[:alnum:]_:-])B-[0-9]+' $bcited | grep -oE 'B-[0-9]+' | sort -u)
+bids=$([ -n "$bcited" ] && grep -ohE '(^|[^[:alnum:]_:-])B-[0-9]+' $bcited | grep -oE 'B-[0-9]+' | sort -u | not_ids)
 if [ -n "$bids" ]; then
     bdocs=$(if [ "$in_git" -eq 1 ]; then git ls-files '*.md'; else find . -xdev -name '*.md' ! -path './.git/*' \
         | sed 's|^\./||'; fi | while IFS= read -r f; do
@@ -484,7 +731,7 @@ if [ -f CLAUDE.md ]; then
 fi
 
 # 9. Code is ASCII. Tracked source files (git ls-files; outside git: find -xdev), picked by
-# extension or by a shebang on an extensionless file; docs/, *.md and STANDARD_SKIP paths
+# extension or by a shebang on an extensionless file; docs/, *.md and checks.skip paths
 # excluded. A byte class in awk, not `grep '[^[:print:]]'`: ugrep installed as grep
 # matches no UTF-8 byte with that class, so the 1.x check could never fail (found in an adopter, 2.0.0).
 # Config files count as code, and a template is read as the file it becomes: a trailing
@@ -500,19 +747,21 @@ if [ "$in_git" -eq 1 ]; then git ls-files; else find . -xdev -type f ! -path './
     if skipped "$f"; then skip_entry "$f" >> "$matched"; echo >> "$matched"; continue; fi
     if listed_unicode "$f"; then printf '%s\n' "$f" >> "$umatched"; continue; fi
     # Binary files are not code: a NUL byte in the first KiB skips the file (an adopter's MPEG-TS
-    # fixtures end in .ts and read as TypeScript, 1,258 "non-ASCII lines").
-    if [ "$(head -c 1024 "$f" | tr -d '\000' | wc -c)" -ne "$(head -c 1024 "$f" | wc -c)" ]; then continue; fi
+    # fixtures end in .ts and read as TypeScript, 1,258 "non-ASCII lines"). Bytes, never characters: in a
+    # UTF-8 locale BSD tr stops at a byte that is not UTF-8, and a Latin-1 text file read as binary (2.24.0.1).
+    if [ "$(head -c 1024 "$f" | LC_ALL=C tr -d '\000' | LC_ALL=C wc -c)" -ne "$(head -c 1024 "$f" | LC_ALL=C wc -c)" ]
+    then continue; fi
     b=${f##*/}
     if printf '%s' "$f" | sed -E 's/\.(example|sample|in|dist)$//' | grep -qE "$code_ext"; then printf '%s\n' "$f"
     elif [ "$b" = Makefile ] || [ "$b" = justfile ] || [ "$b" = Justfile ]; then printf '%s\n' "$f"
     elif [ "${b#*.}" = "$b" ] && [ "$(head -c2 "$f" 2>/dev/null)" = '#!' ]; then printf '%s\n' "$f"
     fi
 done > "$list"
-BASE=${STANDARD_FORK_BASE:-}
+BASE=$S_code_fork_base
 if [ -n "$BASE" ] && [ "$in_git" -ne 1 ]; then
-    fail "STANDARD_FORK_BASE set but this is not a git work tree"
+    fail "code.fork_base set but this is not a git work tree"
 elif [ -n "$BASE" ] && ! git rev-parse --verify -q "$BASE^{commit}" >/dev/null; then
-    fail "STANDARD_FORK_BASE=$BASE does not resolve to a commit"
+    fail "code.fork_base \"$BASE\" does not resolve to a commit"
 elif [ -s "$list" ] && [ -n "$BASE" ]; then
     # Fork mode: only lines added since BASE, line numbers from the hunk headers.
     tr '\n' '\0' < "$list" | xargs -0 -r git diff -U0 --no-color --no-ext-diff "$BASE" -- \
@@ -526,14 +775,14 @@ elif [ -s "$list" ]; then
         '/[\200-\377]/ { printf "%s:%d: non-ASCII\n", FILENAME, FNR }' > "$out"
     if [ -s "$out" ]; then cat "$out" >&2; fail "non-ASCII in code (above); code is ASCII, docs may not be"; fi
 fi
-# STANDARD_CODE_UNICODE: strict like STANDARD_SKIP; a listed file is noted, never silent.
+# code.unicode_files: strict like checks.skip; a listed file is noted, never silent.
 for u in $CODEU; do
     grep -qxF -- "$u" "$umatched" \
-        || fail "STANDARD_CODE_UNICODE names $u, which the code pass does not read (a doc, or in STANDARD_SKIP)"
+        || fail "code.unicode_files names $u, which the code pass does not read (a doc, or in checks.skip)"
 done
 while IFS= read -r u; do
     n=$(LC_ALL=C awk '/[\200-\377]/ { n++ } END { print n + 0 }' "$u")
-    printf 'check: note: %s: %s non-ASCII lines allowed by STANDARD_CODE_UNICODE (a D-nnn backs the entry)\n' "$u" "$n"
+    printf 'check: note: %s: %s non-ASCII lines allowed by code.unicode_files (a D-nnn backs the entry)\n' "$u" "$n"
 done < "$umatched"
 rm -f "$umatched"
 
@@ -543,7 +792,7 @@ rm -f "$umatched"
 # with path:line. 2026-10-08: `pkill -u $(id -u) -x foot` closed every terminal of the owner
 # and the Claude session with them (an adopter's handoff). The standard's own checker is exempt.
 if [ -s "$list" ]; then
-    grep -vx 'scripts/check-standard.sh' "$list" | tr '\n' '\0' | xargs -0 -r awk '
+    grep -vx 'scripts/check-standard.sh' "$list" | tr '\n' '\0' | xargs -0 -r env LC_ALL=C awk '
         function bad() { printf "%s:%d: kill by process name or pattern\n", FILENAME, FNR }
         { line = $0 }
         FILENAME ~ /\.(rs|go|c|h|cc|cpp|hpp|cs|java|kt|zig|js|ts|gd)$/ { sub(/\/\/.*/, "", line) }
@@ -787,7 +1036,8 @@ fi
 # the line reached the program twice). In TODO_human.md a backticked span right after "type", "run" or
 # "paste" has nothing after its closing backtick on its line; a verb that ends a line governs a span
 # that opens the next one. Key names and on-screen names inline pass: no such verb governs them.
-# Fenced code blocks are skipped.
+# Fenced code blocks are skipped: a command in its own fenced block is the form rule 4 asks for (2.23.0,
+# an adopter's request: no "Then `Enter`" line, a long command split with continuation lines).
 if [ -f TODO_human.md ]; then
     res=$(awk '
         function tail_of(t) { sub(/^[ \t]+$/, "", t); if (t != "") print FNR "\t" substr(t, 1, 24) }
@@ -806,8 +1056,8 @@ if [ -f TODO_human.md ]; then
         }' TODO_human.md | sort -un -k1,1)
     while IFS='	' read -r ln t; do
         [ -n "$ln" ] || continue
-        fail "TODO_human.md:$ln: the line to type goes on with \"$t\"; put it alone on its own line and" \
-            "\"Then \`Enter\`\" on the next, so no punctuation is copied with it (rule 4)"
+        fail "TODO_human.md:$ln: the line to type goes on with \"$t\"; put it in its own fenced block" \
+            "(a short value: alone on its own line), so no punctuation is copied with it (rule 4)"
     done <<EOF
 $res
 EOF
@@ -822,7 +1072,7 @@ if [ "$in_git" -eq 1 ]; then git ls-files --cached --others --exclude-standard -
 else find . -xdev -name '*.md' ! -path './.git/*' | sed 's|^\./||'; fi | sort -u | while IFS= read -r f; do
     [ -f "$f" ] || continue
     case "$f" in *_handoff.md) continue ;; esac
-    # A fixture that holds them on purpose goes on STANDARD_SKIP; the entry counts as used.
+    # A fixture that holds them on purpose goes on checks.skip; the entry counts as used.
     if skipped "$f"; then skip_entry "$f" >> "$matched"; echo >> "$matched"; continue; fi
     LC_ALL=C awk -v f="$f" '
         /\330\234/ || /\342\200[\216\217]/ || /\342\200[\252-\256]/ || /\342\201[\246-\251]/ { k = "a bidi control" }
@@ -844,17 +1094,79 @@ for f in DESIGN.md TASKS.md TODO_human.md POSTMORTEM.md docs/journal/[0-9]*.md; 
     [ -f "$f" ] && wcited="$wcited $f"
 done
 # shellcheck disable=SC2086
-wids=$([ -n "$wcited" ] && grep -ohE '(^|[^[:alnum:]_:-])W-[0-9]+' $wcited | grep -oE 'W-[0-9]+' | sort -u)
+wids=$([ -n "$wcited" ] && grep -ohE '(^|[^[:alnum:]_:-])W-[0-9]+' $wcited | grep -oE 'W-[0-9]+' | sort -u | not_ids)
 for id in $wids; do
     grep -qE "^\| *$id *\|" DESIGN.md 2>/dev/null \
         || fail "$id cited but DESIGN.md's Walkthroughs table has no row for it (rule 38)"
 done
+# checks.not_ids validation: every entry is cited where check 5b or 21 reads, as they would read it.
+for e in $NOTIDS; do
+    # shellcheck disable=SC2086
+    { [ -n "$bcited$wcited" ] && grep -qE "(^|[^[:alnum:]_:-])$e([^0-9]|\$)" $bcited $wcited; } \
+        || fail "checks.not_ids names $e, which no file of checks 5b and 21 cites; drop it"
+done
 
-# STANDARD_SKIP validation: every entry matched at least one doc or code file above.
+# 22. A command handed over deletes nothing at its destination (rule 39; 2.23.0, an adopter's request: a
+# step's `rsync -a --delete` was retargeted by the owner and wiped the other directory). rsync with
+# --delete, --delete-<anything>, --del, --remove-source-files or --remove-sent-files fails with path:line,
+# in every file of the repo, tracked or new (git grep --untracked; ignored files aside). Code and other
+# text: comments stripped ("//" in C-family files, "#" elsewhere, at a line start or after a blank),
+# backslash-continued lines read as one. Markdown: a line in a fenced block, read the same way; in
+# prose only a backticked span that names rsync, the flag and two operands (a source and a destination),
+# so the rule's own `rsync --delete` passes. History is exempt: POSTMORTEM.md, CHANGELOG.md, JOURNAL.md,
+# RESEARCH_*.md, docs/journal/, handoffs and requests, and this checker.
+if [ "$in_git" -eq 1 ]; then git grep -lIF --untracked rsync 2>/dev/null
+else grep -rlIF --exclude-dir=.git rsync . 2>/dev/null | sed 's|^\./||'; fi | while IFS= read -r f; do
+    [ -f "$f" ] || continue
+    case "$f" in scripts/check-standard.sh|*_handoff.md|*_request.md|docs/journal/*|*/docs/journal/*) continue ;; esac
+    case "${f##*/}" in POSTMORTEM.md|CHANGELOG.md|JOURNAL.md|RESEARCH_*.md) continue ;; esac
+    # A fixture that holds the flag on purpose goes on checks.skip; the entry counts as used.
+    if skipped "$f"; then skip_entry "$f" >> "$matched"; echo >> "$matched"; continue; fi
+    printf '%s\n' "$f"
+done | tr '\n' '\0' | xargs -0 -r env LC_ALL=C awk '
+    function flagged(s) {
+        return s ~ /(^|[^A-Za-z0-9_.-])rsync([^A-Za-z0-9_.-]|$)/ \
+            && s ~ /(^|[ \t"\047=,])--(delete[a-z-]*|del|remove-source-files|remove-sent-files)([^A-Za-z0-9_-]|$)/
+    }
+    function operands(s,   n, t, i, c) {
+        sub(/.*rsync/, "", s); n = split(s, t, /[ \t]+/); c = 0
+        for (i = 1; i <= n; i++) if (t[i] != "" && t[i] !~ /^-/) c++
+        return c
+    }
+    function strip(s) {
+        if (cfam) sub(/(^|[ \t])\/\/.*/, "", s); else sub(/(^|[ \t])#.*/, "", s)
+        return s
+    }
+    function logical(s) {
+        if (cont == "") start = FNR
+        if (s ~ /\\$/) { cont = cont substr(s, 1, length(s) - 1) " "; return 0 }
+        whole = cont s; cont = ""; return 1
+    }
+    FNR == 1 {
+        fence = 0; cont = ""; md = FILENAME ~ /\.md$/
+        cfam = FILENAME ~ /\.(rs|go|c|h|cc|cpp|hpp|cs|java|kt|zig|js|ts|gd)$/
+    }
+    md && /^[ \t]*(```|~~~)/ { fence = !fence; cont = ""; next }
+    md && !fence {
+        line = $0
+        while (match(line, /`[^`]+`/)) {
+            span = substr(line, RSTART + 1, RLENGTH - 2); line = substr(line, RSTART + RLENGTH)
+            if (flagged(span) && operands(span) >= 2) { printf "%s\t%d\n", FILENAME, FNR; break }
+        }
+        next
+    }
+    { if (logical(strip($0)) && flagged(whole)) printf "%s\t%d\n", FILENAME, start }' > "$matched.rsync"
+while IFS='	' read -r f ln; do
+    [ -n "$f" ] || continue
+    fail "$f:$ln: rsync with a deleting flag; copy without deleting, list stale files at the destination by name (rule 39)"
+done < "$matched.rsync"
+rm -f "$matched.rsync"
+
+# checks.skip validation: every entry matched at least one doc or code file above.
 for s in $SKIP; do
     n=$(grep -cxF -- "$s" "$matched")
-    if [ "$n" -eq 0 ]; then fail "STANDARD_SKIP names $s, which matches no file this check reads"
-    else case "$s" in */) skip "$n code or doc files under $s (STANDARD_SKIP)" ;; esac; fi
+    if [ "$n" -eq 0 ]; then fail "checks.skip names $s, which matches no file this check reads"
+    else case "$s" in */) skip "$n code or doc files under $s (checks.skip)" ;; esac; fi
 done
 rm -f "$matched"
 

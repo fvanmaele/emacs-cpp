@@ -7279,10 +7279,10 @@ existing `~/.emacs` shadows `~/.emacs.d/init.el`); `custom-file` lives outside t
 | D-117 | 2026-10-19 | eglot patch 0003: finders with Emacs 31's xref | 7 | O-65 |
 | D-116 | 2026-10-19 | `make packages` resets patched files; pins checked | 12 | owner |
 | D-222 | 2026-12-03 | `make leftovers-check`; `make test` with its own TMPDIR; leftovers to the owner (rule 35) | Conventions | standard 2.21.0, H-44, T-170, T-171 |
-| D-223 | 2026-12-03 | `docs-check` red on check 21's "Xeon W-2145" alone until the standard fixes it; the name stays | Conventions | owner, standard 2.21.0, T-169 |
+| D-223 | 2026-12-03 | `docs-check` red on check 21's "Xeon W-2145" alone until the standard fixes it; the name stays (superseded by D-281) | Conventions | owner, standard 2.21.0, T-169 |
 | D-224 | 2026-12-03 | an agent's review (`claude -p`, read-only tools) as Flymake diagnostics with their own origin; tier 2 | 12.2 | owner, T-172 |
 | D-225 | 2026-12-05 | submodules at the tips of their tracked branches, patches rebased | 12 | owner, T-174 |
-| D-226 | 2026-12-05 | the standard's 2.23.0 held at 2.21.0: its checker does not compile under macOS awk; asked by handoff | Conventions | owner, T-173, T-169 |
+| D-226 | 2026-12-05 | the standard's 2.23.0 held at 2.21.0: its checker does not compile under macOS awk; asked by handoff (superseded by D-281) | Conventions | owner, T-173, T-169 |
 | D-227 | 2026-12-05 | O-99 (c): methods' references stay with the parse; the patched clangd's extra delay measured (T-202) | 7 | O-99, owner, S26 |
 | D-229 | 2026-12-05 | O-99 (a) by spike S28, first the `OverriddenBy` relations in RMO's shards; amends D-227 | 7 | O-99, owner, S26 |
 | D-230 | 2026-12-05 | O-101 (a): an open file parsed with a guessed command is parsed again once the includers are known (T-203); T-183 dropped | 7, 7.4 | O-101, owner, S27 |
@@ -7326,7 +7326,7 @@ existing `~/.emacs` shadows `~/.emacs.d/init.el`); `custom-file` lives outside t
 | D-267 | 2026-12-07 | O-93 (e): patch 0009's retry stays; a flagged header through a clean includer, the upstream in-memory fix, a log line counting the retries | 7 | O-93, owner, T-155, T-233, T-234 |
 | D-268 | 2026-12-07 | O-135 (a): the reverter matches by one normalized key per buffer; buffers outside the true root go to auto-revert | 12 | O-135, owner, S29, T-235 |
 | D-269 | 2026-12-07 | O-136 (b): a header above a changed file answers navigation from the parse until its shard is rewritten | 7 | O-136, owner, T-247 |
-| D-270 | 2026-12-08 | the standard's 2.24.0 held at 2.21.0 as 2.23.0 was (D-226): its checker still does not compile under macOS awk; the handoff rewritten | Conventions | owner, T-173, T-169, D-226 |
+| D-270 | 2026-12-08 | the standard's 2.24.0 held at 2.21.0 as 2.23.0 was (D-226): its checker still does not compile under macOS awk; the handoff rewritten (superseded by D-281) | Conventions | owner, T-173, T-169, D-226 |
 | D-271 | 2026-12-08 | walkthrough copies written outside the repository, in a directory the owner names (else a new one under TMPDIR), never deleted by the script | Walkthroughs | owner (plan 8), T-252, D-266 |
 | D-272 | 2026-12-08 | O-141 (a): `C-c p c b` picks one target of the active preset from the file API and builds it | 8.2 | O-141, owner, T-254 |
 | D-273 | 2026-12-08 | O-137 (a): a walkthrough copy's default folder is under HOME (`~/walk-W-n`), no link on either machine; supersedes D-271's TMPDIR default | Walkthroughs | O-137, owner, T-260 |
@@ -7337,6 +7337,7 @@ existing `~/.emacs` shadows `~/.emacs.d/init.el`); `custom-file` lives outside t
 | D-278 | 2026-12-08 | `C-c l M` refuses names clang-move does not find and new files equal to old ones; new files in `-style=file` | 6 | owner ("All, in order"), T-265, journal 0192 |
 | D-279 | 2026-12-08 | a buffer the reverter keeps for its edits is reloaded once they are undone | 9 | owner ("All, in order"), T-267, D-191, journal 0193 |
 | D-280 | 2026-12-08 | patched clang-move from `packaging/clang-move/build.sh` in `~/opt/clang-move`; `C-c l M` runs `emacs-cpp-move-program` | 6 | owner ("All, in order"), D-274, T-270, journal 0194 |
+| D-281 | 2026-12-08 | the standard at 2.24.0.1: its macOS fixes, `standard.toml` (width 92, `not_ids` "W-2145"), CLAUDE.md's rules 4, 18, 19, 26, 29, 33, 35, 36, 38, 39; supersedes D-223, D-226, D-270 | Conventions | owner ("Apply standard handoff next"), T-173, T-169, journal 0196 |
 
 ## Parity verdicts (from RESEARCH_*.md)
 Per row in section 1 (D-126). From research: refactorings, `RESEARCH_refactoring.md`
@@ -7373,7 +7374,7 @@ cite D-nnn; Makefile/justfile default target = help.
   `docs-check` fails on that id alone until the standard fixes the check (handoff
   2026-12-03, T-169). The docs keep the CPU's name: rewording it would be a workaround
   around another tool's gap (the standard's rule 34). Any other `docs-check` failure still
-  blocks a commit.
+  blocks a commit. Superseded by D-281 (2026-12-08): `[checks] not_ids` in `standard.toml`.
 - DECIDED D-226 (owner 2026-12-05: "Hold upgrade, handoff"; "Pull that checkout first"):
   the upgrade to the standard's 2.23.0 (T-173) is held at 2.21.0. Its checker does not
   compile under macOS's awk ("awk version 20200816"): two `printf` argument lists in
@@ -7385,6 +7386,7 @@ cite D-nnn; Makefile/justfile default target = help.
   two more found in the upgrade (`Makefile` and `makefile` counted twice on a
   case-insensitive disk, `commit-msg.sh` misreading renamed paths), are in the handoff of
   2026-12-05 in the standard's checkout, which the session fast-forwarded to 2.23.0 first.
+  Superseded by D-281 (2026-12-08): 2.24.0.1 carries the asks.
 - DECIDED D-270 (owner 2026-12-08: "Update llm_standard to latest version", then "(a)
   Handoff"): the upgrade to the standard's latest release, 2.24.0 (origin 1d5c836, fetched
   2026-12-08), is held at 2.21.0 as D-226 held 2.23.0. 2.24.0's `check-standard.sh`,
@@ -7395,7 +7397,7 @@ cite D-nnn; Makefile/justfile default target = help.
   handoff in the standard's checkout is rewritten for 2.24.0 (2026-12-08); T-173 upgrades
   to the first release that carries its items 3 - 5. Case against: this repository stays
   at 2.21.0 (2.22.0 - 2.24.0's rule changes, rule 33's among them, not adopted here) until
-  a session in the standard applies the handoff.
+  a session in the standard applies the handoff. Superseded by D-281 (2026-12-08).
 - DECIDED D-271 (owner 2026-12-08, plan 8 approved: "1 first"; T-252): a walkthrough's
   copy (`scripts/walkthrough-copy.sh W-n DIR`) is written outside the repository, in DIR
   (refused when it holds files or lies inside the repository, before anything is
@@ -7437,3 +7439,20 @@ cite D-nnn; Makefile/justfile default target = help.
   on a shared disk (not the owner's setup, UNVERIFIED). Built 2026-12-08 (T-268):
   a `files` form in `lisp/init-project.el`, the folders `auto-saves/`, `backups/`,
   `locks/` made at startup.
+- DECIDED D-281 (owner 2026-12-08: "Apply standard handoff next"; T-173, T-169, journal
+  0196): this repository follows the standard's 2.24.0.1, a local release in the standard's
+  checkout (branch `local`, 9eb66c9) that carries the six asks of this repository's
+  handoffs of 2026-12-05 and 2026-12-08. `make upgrade` replaced `standard.mk`,
+  `scripts/check-standard.sh` and `scripts/commit-msg.sh`, bumped the stamp and wrote
+  `standard.toml`: the Makefile's `STANDARD_WIDTH` moved there as `[docs] width = 92`, and
+  `[checks] not_ids = ["W-2145"]` keeps the Arch CPU's name in the docs (D-223's case).
+  `make docs-check` passes with no failure (2026-12-08, the first time since 2026-12-03).
+  CLAUDE.md takes 2.22.0 - 2.24.0's rule text: each owner command its own fenced block, no
+  "Then `Enter`" line, an existing `H-n` changed when next touched (rule 4); a code step's
+  approach read before approval (rule 19); questions settled before a plan's approval,
+  nothing asked at its end, grown scope into the end summary (rule 26); a ruled decision
+  never offered again (rule 29); a side question answered in a line (rule 33); leftovers
+  under 1G not mentioned (rule 35); the close block without empty lines (rule 18); no
+  deleting `rsync` (rule 39). Supersedes D-223, D-226 and D-270. Case against: 2.24.0.1
+  exists only in the owner's checkout; a later upstream release may differ from it, and
+  the next upgrade diffs the templates from `v2.24.0.1`.

@@ -1,6 +1,6 @@
 # CLAUDE.md - emacs-cpp
 
-Standard: llm_vibecoding_standard v2.21.0
+Standard: llm_vibecoding_standard v2.24.0.1
 
 Guidance for LLM sessions in this repo. **New session: if any `*_handoff.md` exists in the
 root (`ls *_handoff.md`; `git status` hides one a whitelist `.gitignore` ignores), apply it
@@ -201,6 +201,8 @@ one normalized key (true name, NFC, case folded where the volume ignores case) a
 a file outside the root's true name to auto-revert (D-268, T-235, 0187); S29's criterion
 3 like for like had failed (+7.7 ms), a folder pre-filter keeps it (T-251, at most
 +2.6 ms); S20 `shipped` PASS on the Mac; Arch's link forms in H-52 and H-55.
+2026-12-08: the standard at 2.24.0.1 (D-281, T-173, T-169, 0196): `docs-check` green,
+settings in `standard.toml`, nothing asked at a plan's end (rule 26).
 
 2026-10-20: review of 5a23316 folded in (0084): MIT license (D-122), the Arch clangd
 followed pacman's LLVM through `make clangd` (D-123, T-111; superseded by D-207), match
@@ -295,31 +297,43 @@ Answer from the docs, not from memory; a miss means re-read, not edit.
   not annoyed), the rows it waits on. The session rehearses every job first on the same
   copy (a pty for a terminal UI); each finding is a row the walk waits on; then the copy
   is written fresh. Its `H-n` is written when those rows are done; a failed walk sends its
-  feature back and the group is walked again whole. Reason: the standard's rule 38
-  (2.21.0).
+  feature back and the group is walked again whole. A product's name shaped like a `W-n`
+  (the CPU "Xeon W-2145") goes on `[checks] not_ids` in `standard.toml`. Reason: the
+  standard's rule 38 (2.21.0, 2.24.0.1).
 - Every decision is a `D-nnn` row in the DESIGN decisions ledger; cite ids, not section
   numbers; another repo's decision is cited `<repo>:D-nnn`. A new dependency, network
   call, credential or file outside the repo needs its `D-nnn` before code.
 - Plans and audits are grounded: every file, function, API or command the plan names is
-  verified to exist or marked NEW; every recorded defect cites its evidence or is marked
+  verified to exist or marked NEW; a code step's approach is read against the functions and
+  lines it names before approval, else marked UNVERIFIED on its step line; a check the
+  session asks to run is read first; every recorded defect cites its evidence or is marked
   UNVERIFIED. A plan with more than a few commits is written as `- [ ] step (~N min)` lines
   in the plan file when it is approved, the estimate on the step's first line and alone in
   its parentheses (a note goes after them), ticked `- [x]` as steps are done, with `done N
   of M, now: <step> (~X min, Y in)` in chat every few commits. A task the owner calls small
   means minutes. Estimate the session's own work; owner wait is reported apart.
-  Calibration, measured across the standard's fleet (2026-11-30, 9753 steps): a step takes
-  a median 0.15 of its estimate, a step dominated by host commands 0.3. A step off by more
+  Calibration, measured across the standard's fleet (2026-12-05, 10172 steps): a step takes
+  a median 0.14 of its estimate, a step dominated by host commands 0.3. A step off by more
   than twice its estimate, either way, is one clause of the progress line; keep working:
   the owner stops a plan, the session never does. Approval covers the steps written: a
   step that yields more steps or a question sitting states their count and time on its
-  line, hands the list back when it runs, and none of them runs before the owner's yes;
-  scope that grows is never added by the session, it is noted and asked at the plan's end
-  (at once when nothing else can run). A ruling on cost, size, cadence or measurement says
-  what to record, never when to stop: work the owner asked for is never pushed to "a fresh
-  session", and "continue" means in this session. The session-close block is not a plan
-  step. Tick with the
-  Edit tool, never a shell edit; the plan-approval call goes after a confirmed successful
-  plan write, never in the same parallel batch.
+  line, hands the list back when it runs, and none of them runs before the owner's yes.
+  Questions are settled before approval: every unclear point of every step is asked, and a
+  yes a step will need (a run on the owner's screen, a system action, a release) is written
+  into the plan. A choice made while building that keeps a step's stated outcome is the
+  session's call, logged with its reason, never asked. Mid-plan only a serious question is
+  asked (a step cannot reach its outcome; a change the owner could not see to a key, a
+  default, a file the program writes or a documented behaviour), said to be a planning
+  miss: at once when its answer could change what the other steps build, else after the
+  steps that do not depend on it. Nothing is asked at the plan's end: grown scope, a
+  problem found or a choice left open is never added by the session; it goes into the end
+  summary, and the next session's planning asks it. No answer adds a step; the work it
+  implies is a TASKS row for the next plan. A ruling on cost, size, cadence or measurement
+  says what to record, never when to stop: work the owner asked for is never pushed to "a
+  fresh session", and "continue" means in this session. The session-close block is not a
+  plan step. Tick with the Edit tool, never a shell edit; the plan-approval call goes after
+  a confirmed successful plan write, never in the same parallel batch. Reason: the
+  standard's rules 19 and 26 (2.23.0).
 - Real-data / real-device work is a conversation: the session runs what it can reach
   (the Mac this session runs on, its trees, its tools), dry-runs first, reads the logs;
   the owner's part (the Arch machine, RMO, accounts, sending reports) is an `H-n` item of
@@ -327,11 +341,15 @@ Answer from the docs, not from memory; a miss means re-read, not edit.
   "step N of M"; only what the owner's hands must do, never a pointer to RUN.md; a system
   action (install, reboot) is named and agreed alone before it enters a step. Each step
   carries literal values, never a variable from an earlier step or session; a secret is
-  restated in chat only, never in a tracked file. A line the owner types or pastes stands
-  alone on its own line, then "Then `Enter`" on the next; key and on-screen names stay
-  inline (`docs-check` fails a typed line followed by anything). An item to listen to or
-  watch gives each candidate its own file and its own play command, never one combined
-  file with start times.
+  restated in chat only, never in a tracked file. Each command the owner runs is its own
+  fenced block (one block, one `Enter`), a long one split between arguments with ` \`
+  continuation lines; no "Then `Enter`" line, no note on an obvious prompt (sudo or ssh
+  password, pacman's `y`), a prompt that is not obvious said. A short value typed in prose
+  stands alone on its own line; key and on-screen names stay inline (`docs-check` fails a
+  typed line followed by anything). An existing `H-n` takes this form when it is next
+  touched. An item to listen to or watch gives each candidate its own file and its own
+  play command, never one combined file with start times. Reason: the standard's rule 4
+  (2.23.0).
 - `TASKS.md` is the LLM's work, `TODO_human.md` the owner's queue. A done `H-n` is deleted
   in the commit that folds its result into the journal or DESIGN; an `H-n` the owner puts
   off moves to `## Parked` unchanged. Reason: owner runs sat in CLAUDE.md's status
@@ -344,9 +362,10 @@ Answer from the docs, not from memory; a miss means re-read, not edit.
   working day, or at its third journal entry, pauses the work, never the session: report its
   real size, split the rest, go on. Reason: the standard's rule 30 (2.16.0, 2.17.0).
 - How far the project is comes from `make progress`, quoted as printed, never recounted from
-  the docs; its last line is the close block's `Progress:` line. A status word it lists as
-  unread is renamed to one it reads; an item it lists as not in TASKS yet gets a row, an
-  owner item, or its step named in a heading. Reason: the standard's rule 36 (2.20.0).
+  the docs; its last line is the close block's `Progress:` line, its first (`close: ...`)
+  this repo's close settings. A status word it lists as unread is renamed to one it reads;
+  an item it lists as not in TASKS yet gets a row, an owner item, or its step named in a
+  heading. Reason: the standard's rule 36 (2.20.0, 2.22.0).
 - RESEARCH docs carry findings, DESIGN carries verdicts; never the other way round.
 - External reviews (LLM chats, human critiques) are folded into a journal entry (taken /
   not taken, each with a reason, attribution, date) plus DESIGN edits; the raw transcript
@@ -356,9 +375,13 @@ Answer from the docs, not from memory; a miss means re-read, not edit.
   footprint measured with `du` (never a tool's own size report alone) before and after the
   change that adds it; what a run replaces it removes in the same change, and a check fails
   when the leftovers grow (`make leftovers-check`). A leak found is removed if this session
-  made it, else the owner gets the command, size and path in chat that turn and an `H-n`; a
-  disk over 90 % or "No space left on device" is said at once. Reason: the standard's rule
-  35 (2.19.0).
+  made it. Else, under `[leftovers] report_over` (`standard.toml`, default 1G) it is not
+  mentioned; over it, the report names its path and size, and unless a project rule clears
+  it (a build directory with a budget) the owner gets the command in chat that turn and an
+  `H-n`. Free space below `[disk_free] note_below`, /tmp in memory past `[tmpfs] note_over`
+  (both noted by `docs-check`), this session's scratchpad over `[tmpfs] scratchpad_over`,
+  or "No space left on device" is said at once. Reason: the standard's rule 35 (2.19.0,
+  2.22.0).
 - A human-edited config file this repo owns: its format a `D-nnn` (TOML recommended, never
   YAML), comments, strict parsing (an unknown key, a wrong type or a duplicate stops the
   program at start), a seeded template with every setting at its default commented out (`##`
@@ -407,21 +430,26 @@ Answer from the docs, not from memory; a miss means re-read, not edit.
   characters in markdown. Reason: the standard's rule 37 (2.21.0).
 - A choice offered to the owner: every option states its case against, the recommended one
   included; the premises are verified first or marked UNVERIFIED; check for an option that
-  combines the others before asking. More than two question modals in a row are labelled
-  "modal N of M"; before more than three modals or twelve questions, one line gives the
-  counts and the owner's time and offers the bulk path first (the list with a recommendation
-  and case against each, accepted whole, only the argued items to modals). A workaround
-  around another tool's gap is never the recommended option. Reason: review 0084's
-  "compiling lisp/ gains nothing" rested on a harness the review itself withdrew; S17
-  measured 510 ms where it said none; the standard's rule 29 (2.18.0, 2.19.0).
+  combines the others before asking. A decision a rule or a D-row already makes is never
+  offered again; only the owner reopens it. More than two question modals in a row are
+  labelled "modal N of M"; before more than three modals or twelve questions, one line gives
+  the counts and the owner's time and offers the bulk path first (the list with a
+  recommendation and case against each, accepted whole, only the argued items to modals). A
+  workaround around another tool's gap is never the recommended option. Reason: review
+  0084's "compiling lisp/ gains nothing" rested on a harness the review itself withdrew; S17
+  measured 510 ms where it said none; the standard's rule 29 (2.18.0, 2.19.0, 2.23.0).
 - An owner's question or correction is answered in the turn's first message, before any tool
-  call; a lookup it needs is said, done alone, answered, and the turn ends. While the owner
-  clarifies, no plan write and no work on an unconfirmed reading. When tool calls follow the
-  answer, the turn's last message opens with the answer again, in full, above any report and
-  the close block, never pointing back ("as above", "see earlier"); a question that needs no
-  tool gets none. A message to the owner is plain full sentences, and every id in it says
-  what it is (`D-221 (the collection threshold)`); a terse style is for narration between
-  tool calls only. Reason: the standard's rule 33 (2.18.0, 2.19.0, 2.19.1).
+  call. The turn ends after the answer only when it can change the work or needs a lookup (a
+  correction, what to build, the plan): a lookup is said, done alone, answered, and the turn
+  ends. A side question that needs no lookup and changes nothing being built ("did you read
+  X", "can I delete Y") gets its answer in a line and the work goes on in the same turn: it
+  never stops a plan and asks no new approval. While the owner clarifies, no plan write and
+  no work on an unconfirmed reading. When tool calls follow the answer, the turn's last
+  message opens with the answer again, in full, above any report and the close block, never
+  pointing back ("as above", "see earlier"); a question that needs no tool gets none. A
+  message to the owner is plain full sentences, and every id in it says what it is (`D-221
+  (the collection threshold)`); a terse style is for narration between tool calls only.
+  Reason: the standard's rule 33 (2.18.0, 2.19.0, 2.19.1, 2.24.0).
 - A failure that reached a person or did damage gets a short POSTMORTEM entry in the commit
   that fixes it; a failed direction a full one; normal work (a test failing before done, a
   typo, a rerun) none. Reason: the standard's rule (llm_vibecoding_standard 2.14.0).
@@ -434,6 +462,12 @@ Answer from the docs, not from memory; a miss means re-read, not edit.
   standard's rule (2.14.0).
 - A generated `STATUS.md` is a hint, never the project's record; never commit it, it sits
   in `.gitignore`. Reason: the standard's rule (2.14.0).
+- A command handed over deletes nothing at its destination: no `rsync` with `--delete`,
+  `--del`, any `--delete-` form or `--remove-source-files`, in any command, script,
+  Makefile, doc or step; copy without deleting and list stale files at the destination by
+  name for the owner. A step that writes to a destination checks its write permission
+  first, or says how to stage around it. `docs-check` fails the flag (check 22; history
+  files exempt). Reason: the standard's rule 39 (2.23.0).
 - Never kill a process by name or pattern (`pkill`, `killall`, `kill $(pgrep ...)`); kill
   only a pid recorded at start, or its process group. Reason: the standard's rule (2.14.0;
   a `pkill` closed every terminal of its owner); `docs-check` fails on these forms.
@@ -454,7 +488,7 @@ Answer from the docs, not from memory; a miss means re-read, not edit.
 - New logic ships with tests. `make test` before committing code, on the machine at
   hand, Arch or the Mac (D-058). Docs-only commits skip it. Test in the profile you
   ship. `make test` runs in a temporary HOME; `REAL_HOME=1` uses the real one (D-104).
-- The suite runs in 136 s on the Mac (297 tests, 2026-12-08; 82 - 97 s at 282 tests)
+- The suite runs in 141 s on the Mac (298 tests, 2026-12-08; 82 - 97 s at 282 tests)
   and leaves nothing: its HOME and its own TMPDIR are removed at exit (D-222). A Mac
   that sleeps on battery stretches it to hours and fails the debugger tests'
   time limits: `caffeinate -i make test`.
@@ -470,17 +504,20 @@ commit.
 The plan checklist is ticked through before this block. An `H-n` added or continued this
 session has its remaining steps printed in the final message, "step N of M".
 Every session ends with this block, verbatim headings, after the answer to any owner
-question, never above it; each id on its lines carries a few words of what it is:
+question, never above it; each id on its lines carries a few words of what it is. A line
+with nothing to report is left out, never written as "none". `[close]` in `standard.toml`
+turns lines off or shortens them, and `make progress` prints those settings on its first
+line (`close: ...`). The report above the block is the project's own.
 ```
-OPEN questions: Q-n (<what it asks>) ..., O-n (<what it asks>) ...   (or: none)
+OPEN questions: Q-n (<what it asks>) ..., O-n (<what it asks>) ...
 TASKS delta: opened T-nnn (<title>) ..., done T-nnn (<title>) -> NNNN ...
 Progress: <the last line of make progress, as printed>
 TODO_human delta: added H-n (<what>) ..., parked H-n (<what>) ...,
-  removed H-n (<what>) ... (or: none)
+  removed H-n (<what>) ...
 Docs touched: DESIGN X.Y (D-nnn), ...
-Next blocking spike: Sn <name> / none
+Next blocking spike: Sn <name>
 Commits: <hash> tier N <subject> ...
-Failures: <POSTMORTEM entries written this session> (or: none)
+Failures: <POSTMORTEM entries written this session>
 Estimates: <step> ~E min, work W, wait V; ...   (one per plan step)
 ```
 
@@ -496,5 +533,6 @@ DESIGN sections the current step names.
   `JOURNAL.md` + `docs/journal/`, `TASKS.md`,
   `TODO_human.md`, `spikes/`,
   `HANDOFF.md` (summary for outside reviewers, 2026-10-20; cites ids, not a source),
-  `RESEARCH_*.md`, `standard.mk` + `scripts/check-standard.sh` + `scripts/commit-msg.sh`,
+  `RESEARCH_*.md`, `standard.toml` (the standard's settings, `make settings`),
+  `standard.mk` + `scripts/check-standard.sh` + `scripts/commit-msg.sh`,
   then the code directories.

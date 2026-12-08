@@ -1,0 +1,76 @@
+## standard.toml - settings of llm_vibecoding_standard (README "Settings"). Every setting is
+## shown at its default, commented out: `## ` lines are prose, `# ` lines settings; remove the
+## `# ` to set one. This file in a repo root wins over the owner's global file
+## (~/.config/llm_vibecoding_standard/config.toml, a copy of this template), which wins over
+## the default. Strict: an unknown section or key, a wrong type or value, a key set twice, or a
+## setting in the wrong file stops `make docs-check`. `make settings` (or `just settings`)
+## prints what differs from the defaults and where each value came from.
+
+[docs]
+## Prose width limit in columns; 0 turns the width pass off (citation-heavy research repos).
+width = 92 # this repository keeps 92 columns (standard default 128)
+## "note": dashes, smart quotes, ellipsis and emoji in docs are counted in a note; "fail": each
+## such line fails. Fenced code blocks are exempt either way.
+# typography = "note"
+
+[code]
+## Repo file only. Code files that keep their non-ASCII (localized UI text, a real-data test
+## fixture, an applied migration), each backed by a D-nnn row; they skip the ASCII pass.
+# unicode_files = []
+## Repo file only, forks: a git ref; the code-ASCII pass reads only lines added since it.
+# fork_base = ""
+
+[checks]
+## Repo file only, forks: upstream-owned docs and vendored code the check never reads; a
+## trailing slash is a directory prefix, "vendor/x/". README "Adopting in a FORK".
+# skip = []
+## Repo file only: strings shaped like a benchmark or walkthrough id that are none (a product's model
+## number, "W-2145"); the B-n and W-n checks skip them. An entry no doc cites fails.
+not_ids = ["W-2145"] # the Xeon W-2145 CPU cited in DESIGN, no walkthrough (D-223, T-169)
+
+[commits]
+## Public projects: their commit address; the pre-commit hook then refuses a commit from
+## another address or outside UTC.
+# email = ""
+## Rule 15: a `Tier: 1` commit touches at most this many files and changed lines outside *.md.
+# tier1_files = 3
+# tier1_lines = 50
+
+[close]
+## The lines of the session-close block (rule 18). A line with nothing to report is always
+## left out. true or false turns a line on or off.
+## Open questions: "all" (every open Q-n and O-n named), "owner" (only those waiting on the
+## owner named, the rest counted), "count" (numbers only), "off".
+# open_questions = "all"
+# tasks_delta = true
+# progress = true
+# todo_human = true
+# docs_touched = true
+# next_spike = true
+## Commits: "list" (hash, tier and subject each), "count" (how many and the range), "off".
+# commits = "list"
+# failures = true
+## Estimates: "steps" (one entry per plan step), "total" (one line), "off".
+# estimates = "steps"
+
+[disk_free]
+## Free space on the drive that holds the repo: docs-check notes it once it falls below this,
+## a percent of the drive ("10%") or a size ("20G"; K, M, G or T, 1024-based).
+# note_below = "10%"
+
+[leftovers]
+## Files a run leaves behind (rule 35): smaller than this, never mentioned; larger, one line
+## in the session's report with the path and the size.
+# report_over = "1G"
+
+[tmpfs]
+## /tmp when it is held in memory (skipped when /tmp is on disk): docs-check notes it once its
+## use passes this, a percent or a size.
+# note_over = "80%"
+## One session's own scratchpad: larger than this, the session says so once, with the size.
+# scratchpad_over = "1G"
+
+[auditer]
+## Global file only: the audit tool's checkout, whose fast pass the pre-commit hook runs
+## (rule 17). Before 2.22.0: git config standard.auditer.
+# path = ""
