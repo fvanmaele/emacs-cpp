@@ -196,7 +196,11 @@ T-237 - T-244 fixed (tier 1 commits 7397a6b .. 5c71290).
 ClangdTests 1477 / 1477 on the Mac; T-233's upstream report drafted
 (`packaging/clangd-index-nav/upstream/T-233.md`, sending is H-54, parked); installed on
 the Mac 2026-12-08 (H-53), Arch in H-55. The standard's 2.24.0 (the latest) held the
-same way as 2.23.0, the handoff rewritten (D-270, T-173).
+same way as 2.23.0, the handoff rewritten (D-270, T-173). The reverter finds a buffer by
+one normalized key (true name, NFC, case folded where the volume ignores case) and leaves
+a file outside the root's true name to auto-revert (D-268, T-235, 0187); S29's criterion
+3 like for like had failed (+7.7 ms), a folder pre-filter keeps it (T-251, at most
++2.6 ms); S20 `shipped` PASS on the Mac; Arch's link forms in H-52 and H-55.
 
 2026-10-20: review of 5a23316 folded in (0084): MIT license (D-122), the Arch clangd
 followed pacman's LLVM through `make clangd` (D-123, T-111; superseded by D-207), match
@@ -450,7 +454,7 @@ Answer from the docs, not from memory; a miss means re-read, not edit.
 - New logic ships with tests. `make test` before committing code, on the machine at
   hand, Arch or the Mac (D-058). Docs-only commits skip it. Test in the profile you
   ship. `make test` runs in a temporary HOME; `REAL_HOME=1` uses the real one (D-104).
-- The suite runs in 82 - 92 s on the Mac (273 tests, 2026-12-08) and leaves nothing: its
+- The suite runs in 82 - 97 s on the Mac (282 tests, 2026-12-08) and leaves nothing: its
   HOME and its own TMPDIR are removed at exit (D-222). `make leftovers-check` fails when
   `packaging/` holds sources of a version no PKGBUILD builds.
 

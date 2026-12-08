@@ -3340,7 +3340,21 @@ backend's process handling (7.1), its reverting rewritten from S20's
   `emacs-cpp-reverter-covers-p` answers that for auto-revert, which asks once, when
   it adds a buffer (`auto-revert--global-add-current-buffer`), so it says "would
   cover", not "has adopted". Nested roots (a submodule) get their own fswatch; a
-  change under both is reverted once (the second call finds the file verified).
+  change under both is reverted once (the second call finds the file verified). A
+  file whose true name is not under the root's true name (a link out of the root) is
+  not covered: the root's fswatch never sees it, so auto-revert follows it (D-268,
+  T-235, 2026-12-08).
+- **Keys (D-268, T-235, T-251, 2026-12-08).** Adoption gives the buffer one key: its
+  file's true name, composed (NFC) when non-ASCII, lower case when the root's volume
+  ignores case (`file-name-case-insensitive-p`, asked once per real root). fswatch's
+  paths are keyed the same way, so a file visited in another case, a non-ASCII name
+  Emacs wrote decomposed on the Mac, a root with such a name, a link to a file in the
+  root and a file behind a link to a folder of the root all revert (S29 found 8 of its
+  11 forms never reverted; the eighth, a link out of the root, goes to auto-revert). A
+  filter call keys only the records whose folder holds a buffer, each folder once per
+  call: 5000 records over 200 buffers cost 5.1 - 5.5 ms (an ASCII root) and 6.8 -
+  8.2 ms (a decomposed one) against 6.3 and 5.6 ms before (interpreted, S29 run 5's
+  bench).
 - **Processes.** `find-file-hook` adopts a covered buffer and starts its root's
   fswatch if none runs; `kill-buffer-hook` releases it, stopping the fswatch with the
   root's last buffer; `after-set-visited-file-name-hook` adopts again. The command is
@@ -3397,7 +3411,8 @@ backend's process handling (7.1), its reverting rewritten from S20's
   Amended 2026-12-08 (T-235, T-251): S29's criterion 3 measured like for like (no
   advice on the handler) fails for R1c: +7.7 ms per 5000-record call against the 5 ms
   limit; a per-call folder pre-filter (only records whose folder holds a buffer are
-  keyed) adds at most 1.4 ms (S29 RESULTS, run 5). T-235's code waits on it.
+  keyed) adds at most 1.4 ms (S29 RESULTS, run 5). Built 2026-12-08 with the
+  pre-filter (T-235, T-251, journal 0187; DESIGN "The reverter as built", Keys).
 - DECIDED D-242 (owner 2026-12-07: "(a) Tier 2" for O-112; T-194, D-153, D-163): the
   reverter's buffer state (`emacs-cpp-reverter--root`, `--stale`, `--answered`) is
   `permanent-local`, kept across a major-mode change. Tier 2 by the owner's exception

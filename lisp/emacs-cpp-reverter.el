@@ -23,11 +23,18 @@
 ;; shows it (D-191); an overflow or an fswatch
 ;; that dies is warned about, never hidden.  Buffers it does not cover are left to
 ;; auto-revert (init-project), which asks `emacs-cpp-reverter-covers-p'.
+;;
+;; A buffer is found by one key, set when the reverter adopts it: its file's true
+;; name, composed when non-ASCII, lower case when the root's volume ignores case;
+;; fswatch's paths are keyed the same way.  So a file visited in another case, a
+;; non-ASCII name Emacs wrote decomposed on the Mac, or a link inside the root still
+;; reverts; a file whose true name is outside the root's is auto-revert's (D-268, S29).
 
 ;;; Code:
 
 (require 'cl-lib)
 (require 'subr-x)
+(require 'ucs-normalize)
 (require 'emacs-cpp-fswatch)
 
 (declare-function projectile-root-local "projectile" (dir))
@@ -61,6 +68,14 @@ before a step that met a running one tries again (D-153).")
 ;; The buffer's state survives a major-mode change (`M-x c++-mode' in a header):
 ;; the reverter follows files, not modes (D-242).
 (put 'emacs-cpp-reverter--root 'permanent-local t)
+
+(defvar-local emacs-cpp-reverter--key nil
+  "The key fswatch's paths find this buffer by (D-268), from
+`emacs-cpp-reverter--key-of'.")
+(put 'emacs-cpp-reverter--key 'permanent-local t)
+
+(defvar emacs-cpp-reverter--folds (make-hash-table :test #'equal)
+  "Real root, with its slash -> t if its volume ignores case, else `keeps'.")
 
 (defvar-local emacs-cpp-reverter--stale nil
   "Non-nil: reverted while hidden; VC state and marks wait until a window shows it.")
@@ -128,20 +143,48 @@ by another marker (deal.II's install has a Makefile) has none."
                         (projectile-root-bottom-up dir)))) ; .git and the like
     (file-name-as-directory (expand-file-name root))))
 
-(defun emacs-cpp-reverter--covered-root (buffer)
-  "Return the root whose fswatch would revert BUFFER, or nil."
+(defun emacs-cpp-reverter--folds-p (real-root)
+  "Non-nil if the volume of REAL-ROOT (a true name, with its slash) ignores case.
+Asked once per root: the answer goes into every key of its buffers and records."
+  (let ((known (gethash real-root emacs-cpp-reverter--folds)))
+    (unless known
+      (setq known (if (file-name-case-insensitive-p real-root) t 'keeps))
+      (puthash real-root known emacs-cpp-reverter--folds))
+    (eq known t)))
+
+(defun emacs-cpp-reverter--normalize (name folds)
+  "Return NAME composed (NFC) if it is non-ASCII, in lower case if FOLDS.
+Emacs on the Mac writes a non-ASCII name decomposed and reads it back composed;
+fswatch reports the bytes on disk (S29 C3e, C8)."
+  (let ((name (if (string-match-p "[^[:ascii:]]" name)
+                  (ucs-normalize-NFC-string name)
+                name)))
+    (if folds (downcase name) name)))
+
+(defun emacs-cpp-reverter--key-of (file real-root)
+  "Return the key of FILE, a true name under REAL-ROOT (D-268)."
+  (emacs-cpp-reverter--normalize file (emacs-cpp-reverter--folds-p real-root)))
+
+(defun emacs-cpp-reverter--cover (buffer)
+  "Return (ROOT . KEY) if the reverter would follow BUFFER's file, else nil.
+ROOT as BUFFER visits it, with its slash; KEY its file's true name, normalized.
+A file whose true name is not under the root's (a link out of the root) is left
+to auto-revert: the root's fswatch never sees it (S29 C7, D-268)."
   (with-current-buffer buffer
-    (and buffer-file-name
-         emacs-cpp-revert-project-buffers
-         (not (file-remote-p buffer-file-name))
-         (emacs-cpp-reverter-root (file-name-directory buffer-file-name)))))
+    (when-let* ((file buffer-file-name)
+                ((and emacs-cpp-revert-project-buffers (not (file-remote-p file))))
+                (root (emacs-cpp-reverter-root (file-name-directory file)))
+                (real-root (file-name-as-directory (file-truename root)))
+                (key (emacs-cpp-reverter--key-of (file-truename file) real-root))
+                ((string-prefix-p (emacs-cpp-reverter--key-of real-root real-root) key)))
+      (cons root key))))
 
 (defun emacs-cpp-reverter-covers-p (buffer)
   "Non-nil if the reverter follows BUFFER's file, nil if auto-revert does.
 The default of `global-auto-revert-ignore-buffer' (init-project).  auto-revert asks
 once, when it adds a buffer, maybe before `find-file-hook' has the reverter adopt
 it, so this answers \"would cover\", not \"has adopted\"."
-  (and (emacs-cpp-reverter--covered-root buffer) t))
+  (and (emacs-cpp-reverter--cover buffer) t))
 
 (defun emacs-cpp-reverter--buffers (root &optional except)
   "Return the live buffers ROOT's fswatch reverts, but EXCEPT."
@@ -153,11 +196,13 @@ it, so this answers \"would cover\", not \"has adopted\"."
 (defun emacs-cpp-reverter--adopt ()
   "Follow the current buffer's file if covered; start its root's fswatch if none.
 On `find-file-hook' and `after-set-visited-file-name-hook'."
-  (let ((root (emacs-cpp-reverter--covered-root (current-buffer))))
+  (pcase-let ((`(,root . ,key) (emacs-cpp-reverter--cover (current-buffer))))
     (unless (equal root emacs-cpp-reverter--root)
       (emacs-cpp-reverter--release))
     (when root
-      (setq emacs-cpp-reverter--root root)
+      ;; Set at each visit: a new name (`set-visited-file-name') gets a new key.
+      (setq emacs-cpp-reverter--root root
+            emacs-cpp-reverter--key key)
       (unless (process-live-p (gethash root emacs-cpp-reverter--roots))
         (puthash root (emacs-cpp-reverter--start root) emacs-cpp-reverter--roots)))))
 
@@ -166,6 +211,7 @@ On `find-file-hook' and `after-set-visited-file-name-hook'."
 On `kill-buffer-hook'."
   (when-let* ((root emacs-cpp-reverter--root))
     (setq emacs-cpp-reverter--root nil
+          emacs-cpp-reverter--key nil
           emacs-cpp-reverter--stale nil
           emacs-cpp-reverter--queue (delq (current-buffer) emacs-cpp-reverter--queue)
           emacs-cpp-reverter--reverts (delq (current-buffer) emacs-cpp-reverter--reverts)
@@ -214,9 +260,11 @@ starts it again")))
   (interactive)
   (dolist (root (hash-table-keys emacs-cpp-reverter--roots))
     (emacs-cpp-reverter--stop root))
+  (clrhash emacs-cpp-reverter--folds)
   (dolist (buffer (buffer-list))
     (with-current-buffer buffer
-      (setq emacs-cpp-reverter--root nil)))
+      (setq emacs-cpp-reverter--root nil
+            emacs-cpp-reverter--key nil)))
   (emacs-cpp-reverter--rescan))
 
 ;;;; Reverting
@@ -286,29 +334,54 @@ project was checked against its file" root)
   (emacs-cpp-reverter--arm emacs-cpp-reverter-pause))
 
 (defun emacs-cpp-reverter--files ()
-  "Return a table of the files the reverter's buffers visit -> their buffer.
+  "Return a table of the reverter's buffers' keys -> their buffer.
 One pass over the buffers per filter call; `get-file-buffer' walked them all
 for every record (a filter call of 5000 records, 200 buffers: 57 -> 36 - 42 ms)."
   (let ((table (make-hash-table :test #'equal)))
     (dolist (buffer (buffer-list) table)
-      (when (and (buffer-local-value 'emacs-cpp-reverter--root buffer)
-                 (buffer-file-name buffer))
-        (puthash (buffer-file-name buffer) buffer table)))))
+      (when-let* (((buffer-local-value 'emacs-cpp-reverter--root buffer))
+                  (key (buffer-local-value 'emacs-cpp-reverter--key buffer)))
+        (puthash key buffer table)))))
+
+(defun emacs-cpp-reverter--named (records real-root)
+  "Return the reverter's buffers whose files RECORDS name, in the records' order.
+RECORDS are fswatch's, their paths under REAL-ROOT spelled as on disk; a path is
+found by its key (D-268).  Only a record whose folder holds a buffer is keyed: a
+build's burst names thousands of files in folders no buffer visits.  Each
+folder is keyed once per call (S29 run 5, 5000 records over 200 buffers: 5.4 ms
+so, 14.0 ms keying every record, `downcase' alone 3.5 ms; T-251)."
+  (let* ((files (emacs-cpp-reverter--files))
+         (folds (emacs-cpp-reverter--folds-p real-root))
+         (watched (make-hash-table :test #'equal))   ; the buffers' folders' keys
+         (folders (make-hash-table :test #'equal))   ; a record's folder -> key or `none'
+         ;; fswatch's paths are local, as every covered buffer is (never remote):
+         ;; cutting them needs no file name handler, which `file-name-directory'
+         ;; would otherwise look up for every record.
+         (file-name-handler-alist nil)
+         found)
+    (maphash (lambda (key _) (puthash (file-name-directory key) t watched)) files)
+    (dolist (record records (nreverse found))
+      (let* ((path (emacs-cpp-reverter--path record))
+             (folder (file-name-directory path))
+             (key (or (gethash folder folders)
+                      (puthash folder
+                               (let ((normal (emacs-cpp-reverter--normalize folder folds)))
+                                 (if (gethash normal watched) normal 'none))
+                               folders))))
+        (unless (eq key 'none)
+          (when-let* ((buffer (gethash
+                               (concat key (emacs-cpp-reverter--normalize
+                                            (file-name-nondirectory path) folds))
+                               files)))
+            (push buffer found)))))))
 
 (defun emacs-cpp-reverter--handle (root real-root records overflowed)
-  "Queue ROOT's buffers whose files RECORDS name (REAL-ROOT's paths) for reverting.
+  "Queue the buffers whose files RECORDS name (paths fswatch reports under
+REAL-ROOT) for reverting (`emacs-cpp-reverter--named').
 OVERFLOWED: changes were lost, so every buffer of ROOT is queued."
   (dolist (buffer (if overflowed
                       (emacs-cpp-reverter--buffers root)
-                    (and records
-                         (cl-loop with files = (emacs-cpp-reverter--files)
-                                  for record in records
-                                  for path = (emacs-cpp-reverter--path record)
-                                  for buffer = (and (string-prefix-p real-root path)
-                                                    (gethash
-                                                     (concat root (substring path (length real-root)))
-                                                     files))
-                                  when buffer collect buffer))))
+                    (and records (emacs-cpp-reverter--named records real-root))))
     (emacs-cpp-reverter--enqueue-revert buffer)))
 
 (defun emacs-cpp-reverter--filter (root real-root)

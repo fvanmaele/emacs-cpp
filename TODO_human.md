@@ -86,10 +86,12 @@ bench service's plan) is not an item.
   `need the AST` or `indexed with another compile command` lines above them); step 13's
   count of references.
 
-- **H-52** (2026-12-07, O-135, O-93, S29) Arch: which link forms the reverter misses
-  there, and how many index shards are flagged with errors. Stub projects in temporary
-  directories and a read of the index files, nothing of yours is changed; about 5
-  minutes. After the push of these commits.
+- **H-52** (2026-12-07, O-135, O-93, S29; unblocks T-235 on Arch) Arch: which link forms
+  the reverter misses there, and how many index shards are flagged with errors. Stub
+  projects in temporary directories and a read of the index files, nothing of yours is
+  changed; about 5 minutes. After the push of these commits. Since journal 0187 the
+  probe's `base` lines test the reverter with its keys (T-235): each should read `ok`; the
+  link cases also run in H-55's `make test`.
   1. On Arch:
      `cd ~/source/repos/emacs-cpp && git pull --ff-only`
      Then `Enter`.

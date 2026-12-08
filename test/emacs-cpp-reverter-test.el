@@ -42,6 +42,13 @@
 (defun emacs-cpp-reverter-test--text (buffer)
   (with-current-buffer buffer (buffer-string)))
 
+(defun emacs-cpp-reverter-test--follow (buffer dir)
+  "Have DIR's fswatch revert BUFFER, as adoption would for a root DIR (D-268)."
+  (with-current-buffer buffer
+    (setq emacs-cpp-reverter--root dir
+          emacs-cpp-reverter--key (emacs-cpp-reverter--key-of
+                                   (file-truename buffer-file-name) dir))))
+
 (defmacro emacs-cpp-reverter-test--cleanup (dirs &rest body)
   "Run BODY; then kill the buffers it visited, stop the reverter, delete DIRS."
   (declare (indent 1))
@@ -295,7 +302,7 @@ shown."
         (unwind-protect
             (progn
               (dolist (buffer (list shown hidden))
-                (with-current-buffer buffer (setq emacs-cpp-reverter--root dir)))
+                (emacs-cpp-reverter-test--follow buffer dir))
               (write-region "// 2\n" nil shown-file)
               (write-region "// 2\n" nil hidden-file)
               (dolist (file (list shown-file hidden-file))
@@ -344,7 +351,7 @@ step reverts nothing (D-161 (p))."
             (pcase-let* ((buffers (mapcar #'find-file-noselect files))
                          (`(,a ,b ,shown ,edited) buffers))
               (dolist (buffer buffers)
-                (with-current-buffer buffer (setq emacs-cpp-reverter--root dir)))
+                (emacs-cpp-reverter-test--follow buffer dir))
               (set-window-buffer (selected-window) shown)
               (with-current-buffer edited (insert "// mine\n"))
               (dolist (file files)
@@ -411,7 +418,7 @@ changes were lost."
                        (push text warned))))
             (write-region "// 1\n" nil file)
             (let ((buffer (find-file-noselect file)))
-              (with-current-buffer buffer (setq emacs-cpp-reverter--root dir))
+              (emacs-cpp-reverter-test--follow buffer dir)
               (write-region "// 2\n" nil file)
               (set-file-times file (time-add nil 10))
               (funcall (process-filter carrier) carrier (concat dir " Overflow\0"))
@@ -477,6 +484,172 @@ the reverter holds back."
         (with-current-buffer (find-file-noselect file)
           (should diff-hl-mode)
           (should (memq 'diff-hl-update-once after-revert-hook)))))))
+
+;;;; Name forms (D-268, T-235; S29's cases C1 - C8)
+
+(defun emacs-cpp-reverter-test--project (root files &optional links)
+  "Make ROOT a git root holding FILES ((NAME . TEXT) ...), written by Emacs, and
+LINKS ((NAME . TARGET) ...), and commit them all."
+  (make-directory root t)
+  (emacs-cpp-reverter-test--git root "init" "-q" "-b" "a")
+  (pcase-dolist (`(,name . ,text) files)
+    (let ((file (expand-file-name name root)))
+      (make-directory (file-name-directory file) t)
+      (write-region text nil file)))
+  (pcase-dolist (`(,name . ,target) links)
+    (make-symbolic-link target (expand-file-name name root)))
+  (emacs-cpp-reverter-test--git root "add" ".")
+  (emacs-cpp-reverter-test--git root "commit" "-qm" "a"))
+
+(defun emacs-cpp-reverter-test--follows-p (visit change)
+  "Visit VISIT, then rewrite CHANGE, the same file under its name on disk.
+Return non-nil if the reverter reverted the buffer to the new text within 3 s."
+  (let ((buffer (find-file-noselect visit))
+        reverted)
+    (should (buffer-local-value 'emacs-cpp-reverter--root buffer))
+    (cl-letf* ((revert (symbol-function 'emacs-cpp-reverter--revert))
+               ((symbol-function 'emacs-cpp-reverter--revert)
+                (lambda (b)
+                  (let ((result (funcall revert b)))
+                    (when (eq result 'reverted) (push b reverted))
+                    result))))
+      ;; fswatch sets up its watches after it starts.
+      (accept-process-output nil 0.5)
+      (write-region "// changed\n" nil change)
+      (set-file-times change (time-add nil 10))
+      (and (emacs-cpp-reverter-test--wait (lambda () (memq buffer reverted)) 3)
+           (equal (emacs-cpp-reverter-test--text buffer) "// changed\n")))))
+
+(ert-deftest emacs-cpp-reverter-names-control ()
+  "S29 C0: a file visited by its own name is reverted."
+  (init-test--load)
+  (let* ((dir (emacs-cpp-reverter-test--dir))
+         (root (expand-file-name "proj/" dir)))
+    (emacs-cpp-reverter-test--cleanup (list dir)
+      (emacs-cpp-reverter-test--project root '(("src/a.cc" . "// a\n")))
+      (should (emacs-cpp-reverter-test--follows-p (expand-file-name "src/a.cc" root)
+                                                  (expand-file-name "src/a.cc" root))))))
+
+(ert-deftest emacs-cpp-reverter-names-file-case ()
+  "S29 C1, D-268: on a volume that ignores case, a file visited in another case
+than its name on disk is reverted (fswatch reports the disk's spelling)."
+  (init-test--load)
+  (let* ((dir (emacs-cpp-reverter-test--dir))
+         (root (expand-file-name "proj/" dir)))
+    (skip-unless (file-name-case-insensitive-p dir))
+    (emacs-cpp-reverter-test--cleanup (list dir)
+      (emacs-cpp-reverter-test--project root '(("src/Foo.cc" . "// Foo\n")))
+      (should (emacs-cpp-reverter-test--follows-p (expand-file-name "src/foo.cc" root)
+                                                  (expand-file-name "src/Foo.cc" root))))))
+
+(ert-deftest emacs-cpp-reverter-names-root-case ()
+  "S29 C2, D-268: on a volume that ignores case, a project whose root is visited in
+another case than its name on disk is reverted."
+  (init-test--load)
+  (let* ((dir (emacs-cpp-reverter-test--dir))
+         (root (expand-file-name "Proj/" dir)))
+    (skip-unless (file-name-case-insensitive-p dir))
+    (emacs-cpp-reverter-test--cleanup (list dir)
+      (emacs-cpp-reverter-test--project root '(("src/d.cc" . "// d\n")))
+      (should (emacs-cpp-reverter-test--follows-p (expand-file-name "proj/src/d.cc" dir)
+                                                  (expand-file-name "src/d.cc" root))))))
+
+(ert-deftest emacs-cpp-reverter-names-non-ascii-file ()
+  "S29 C3e, D-268: a file with a non-ASCII name that Emacs created is reverted (on
+the Mac Emacs writes the name decomposed, its buffer holds it composed)."
+  (init-test--load)
+  (let* ((dir (emacs-cpp-reverter-test--dir))
+         (root (expand-file-name "proj/" dir))
+         (file (expand-file-name "src/\u00fc.cc" root)))
+    (emacs-cpp-reverter-test--cleanup (list dir)
+      (emacs-cpp-reverter-test--project root '(("src/\u00fc.cc" . "// u\n")))
+      (should (emacs-cpp-reverter-test--follows-p file file)))))
+
+(ert-deftest emacs-cpp-reverter-names-non-ascii-root ()
+  "S29 C8, D-268: a project whose root's name is non-ASCII, made by Emacs, is
+reverted (decomposed on the Mac's disk, composed in its buffers)."
+  (init-test--load)
+  (let* ((dir (emacs-cpp-reverter-test--dir))
+         (root (expand-file-name "Proj\u00dc/" dir))
+         (file (expand-file-name "src/e.cc" root)))
+    (emacs-cpp-reverter-test--cleanup (list dir)
+      (emacs-cpp-reverter-test--project root '(("src/e.cc" . "// e\n")))
+      (should (emacs-cpp-reverter-test--follows-p file file)))))
+
+(ert-deftest emacs-cpp-reverter-names-link-to-file ()
+  "S29 C5, D-268: a tracked link to a file of the root (VC does not follow it), its
+target changed, is reverted."
+  (init-test--load)
+  (let* ((dir (emacs-cpp-reverter-test--dir))
+         (root (expand-file-name "proj/" dir)))
+    (emacs-cpp-reverter-test--cleanup (list dir)
+      (emacs-cpp-reverter-test--project root '(("src/a2.cc" . "// a2\n"))
+                                        '(("link.cc" . "src/a2.cc")))
+      (should (emacs-cpp-reverter-test--follows-p (expand-file-name "link.cc" root)
+                                                  (expand-file-name "src/a2.cc" root))))))
+
+(ert-deftest emacs-cpp-reverter-names-link-to-folder ()
+  "S29 C6u, D-268: an untracked file behind a link to a folder of the root (VC does
+not follow it) is reverted."
+  (init-test--load)
+  (let* ((dir (emacs-cpp-reverter-test--dir))
+         (root (expand-file-name "proj/" dir)))
+    (emacs-cpp-reverter-test--cleanup (list dir)
+      (emacs-cpp-reverter-test--project root '((".gitignore" . "out/\n")
+                                               ("out/gen/x.h" . "// x\n"))
+                                        '(("gen" . "out/gen")))
+      (should (emacs-cpp-reverter-test--follows-p (expand-file-name "gen/x.h" root)
+                                                  (expand-file-name "out/gen/x.h" root))))))
+
+(ert-deftest emacs-cpp-reverter-names-link-out-of-the-root ()
+  "S29 C7, D-268: a file behind a link to a folder outside the root is not the
+reverter's (fswatch never sees it); auto-revert follows it."
+  (init-test--load)
+  (let* ((dir (emacs-cpp-reverter-test--dir))
+         (root (expand-file-name "proj/" dir))
+         (outside (expand-file-name "outside/c.h" dir))
+         ;; Batch Emacs delivers no notifications: auto-revert polls here.
+         (auto-revert-use-notify nil))
+    (emacs-cpp-reverter-test--cleanup (list dir)
+      (make-directory (file-name-directory outside) t)
+      (write-region "// c\n" nil outside)
+      (emacs-cpp-reverter-test--project root '(("src/a.cc" . "// a\n"))
+                                        '(("ext" . "../outside")))
+      (let ((buffer (find-file-noselect (expand-file-name "ext/c.h" root))))
+        (should-not (emacs-cpp-reverter-covers-p buffer))
+        (should-not (buffer-local-value 'emacs-cpp-reverter--root buffer))
+        (write-region "// changed\n" nil outside)
+        (set-file-times outside (time-add nil 10))
+        (auto-revert-buffers)
+        (should (equal (emacs-cpp-reverter-test--text buffer) "// changed\n"))))))
+
+(ert-deftest emacs-cpp-reverter-named-only-watched-folders ()
+  "T-251: records name a buffer's file, an unvisited file beside it and files in a
+folder no buffer visits (a build's output); only the buffer is found, and each
+folder is keyed once per call, the build folder's files never."
+  (init-test--load)
+  (let* ((dir (emacs-cpp-reverter-test--dir))
+         (file (lambda (name) (expand-file-name name dir)))
+         keyed)
+    (emacs-cpp-reverter-test--cleanup (list dir)
+      (dolist (name '("src/a.h" "src/b.h" "build/x.o" "build/y.o"))
+        (make-directory (file-name-directory (funcall file name)) t)
+        (write-region "// 1\n" nil (funcall file name)))
+      (let ((a (find-file-noselect (funcall file "src/a.h"))))
+        (emacs-cpp-reverter-test--follow a dir)
+        (cl-letf* ((normalize (symbol-function 'emacs-cpp-reverter--normalize))
+                   ((symbol-function 'emacs-cpp-reverter--normalize)
+                    (lambda (name folds)
+                      (push name keyed)
+                      (funcall normalize name folds))))
+          (should (equal (emacs-cpp-reverter--named
+                          (mapcar (lambda (name) (concat (funcall file name) " Updated,IsFile"))
+                                  '("build/x.o" "src/a.h" "src/b.h" "build/y.o" "src/a.h"))
+                          dir)
+                         (list a a))))
+        (should (equal (sort keyed #'string<)
+                       (sort (list (funcall file "build/") (funcall file "src/") "a.h" "a.h" "b.h")
+                             #'string<)))))))
 
 (provide 'emacs-cpp-reverter-test)
 ;;; emacs-cpp-reverter-test.el ends here

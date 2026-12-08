@@ -275,6 +275,8 @@ its messages where `emacs-cpp-reverter--message' returns them, the queue's steps
 where `emacs-cpp-reverter--refresh' runs, the revert steps (D-167) around
 `emacs-cpp-reverter--revert-step'; the module itself carries no counters."
   (add-to-list 'load-path (expand-file-name "../../lib/projectile" s20-here))
+  ;; The module requires emacs-cpp-fswatch (66e9541, 2026-11-12).
+  (add-to-list 'load-path (expand-file-name "../../lisp" s20-here))
   (setq emacs-cpp-default-fswatch-program (s20--env "S20_FSWATCH"))
   (load (expand-file-name "../../lisp/emacs-cpp-reverter.el" s20-here) nil t)
   (advice-add 'emacs-cpp-reverter--handle :around

@@ -782,3 +782,25 @@ Findings:
   instead of 0.22 - 0.29 s, as the probe predicted (0121), far inside 1.0 s.
 - The block (0.08 - 0.11 s) stays where D-168 put it; the 0.11 s is the call holding
   the one long refresh step (0.104 s, run 2, `a`), as in 0118.
+
+## Mode `shipped` with T-235's keys, Mac runs 1 - 3 (session, 2026-12-08; T-235, T-251)
+The reverter with one normalized key per buffer and the folder pre-filter (D-268, journal
+0187), its commit. The harness's `shipped` mode had not loaded since 66e9541 (2026-11-12:
+the module requires `emacs-cpp-fswatch`); `lisp/` is now on its load path. Logs:
+`mac-t235-shipped-run1.log` .. `mac-t235-shipped-run3.log`. Load 3.3 - 3.9 at the start.
+
+| criterion | `shipped` (T-235), runs 1 - 3 | limit | pass |
+|---|---|---|---|
+| 1 buffers current after `git` | 0.25 - 0.27 s, no Overflow | 1.0 s | yes |
+| 2 edits kept | edit kept; the deleted file's buffer live, not reverted on `c` | - | yes |
+| 3 Emacs blocked | 0.06 - 0.07 s (filter's longest call 1.2 - 1.4 ms; 2 revert steps per checkout, longest 35.0 - 42.3 ms) | 0.25 s | yes |
+| 3 shown buffers | queue done 0.17 - 0.19 s after `git`; VC names the branch 3 of 3; 1 diff-hl update each | 15 s | yes |
+| 3 showing a hidden buffer | 0.023 - 0.037 s; VC names the branch | 0.25 s | yes |
+| 4 idle fswatch | 6 descriptors, 5.8 - 5.9 MB RSS | 16, 12 MB | yes |
+| 5 ready, shutdown | 0.02 - 0.11 s; gone | 5 s | yes |
+| 6 messages | the edited buffer named on `c` and `a`, the deleted file on `c` | - | yes |
+
+Verdict: PASS on the Mac, criteria 1 - 6. The D-169 runs above (load 2.6 - 3.1) blocked
+0.08 - 0.11 s and were current at 0.40 - 0.53 s; the module has changed since (T-194 and
+others), so this is no like-for-like comparison of the keys' cost (that is S29's bench,
+journal 0187).
