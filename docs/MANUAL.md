@@ -171,6 +171,11 @@ A new file's name: in a file prompt (`C-x C-f`, the new files of `C-c l M`) `RET
 the selected candidate, and a new name selects an existing file it matches: `rect.h`
 selects `rectangle.h`. Type the name, then `M-RET`: that takes the text as typed (D-275).
 
+Emacs's safety copies stay out of your projects (D-276): auto-saves (`#a.cc#`) go to
+`~/.emacs.d/auto-saves/`, backups (`a.cc~`) to `~/.emacs.d/backups/`, and the lock
+files that say another Emacs edits a file (`.#a.cc`) to `~/.emacs.d/locks/`, each
+named by the file's whole path. `M-x recover-file` finds an auto-save there.
+
 `C-c p f` and `M-o` list the project's files on every call, with `fd` (installed with
 the system packages; Emacs does not start without it): a git project with its
 submodules, tracked and untracked files, not the ignored ones, each file once.

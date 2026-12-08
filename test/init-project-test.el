@@ -20,6 +20,53 @@
   (should (eq (emacs-cpp-search-program-check 'grep) 'grep))
   (should-error (emacs-cpp-search-program-check 'emacs-cpp-no-such-program)))
 
+(ert-deftest init-project-file-state-out-of-the-project ()
+  "D-276: a project file's auto-save file, backup and lock file are named in their
+folders under the Emacs directory, by the file's whole path; the folders exist;
+lock files stay on."
+  (init-test--load)
+  (pcase-let* ((`(,auto-saves ,backups ,locks) emacs-cpp-file-state-dirs)
+               (file "/work/p/src/main.cc"))
+    (dolist (dir emacs-cpp-file-state-dirs)
+      (should (file-in-directory-p dir user-emacs-directory))
+      (should (file-directory-p dir)))
+    (should create-lockfiles)
+    (let ((auto-save (with-temp-buffer
+                       (setq buffer-file-name file)
+                       (prog1 (make-auto-save-file-name)
+                         (setq buffer-file-name nil)))))
+      (should (file-in-directory-p auto-save auto-saves))
+      (should (string-search "work!p!src!main.cc" auto-save)))
+    (let ((backup (make-backup-file-name file)))
+      (should (file-in-directory-p backup backups))
+      (should (string-search "work!p!src!main.cc" backup)))
+    (let ((lock (make-lock-file-name file)))
+      (should (file-in-directory-p lock locks))
+      (should (string-search "work!p!src!main.cc" lock))))
+  ;; Written: an edited, auto-saved buffer leaves nothing beside its file.
+  (let* ((dir (file-name-as-directory (file-truename (make-temp-file "emacs-cpp-state" t))))
+         (file (expand-file-name "a.cc" dir))
+         buffer)
+    (unwind-protect
+        (progn
+          (write-region "int a;\n" nil file)
+          (setq buffer (find-file-noselect file))
+          (with-current-buffer buffer
+            (auto-save-mode 1)               ; off in batch Emacs, on interactively
+            (goto-char (point-max))
+            (insert "int b;\n")
+            (do-auto-save t t)
+            (should (file-in-directory-p buffer-auto-save-file-name
+                                         (nth 0 emacs-cpp-file-state-dirs)))
+            (should (file-exists-p buffer-auto-save-file-name))
+            (should (file-locked-p file))
+            (should (file-symlink-p (make-lock-file-name file))))
+          (should (equal (directory-files dir nil "\\`[^.]\\|\\`\\.[^.]") '("a.cc"))))
+      (when (buffer-live-p buffer)
+        (with-current-buffer buffer (set-buffer-modified-p nil))
+        (kill-buffer buffer))
+      (delete-directory dir t))))
+
 (ert-deftest init-project-search-keys ()
   "D-135: `C-c p s r' is consult's ripgrep; `C-c p s a' (ag.el, not vendored) is
 unbound."

@@ -35,6 +35,27 @@ Signal an error naming the executable otherwise (D-081)."
         auto-revert-avoid-polling emacs-cpp-default-auto-revert-use-notify)
   (setq-default global-auto-revert-ignore-buffer #'emacs-cpp-reverter-covers-p))
 
+;; Built in: auto-save files (`#a.cc#'), backups (`a.cc~') and lock files (`.#a.cc')
+;; go to folders under the Emacs directory, none beside the project's files, where git
+;; and magit listed them as untracked (D-276, T-268).  Lock files stay on: Emacs still
+;; says when another Emacs edits the same file.  Each name is the file's whole path
+;; (the `t' of a transform; backups do it themselves), so two `main.cc' never meet.
+;; The folders are made here: a missing one fails the write.
+(defconst emacs-cpp-file-state-dirs
+  (mapcar (lambda (name) (expand-file-name name user-emacs-directory))
+          '("auto-saves/" "backups/" "locks/"))
+  "Folders of auto-save files, backups and lock files, in that order (D-276).")
+
+(use-package files
+  :custom
+  (auto-save-file-name-transforms `((".*" ,(nth 0 emacs-cpp-file-state-dirs) t)))
+  (backup-directory-alist `(("." . ,(nth 1 emacs-cpp-file-state-dirs))))
+  (lock-file-name-transforms `((".*" ,(nth 2 emacs-cpp-file-state-dirs) t)))
+  (create-lockfiles t)
+  :config
+  (dolist (dir emacs-cpp-file-state-dirs)
+    (make-directory dir t)))
+
 ;; Built in: textual searches run the platform's program (D-081, D-055), also
 ;; `C-c p ?', whose search goes through it with patches/projectile/0001 (D-069).
 (use-package xref

@@ -7433,4 +7433,6 @@ cite D-nnn; Makefile/justfile default target = help.
   directory (`auto-save-file-name-transforms`, `backup-directory-alist`,
   `lock-file-name-transforms`), none beside the project's files; lock files stay on.
   Case against: a lock outside the file's folder is not seen by another machine's Emacs
-  on a shared disk (not the owner's setup, UNVERIFIED).
+  on a shared disk (not the owner's setup, UNVERIFIED). Built 2026-12-08 (T-268):
+  a `files` form in `lisp/init-project.el`, the folders `auto-saves/`, `backups/`,
+  `locks/` made at startup.
