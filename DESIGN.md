@@ -3675,7 +3675,7 @@ findings, rows T-259 - T-269.
 | id | status | what it walks | test copies and config |
 |---|---|---|---|
 | W-1 | waits on T-259, T-260 | finding your way: definitions, references, hierarchies, other file, breadcrumb, treemacs, `M-o`, search, embark, clicks | `scripts/walkthrough-copy.sh W-1 /tmp/walk-W-1` |
-| W-2 | waits on T-259, T-261 - T-266, T-269 | changing code: completion, snippets, rename, code actions, clang-tidy fixes, clang-move, namespaces, formatting, flymake, `C-c l R` | `scripts/walkthrough-copy.sh W-2 /tmp/walk-W-2` |
+| W-2 | waits on T-259, T-261 - T-266, T-270 | changing code: completion, snippets, rename, code actions, clang-tidy fixes, clang-move, namespaces, formatting, flymake, `C-c l R` | `scripts/walkthrough-copy.sh W-2 /tmp/walk-W-2` |
 | W-3 | waits on T-259 | build, test, debug: presets, configure, build, test, `next-error`, the CTest commands, dape, the tool bar | `scripts/walkthrough-copy.sh W-3 /tmp/walk-W-3` |
 | W-4 | waits on T-259, T-263, T-267 | git and files changed on disk: magit, diff-hl, blame, smerge, the reverter, `make doctor` | `scripts/walkthrough-copy.sh W-4 /tmp/walk-W-4` |
 | W-5 | waits on T-259 | Python and writing: ty, cells, Markdown to PDF, pdf-tools | `scripts/walkthrough-copy.sh W-5 /tmp/walk-W-5` |
@@ -3924,12 +3924,14 @@ The copy is not configured: the walk does it.
   platform, a dry run, restoring a backup, shell or Emacs Lisp. Findings in; O-130.
 
 ## Open questions ledger (LIVING)
-- O-141 (OPEN 2026-12-08; T-254, DESIGN 8.2): how one CMake target is picked and built.
+- O-141 (RESOLVED 2026-12-08 with D-272: (a); owner: "(a) Picker C-c p c b"; T-254,
+  DESIGN 8.2): how one CMake target is picked and built.
   Options (a) - (d) with their cases against are in DESIGN 8.2: (a) `C-c p c b`, a picker;
   (b) a remembered target `C-c p c c` builds; (c) (a) plus `C-c p c B`, the current file's
   targets; (d) target names completed inside `C-c p c c`'s prompt.
   Recommended: (a); (c) when RMO's mains are built from their own buffer often.
-- O-140 (OPEN 2026-12-08; T-253's rehearsal, 0189, F21; T-268): Emacs writes auto-save
+- O-140 (RESOLVED 2026-12-08 with D-276: (c); owner: "(c) Folders, locks kept"; 0189, F21;
+  T-268): Emacs writes auto-save
   files (`#circle.cc#`), backups (`circle.cc~`) and lock links (`.#circle.cc`) beside
   the file; the config sets none of `auto-save-file-name-transforms`,
   `backup-directory-alist` or `lock-file-name-transforms`. In W-4's copy
@@ -3944,7 +3946,8 @@ The copy is not configured: the walk does it.
   Against: a lock outside the file's folder is not seen by another machine's Emacs on a
   shared disk (not the owner's setup, UNVERIFIED).
   Recommended: (c).
-- O-139 (OPEN 2026-12-08; T-253's rehearsal, 0189, F14; T-269): in a file prompt,
+- O-139 (OPEN 2026-12-08, docs ruled meanwhile: D-275; owner: "Docs for now, keep O-139
+  open"; 0189, F14; T-269): in a file prompt,
   `RET` takes the first candidate; a new name that a candidate matches is lost
   (`rect.h` took `rectangle.h`, `src/rect.cc` took `rect_impl.cc`), `M-RET` submits
   the typed name; no doc names it. Which style matched is UNVERIFIED (the in-word gaps of
@@ -3958,7 +3961,8 @@ The copy is not configured: the walk does it.
   (c) no in-word gaps in file prompts (literal, regexp, initialism only). Against: D-141's
   mid-word matches go from `C-x C-f`; whether that alone frees `rect.h` is UNVERIFIED.
   Recommended: (a).
-- O-138 (OPEN 2026-12-08; T-253's rehearsal, 0189, F17; T-265): when every declaration of
+- O-138 (RESOLVED 2026-12-08 with D-274: (c); owner: "(c) Patch clang-move"; 0189, F17;
+  T-270): when every declaration of
   the old header moves, clang-move moves the whole files (`Move.cpp` 924 - 929): the old
   header and source are left empty, no `#include` of the new header is written despite
   `-old_depend_on_new`, and their includers stop compiling (3 files in W-2's copy). The
@@ -3975,7 +3979,8 @@ The copy is not configured: the walk does it.
   (d) docs name the limit, the command warns when the old header is empty afterwards.
   Against: the build is broken before the warning is read.
   Recommended: (a).
-- O-137 (OPEN 2026-12-08; T-253's rehearsal, 0189, F2; T-260; D-271): walkthrough copies
+- O-137 (RESOLVED 2026-12-08 with D-273: (a); owner: "(a) Under HOME"; 0189, F2; T-260;
+  D-271): walkthrough copies
   under `/tmp` on the Mac mix two spellings: CMake and `start.sh` say `/tmp/...`,
   projectile's root is its true name `/private/tmp/...`. Seen: "... and ... are the same
   file" messages, a breadcrumb `project/./././.../src/main.cc : main` (W-1 job 14), a
@@ -7239,6 +7244,11 @@ existing `~/.emacs` shadows `~/.emacs.d/init.el`); `custom-file` lives outside t
 | D-269 | 2026-12-07 | O-136 (b): a header above a changed file answers navigation from the parse until its shard is rewritten | 7 | O-136, owner, T-247 |
 | D-270 | 2026-12-08 | the standard's 2.24.0 held at 2.21.0 as 2.23.0 was (D-226): its checker still does not compile under macOS awk; the handoff rewritten | Conventions | owner, T-173, T-169, D-226 |
 | D-271 | 2026-12-08 | walkthrough copies written outside the repository, in a directory the owner names (else a new one under TMPDIR), never deleted by the script | Walkthroughs | owner (plan 8), T-252, D-266 |
+| D-272 | 2026-12-08 | O-141 (a): `C-c p c b` picks one target of the active preset from the file API and builds it | 8.2 | O-141, owner, T-254 |
+| D-273 | 2026-12-08 | O-137 (a): a walkthrough copy's default folder is under HOME (`~/walk-W-n`), no link on either machine; supersedes D-271's TMPDIR default | Walkthroughs | O-137, owner, T-260 |
+| D-274 | 2026-12-08 | O-138 (a clang-move patch): a whole-file move with `-old_depend_on_new` keeps the old header with an include of the new one | 7 | O-138, owner, T-270, D-097 |
+| D-275 | 2026-12-08 | O-139 docs for now: README, MANUAL and CHEATSHEET name `M-RET` for a new file name; O-139 stays open | 12 | O-139, owner, T-259, T-269 |
+| D-276 | 2026-12-08 | O-140 (c): auto-saves, backups and lock files go to folders under `~/.emacs.d/`, locks kept | 12 | O-140, owner, T-268 |
 
 ## Parity verdicts (from RESEARCH_*.md)
 Per row in section 1 (D-126). From research: refactorings, `RESEARCH_refactoring.md`
@@ -7307,3 +7317,32 @@ cite D-nnn; Makefile/justfile default target = help.
   (D-266). Its HOME holds only the configuration's two links and a `custom.el` with the
   patched clangd when installed; nothing of the owner's is copied. Case against: copies
   pile up under `/tmp` until removed or rebooted away (0.5 MB each, 1.8 MB once built).
+- DECIDED D-272 (owner 2026-12-08: "(a) Picker C-c p c b" for O-141; T-254, DESIGN 8.2):
+  `C-c p c b` offers the active preset's targets from CMake's file API (D-056), their
+  types shown, the last pick first, and builds the pick with `cmake --build DIR --target
+  NAME` in a compilation buffer from the project root, the project's buffers saved first
+  as `C-c p c c` does. `C-c p c c` and the tool bar's Build button keep building the whole
+  preset. Case against: one more key to learn.
+- DECIDED D-273 (owner 2026-12-08: "(a) Under HOME" for O-137; T-260, journal 0189 F2):
+  `scripts/walkthrough-copy.sh W-n` without DIR writes the copy to `~/walk-W-n` (refused
+  when it exists with files); no folder on either machine reaches it through a link, so
+  CMake, clangd, projectile and Emacs spell it one way. Supersedes D-271's default (a
+  `mktemp -d` under TMPDIR); D-271's refusals and "deletes nothing" stand. Case against:
+  copies stay in the home folder until the owner removes them; G DATA's on-access scan
+  covers it (UNVERIFIED for a copy this small).
+- DECIDED D-274 (owner 2026-12-08: "(c) Patch clang-move" for O-138; T-270, journal 0189
+  F17): clang-move is built from the patched LLVM tree in `packaging/` (as clang-change-
+  namespace, D-097), with a patch that keeps the old header, holding an `#include` of the
+  new one, when every declaration moves and `-old_depend_on_new` is given; `C-c l M` uses
+  that build. Case against: one more patched LLVM tool to build on both machines, and an
+  upstream report to write.
+- DECIDED D-275 (owner 2026-12-08: "Docs for now, keep O-139 open"; T-259, T-269): README,
+  MANUAL and CHEATSHEET say that in a file prompt `RET` takes the selected candidate and
+  `M-RET` the name as typed, for a new file; the prompts' behaviour is unchanged while
+  O-139 stays open. Case against: the trap stays for whoever has not read it.
+- DECIDED D-276 (owner 2026-12-08: "(c) Folders, locks kept" for O-140; T-268, journal 0189
+  F21): auto-save files, backups and lock files are written to folders under the Emacs
+  directory (`auto-save-file-name-transforms`, `backup-directory-alist`,
+  `lock-file-name-transforms`), none beside the project's files; lock files stay on.
+  Case against: a lock outside the file's folder is not seen by another machine's Emacs
+  on a shared disk (not the owner's setup, UNVERIFIED).
