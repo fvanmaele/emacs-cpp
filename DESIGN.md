@@ -65,7 +65,9 @@ gaps named; "PROPOSED" had stood unchanged since 2026-10-07.
   buffer, `next-error`. Gap: no GoogleTest runner tree, no test at point (R:
   RESEARCH_test_runner, O-90). DECIDED D-005, D-035.
 - Debugger, breakpoints -> dape over DAP: `gdb -i dap` (gdb 17) or `lldb-dap`. Gap: no
-  memory view parity (R). DECIDED D-002.
+  memory view parity (R) SUPERSEDED 2026-12-08: dape's memory and disassembly views work
+  under lldb-dap on `C-x C-a m` / `C-x C-a M` (RESEARCH_cpp_checks 1; gdb UNVERIFIED);
+  no doc names them. DECIDED D-002.
 - Git -> magit (installed), diff-hl gutter, magit-blame, smerge for conflicts. Gap: none
   of note. DECIDED D-042 (diff-hl), magit as installed (D-006); shipped in v0.4.
 
@@ -3931,7 +3933,8 @@ The copy is not configured: the walk does it.
   files (`#circle.cc#`), backups (`circle.cc~`) and lock links (`.#circle.cc`) beside
   the file; the config sets none of `auto-save-file-name-transforms`,
   `backup-directory-alist` or `lock-file-name-transforms`. In W-4's copy
-  `src/#rect_impl.cc#` showed as untracked in magit and `git status`. Options:
+  `src/#rect_impl.cc#` showed as untracked in magit and `git status`. RMO-drafts holds three
+  (`src/#main.cc#`, two `#RESEARCH_*.md#` in its root; listing 2026-12-08). Options:
   (a) auto-saves and backups into `~/.emacs.d/` folders, lock files off
   (`create-lockfiles` nil). Against: two Emacs sessions editing one file no longer
   warn each other.
