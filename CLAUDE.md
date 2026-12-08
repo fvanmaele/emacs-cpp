@@ -202,7 +202,10 @@ a file outside the root's true name to auto-revert (D-268, T-235, 0187); S29's c
 3 like for like had failed (+7.7 ms), a folder pre-filter keeps it (T-251, at most
 +2.6 ms); S20 `shipped` PASS on the Mac; Arch's link forms in H-52 and H-55.
 2026-12-08: the standard at 2.24.0.1 (D-281, T-173, T-169, 0196): `docs-check` green,
-settings in `standard.toml`, nothing asked at a plan's end (rule 26).
+settings in `standard.toml`, nothing asked at a plan's end (rule 26). O-142 ruled (a), the
+reverter's question in the minibuffer (D-282, T-274 open); clang-change-namespace patch
+0002 (T-273, 0197; installs in H-59), nested definitions next (T-277); `d` compares with
+the file, not an auto-save (T-275).
 
 2026-10-20: review of 5a23316 folded in (0084): MIT license (D-122), the Arch clangd
 followed pacman's LLVM through `make clangd` (D-123, T-111; superseded by D-207), match
@@ -488,7 +491,7 @@ Answer from the docs, not from memory; a miss means re-read, not edit.
 - New logic ships with tests. `make test` before committing code, on the machine at
   hand, Arch or the Mac (D-058). Docs-only commits skip it. Test in the profile you
   ship. `make test` runs in a temporary HOME; `REAL_HOME=1` uses the real one (D-104).
-- The suite runs in 141 s on the Mac (298 tests, 2026-12-08; 82 - 97 s at 282 tests)
+- The suite runs in 138 s on the Mac (299 tests, 2026-12-08; 82 - 97 s at 282 tests)
   and leaves nothing: its HOME and its own TMPDIR are removed at exit (D-222). A Mac
   that sleeps on battery stretches it to hours and fails the debugger tests'
   time limits: `caffeinate -i make test`.
