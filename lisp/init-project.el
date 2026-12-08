@@ -78,7 +78,10 @@ its per-submodule pass is off, so without fd the submodules' files would vanish.
   ;; C-x C-a C-t (init-debug).
   (keymap-set projectile-command-map "c n" #'emacs-cpp-ctest-run-test)
   (keymap-set projectile-command-map "c f" #'emacs-cpp-ctest-run-file-tests)
-  (keymap-set projectile-command-map "c F" #'emacs-cpp-ctest-rerun-failed))
+  (keymap-set projectile-command-map "c F" #'emacs-cpp-ctest-rerun-failed)
+  ;; Beside C-c p c c, one target of the active preset, picked from CMake's file
+  ;; API (D-272, DESIGN 8.2).
+  (keymap-set projectile-command-map "c b" #'emacs-cpp-presets-build-target))
 
 (defcustom emacs-cpp-tree-follow-project t
   "Non-nil: the tree switches to the project of the selected buffer (D-029).

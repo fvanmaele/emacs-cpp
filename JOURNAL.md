@@ -44,6 +44,7 @@ A teaching + decision log that runs alongside `git log`. Two jobs:
 | 0187 | 2026-12-08 | T-235, T-251: the reverter finds a buffer by one normalized key, with a folder pre-filter | T-235, T-251, S29, S20 | D-268 |
 | 0188 | 2026-12-08 | T-252: walkthrough groups W-1 - W-5 and their copy maker | T-252 | D-271 |
 | 0189 | 2026-12-08 | T-253: walkthroughs W-1 - W-5 rehearsed, 19 findings, rows T-259 - T-269 | T-253 | D-271, O-137 - O-140 |
+| 0190 | 2026-12-08 | T-254: `C-c p c b` builds one target of the active preset, picked by name | T-254 | D-272 |
 | 0184 | 2026-12-07 | S29: PASS, the reverter and the names it never matches (8 of 11 forms missed today) | T-195, S29 | O-135 |
 | 0183 | 2026-12-07 | T-230: breakpoints through a link, measured on the Mac | T-230 | O-134 |
 | 0182 | 2026-12-07 | CTest's tests one at a time: by name, the file's, the failed, debug one | T-168, T-230 | D-261 |

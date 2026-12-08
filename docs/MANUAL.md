@@ -451,8 +451,15 @@ Open a file that already has the project's style, then:
  pick preset ---> configure    ---> build        ---> next / previous error
  (debug, ...)     cmake --preset     cmake --build      jumps to the source line
 ```
-`C-c p c t` runs the tests (`ctest`). The command is shown before it runs: add
-`--target main` to build one target. All of these work from any file of the project.
+`C-c p c t` runs the tests (`ctest`). The command is shown before it runs, to be
+edited. All of these work from any file of the project.
+
+One target: `C-c p c b` asks for a target of the active preset by name, its type
+beside it (executable, static library, ...), the last one built first, and builds only
+that one (`cmake --build build/debug --target NAME`), the project's changed files saved
+first. The names come from CMake's file API, so the preset must have been configured
+with `C-c p c o` once; before that it is refused with that fix. `C-c p c c` and the
+tool bar's Build button still build every target.
 
 One test at a time: `C-c p c n` asks for a test by name and runs only that one;
 `C-c p c f` runs the tests whose program is built from the current file (CMake's list

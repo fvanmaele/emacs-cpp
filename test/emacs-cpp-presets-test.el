@@ -358,5 +358,75 @@ a file not yet saved and a listed source are not; a changed database is re-read.
   (let ((project-find-functions nil))
     (should-error (emacs-cpp-presets-compile-command) :type 'user-error)))
 
+(defconst emacs-cpp-presets-test--file-api
+  (expand-file-name "fixtures/file-api/cmake-4.3"
+                    (file-name-directory (or load-file-name buffer-file-name)))
+  "A CMake 4.3 file API reply: executables b_x, main, plain; shared library s.")
+
+(ert-deftest emacs-cpp-presets-build-target ()
+  "D-272: `C-c p c b' offers the file API's targets with their types, the last
+pick first, and builds the one picked from the root, the project's buffers saved."
+  (emacs-cpp-presets-test--with-project
+      `(("CMakePresets.json" . ,emacs-cpp-presets-test--presets))
+    (let ((project-find-functions (list (lambda (_dir) (cons 'transient root))))
+          (default-directory (expand-file-name "src/" root))
+          (dir (expand-file-name "build/debug" root)))
+      ;; No reply: refused naming the configure command; the query is written.
+      (should (string-match-p "configure the preset"
+                              (cadr (should-error
+                                     (call-interactively #'emacs-cpp-presets-build-target)
+                                     :type 'user-error))))
+      (should (file-exists-p (expand-file-name ".cmake/api/v1/query/codemodel-v2" dir)))
+      (let ((reply (expand-file-name ".cmake/api/v1/reply/" dir)))
+        (make-directory reply t)
+        (dolist (file (directory-files emacs-cpp-presets-test--file-api t "\\.json\\'"))
+          (copy-file file reply)))
+      (should (equal (emacs-cpp-presets-build-target-command "build/my debug" "b_x")
+                     "cmake --build build/my\\ debug --target b_x"))
+      (require 'compile)                  ; the command loads it; mocked below
+      (let (offered default prompt run saved)
+        (cl-letf (((symbol-function 'completing-read)
+                   (lambda (text collection &rest args)
+                     (setq prompt text offered collection default (nth 4 args))
+                     "s"))
+                  ((symbol-function 'save-some-buffers)
+                   (lambda (_arg predicate) (setq saved predicate)))
+                  ((symbol-function 'compile)
+                   (lambda (command &rest _) (setq run (list default-directory command)))))
+          (let ((emacs-cpp-presets--target-history '("gone" "plain")))
+            (call-interactively #'emacs-cpp-presets-build-target))
+          (should (string-prefix-p "Build target in " prompt))
+          (should (equal (all-completions "" offered) '("b_x" "main" "plain" "s")))
+          (let ((annotate (completion-metadata-get (completion-metadata "" offered nil)
+                                                   'annotation-function)))
+            (should (equal (string-trim (funcall annotate "s")) "shared library"))
+            (should (equal (string-trim (funcall annotate "main")) "executable")))
+          ;; The last pick that still exists is the default.
+          (should (equal default "plain"))
+          (should (equal run (list root "cmake --build build/debug --target s")))
+          ;; Saved: the project's file buffers, no other.
+          (with-temp-buffer
+            (setq buffer-file-name (expand-file-name "src/a.cc" root))
+            (should (funcall saved))
+            (setq buffer-file-name (expand-file-name "elsewhere.cc"
+                                                     temporary-file-directory))
+            (should-not (funcall saved))
+            (setq buffer-file-name nil)))
+        ;; A reply without targets.
+        (let ((reply (expand-file-name ".cmake/api/v1/reply" dir)))
+          (dolist (file (directory-files reply t "\\`index-"))
+            (delete-file file))
+          (write-region "{\"objects\": [{\"kind\": \"codemodel\", \"version\": {\"major\": 2,
+  \"minor\": 7}, \"jsonFile\": \"codemodel-v2-x.json\"}]}" nil
+                        (expand-file-name "index-2026-01-01T00-00-00-0000.json" reply))
+          (write-region "{\"paths\": {\"source\": \".\"}, \"configurations\":
+  [{\"name\": \"Debug\", \"targets\": []}]}" nil
+                        (expand-file-name "codemodel-v2-x.json" reply))
+          (should (string-match-p "has no target"
+                                  (cadr (should-error
+                                         (call-interactively
+                                          #'emacs-cpp-presets-build-target)
+                                         :type 'user-error)))))))))
+
 (provide 'emacs-cpp-presets-test)
 ;;; emacs-cpp-presets-test.el ends here

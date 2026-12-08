@@ -27,6 +27,13 @@ unbound."
   (should (eq (keymap-lookup projectile-command-map "s r") #'consult-ripgrep))
   (should-not (keymap-lookup projectile-command-map "s a")))
 
+(ert-deftest init-project-build-target-key ()
+  "D-272: `C-c p c b' builds one target; `C-c p c c' still builds the preset."
+  (init-test--load)
+  (should (eq (keymap-lookup projectile-command-map "c b")
+              #'emacs-cpp-presets-build-target))
+  (should (eq (keymap-lookup projectile-command-map "c c") #'projectile-compile-project)))
+
 (ert-deftest init-project-find-references-searches-project-files ()
   "patches/projectile/0001: `C-c p ?' finds SYMBOL in the files projectile lists."
   (init-test--load)

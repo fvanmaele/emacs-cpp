@@ -60,7 +60,8 @@ gaps named; "PROPOSED" had stood unchanged since 2026-10-07.
 - CMake editing -> `cmake-mode` shipped by the system `cmake` package. Gap: no target
   completion. DECIDED D-013.
 - CMake profiles / toolchains -> `CMakePresets.json` via projectile
-  (`projectile-enable-cmake-presets`). Gap: no target picker UI. DECIDED D-005.
+  (`projectile-enable-cmake-presets`). Gap: no target picker UI (SUPERSEDED 2026-12-08:
+  `C-c p c b`, D-272). DECIDED D-005.
 - Build / run / test -> projectile configure / compile / test / run -> `compile`
   buffer, `next-error`. Gap: no GoogleTest runner tree, no test at point (R:
   RESEARCH_test_runner, O-90). DECIDED D-005, D-035.
@@ -2006,7 +2007,7 @@ the commands work on CTest's tests, never a framework's.
   check on a copy of RMO on the Mac (list, a file's test, a run, rerun failed, a debug
   session stopping at a breakpoint).
 
-### 8.2 Build one target (T-254, proposed 2026-12-08, O-141)
+### 8.2 Build one target (T-254, O-141; (a) built 2026-12-08, D-272, 0190)
 Today `C-c p c c` builds the whole preset (`cmake --build DIR`, D-035); one target means
 typing `--target NAME` at its prompt, from memory (the feature map's "no target picker
 UI"). The file API's targets are already read (`emacs-cpp-presets-targets`, D-056) by the

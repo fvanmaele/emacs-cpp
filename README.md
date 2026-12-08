@@ -162,11 +162,11 @@ missing.
 - **`set(CMAKE_CXX_EXTENSIONS OFF)`** in the project, so every compile command carries
   `-std=`. Without it eglot refuses to start (D-011, D-018).
 - **A configure with `C-c p c o`** before `gdb-preset` or `lldb-preset` can list the
-  programs: it asks CMake's file API for its target list first (D-056). Any generator
-  works.
+  programs, or `C-c p c b` the targets to build one: it asks CMake's file API for its
+  target list first (D-056, D-272). Any generator works.
 
 Configure once with `C-c p c o` (or `cmake --preset <name>`, which serves clangd but
-not the debug presets), then open a source file.
+not the debug presets or `C-c p c b`), then open a source file.
 
 #### Writing a CMakePresets.json
 Presets file version 6 needs CMake 3.25 or newer (Arch and MacPorts ship newer).
@@ -339,7 +339,7 @@ Load order is the contract: a module may only use modules loaded before it (DESI
 | `lisp/emacs-cpp-review.el` | `C-c l R`: an agent's review as Flymake diagnostics (D-224) |
 | `lisp/init-go-to-anything.el` | `M-o`: buffers, files, symbols in one prompt (D-099) |
 | `lisp/init-cpp.el` | `c++-ts-mode`, clangd, breadcrumb, its `C-c l` keys |
-| `lisp/emacs-cpp-presets.el` | presets: active preset, clangd command, build commands |
+| `lisp/emacs-cpp-presets.el` | presets: active preset, clangd command, build commands, one target (D-272) |
 | `lisp/emacs-cpp-ctest.el` | ctest's tests one at a time: by name, the file's, the failed; debug one (D-261) |
 | `lisp/init-cmake.el` | `cmake-mode` from the system cmake package |
 | `lisp/init-debug.el` | dape, `gdb-preset`, `lldb-preset`, breakpoints in the fringe |

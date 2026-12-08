@@ -153,6 +153,7 @@ narrow keys (`M-o`, `C-x b`, `M-g i` ...), `<` shows them after 0.2 seconds (D-0
 | `C-c p m`           | menu of all projectile commands, grouped                               |
 | `C-c l P`           | choose the active CMake preset (clangd restarts with its build dir)    |
 | `C-c p c c`         | build the active preset (`cmake --build build/debug`), from any buffer |
+| `C-c p c b`         | build one target, picked by name (`cmake --build ... --target`)        |
 | `C-c p c o` / `c t` | configure / test the active preset (`cmake --preset`, `ctest`)         |
 | `C-c p c n` / `c f` | run one test, picked by name / the current file's tests (`ctest -R`)   |
 | `C-c p c F`         | run again the tests that failed last time (`ctest --rerun-failed`)     |

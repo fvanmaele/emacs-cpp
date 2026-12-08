@@ -541,6 +541,68 @@ prompt to build one target."
   (pcase-let ((`(,_root ,_name ,dir) (emacs-cpp-presets--current)))
     (concat "cmake --build " (shell-quote-argument dir))))
 
+(defvar compilation-ask-about-save)     ; compile.el, loaded by the command
+
+(defvar emacs-cpp-presets--target-history nil
+  "Targets built by name with `emacs-cpp-presets-build-target', the last first.")
+
+(defun emacs-cpp-presets-build-target-command (dir target)
+  "Return the command building TARGET in build directory DIR (D-272).
+DIR is relative to the project root, where the command runs, as in
+`emacs-cpp-presets-compile-command'."
+  (concat "cmake --build " (shell-quote-argument dir)
+          " --target " (shell-quote-argument target)))
+
+(defun emacs-cpp-presets-read-target (dir)
+  "Ask for a target of build directory DIR (absolute) by name; return the name.
+The candidates are the targets of CMake's file API (`emacs-cpp-presets-targets'),
+in its order, each annotated with its type; the default is the last target
+picked that still exists."
+  (let* ((types (mapcar (lambda (target)
+                          (cons (alist-get 'name target)
+                                (replace-regexp-in-string
+                                 "_" " " (downcase (alist-get 'type target)))))
+                        (cdr (emacs-cpp-presets-targets dir))))
+         (names (or (mapcar #'car types)
+                    (user-error "emacs-cpp: %s has no target" dir)))
+         (width (+ 2 (apply #'max (mapcar #'string-width names))))
+         (name (completing-read
+                (format "Build target in %s: " (abbreviate-file-name dir))
+                (lambda (string predicate action)
+                  (if (eq action 'metadata)
+                      `(metadata
+                        (category . emacs-cpp-cmake-target)
+                        (annotation-function
+                         . ,(lambda (name)
+                              (concat (make-string (max 1 (- width (string-width name)))
+                                                   ?\s)
+                                      (propertize (cdr (assoc name types))
+                                                  'face 'completions-annotations)))))
+                    (complete-with-action action names string predicate)))
+                nil t nil 'emacs-cpp-presets--target-history
+                (seq-find (lambda (old) (member old names))
+                          emacs-cpp-presets--target-history))))
+    (unless (member name names)
+      (user-error "emacs-cpp: no target picked"))
+    name))
+
+(defun emacs-cpp-presets-build-target (target)
+  "Build TARGET of the active preset, picked by name from CMake's file API (D-272).
+Runs `cmake --build DIR --target TARGET' in a compilation buffer from the
+project root, the project's modified buffers saved first as `C-c p c c' saves
+them.  `C-c p c c' and the tool bar's Build button keep building every target."
+  (interactive
+   (pcase-let ((`(,root ,_name ,dir) (emacs-cpp-presets--current)))
+     (list (emacs-cpp-presets-read-target (expand-file-name dir root)))))
+  (require 'compile)
+  (pcase-let ((`(,root ,_name ,dir) (emacs-cpp-presets--current)))
+    (save-some-buffers (not compilation-ask-about-save)
+                       (lambda ()
+                         (and buffer-file-name
+                              (file-in-directory-p buffer-file-name root))))
+    (let ((default-directory root))
+      (compile (emacs-cpp-presets-build-target-command dir target)))))
+
 (defun emacs-cpp-presets-test-command ()
   "Return the command running the active preset's tests, for projectile (D-035)."
   (pcase-let ((`(,_root ,_name ,dir) (emacs-cpp-presets--current)))
