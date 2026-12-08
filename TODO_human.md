@@ -17,8 +17,9 @@ bench service's plan) is not an item.
 
 ## Run now
 - **H-56** (2026-12-08; walkthrough W-1, rule 38; rehearsed 2026-12-08, journal 0189, its
-  rows done) Walk W-1, finding your way, on the Mac, about an hour. Pass: every job done without
-  the session's help, every write reads back right, and you are not annoyed.
+  rows done) Walk W-1, finding your way, on the Mac, about an hour. Pass: every job
+  done without the session's help, every write reads back right, and you are not
+  annoyed.
   1. In a terminal, run:
      `cd ~/source/repos/emacs-cpp && sh scripts/walkthrough-copy.sh W-1`
      Then `Enter`. It ends naming `/Users/.../walk-W-1`.
@@ -33,9 +34,9 @@ bench service's plan) is not an item.
   you saw) and what annoyed you.
 
 - **H-57** (2026-12-08; walkthrough W-3, rule 38; rehearsed 2026-12-08, journal 0189, its
-  rows done) Walk W-3, build, test and debug, on the Mac, about an hour. Pass: every job done without
-  the session's help, every write reads back right, and you are not annoyed. The copy is not
-  configured: jobs 1 - 3 do it.
+  rows done) Walk W-3, build, test and debug, on the Mac, about an hour. Pass: every job
+  done without the session's help, every write reads back right, and you are not
+  annoyed. The copy is not configured: jobs 1 - 3 do it.
   1. In a terminal, run:
      `cd ~/source/repos/emacs-cpp && sh scripts/walkthrough-copy.sh W-3`
      Then `Enter`. It ends naming `/Users/.../walk-W-3`.

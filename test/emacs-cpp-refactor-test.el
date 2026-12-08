@@ -19,7 +19,8 @@
 (defmacro emacs-cpp-refactor-test--with-project (&rest body)
   "Run BODY in a temporary preset project bound to `root', with stubbed tools.
 `ran' holds (DIRECTORY ARGUMENTS) of each `compilation-start', the command line
-split back into its arguments; the stub calls `compilation-process-setup-function'
+split back into its arguments by sh (`split-string-shell-command' drops the text
+before a quoted `|'); the stub calls `compilation-process-setup-function'
 in its buffer, as `compilation-start' does before the process starts."
   (declare (indent 0))
   `(let* ((root (file-name-as-directory (file-truename (make-temp-file "emacs-cpp-ref" t))))
@@ -50,7 +51,9 @@ in its buffer, as `compilation-start' does before the process starts."
            (should (eql 0 (call-process "git" nil nil nil "init" "-q")))
            (cl-letf (((symbol-function 'compilation-start)
                       (lambda (command &rest _)
-                        (push (list default-directory (split-string-shell-command command))
+                        (push (list default-directory
+                                    (process-lines "sh" "-c" (concat "printf '%s\\n' "
+                                                                     command)))
                               ran)
                         (with-current-buffer (get-buffer-create " *emacs-cpp-refactor-test*")
                           (funcall compilation-process-setup-function)
@@ -99,6 +102,91 @@ header including the new one."
                                            (concat root "include/geom/b.h")
                                            (concat root "src/b.cc"))
                   :type 'user-error)))
+
+(defmacro emacs-cpp-refactor-test--with-link (link &rest body)
+  "Run BODY with LINK bound to a new symbolic link to `root', with a final slash."
+  (declare (indent 1))
+  `(let ((,link (file-name-as-directory (make-temp-name
+                                         (expand-file-name "emacs-cpp-link"
+                                                           temporary-file-directory)))))
+     (make-symbolic-link (directory-file-name root) (directory-file-name ,link))
+     (unwind-protect (progn ,@body)
+       (delete-file (directory-file-name ,link)))))
+
+(ert-deftest emacs-cpp-refactor-move-through-a-link ()
+  "D-277: files named through a link go to clang-move by true name, which it
+compares; the closing message names the new source relative to the root."
+  (init-test--load)
+  (emacs-cpp-refactor-test--with-project
+    (emacs-cpp-refactor-test--with-link link
+      (let ((default-directory link)
+            note)
+        (emacs-cpp-refactor-move "Foo" (concat link "include/geom/a.h")
+                                 (concat link "src/a.cc")
+                                 (concat link "include/geom/b.h")
+                                 (concat link "src/b.cc"))
+        (pcase-let ((`(,dir ,args) (car ran)))
+          (should (equal dir (concat root "include/")))
+          (should (member (concat "-old_header=" root "include/geom/a.h") args))
+          (should (member (concat "-old_cc=" root "src/a.cc") args))
+          (should (member "-new_header=geom/b.h" args))
+          (should (member (concat "-new_cc=" root "src/b.cc") args))
+          (should (equal (car (last args)) (concat root "src/a.cc"))))
+        (cl-letf (((symbol-function 'message)
+                   (lambda (format &rest args) (setq note (apply #'format format args)))))
+          (with-current-buffer " *emacs-cpp-refactor-test*"
+            (run-hook-with-args 'compilation-finish-functions (current-buffer) "exit\n")))
+        (should (equal note "Moved Foo; add src/b.cc to its target in CMakeLists.txt"))
+        (kill-buffer " *emacs-cpp-refactor-test*")))))
+
+(ert-deftest emacs-cpp-refactor-root-spellings ()
+  "D-277: the root as given, its true name, and the database's spelling, once each."
+  (init-test--load)
+  (emacs-cpp-refactor-test--with-project
+    (emacs-cpp-refactor-test--with-link link
+      (should (equal (emacs-cpp-refactor--root-spellings root (list (concat root "src/a.cc")))
+                     (list (directory-file-name root))))
+      (should (equal (emacs-cpp-refactor--root-spellings
+                      root (list (concat link "src/a.cc") (concat link "src/b.cc")
+                                 "/nonexistent/x.cc"))
+                     (list (directory-file-name root) (directory-file-name link))))
+      (should (equal (emacs-cpp-refactor--root-spellings link nil)
+                     (list (directory-file-name link) (directory-file-name root)))))))
+
+(ert-deftest emacs-cpp-refactor-change-namespace-through-a-link ()
+  "D-277: a database that spells the root through a link: the file pattern names
+that spelling too, so the tool changes the project's files."
+  (init-test--load)
+  (emacs-cpp-refactor-test--with-project
+    (emacs-cpp-refactor-test--with-link link
+      (write-region (format "[{\"directory\": %S, \"file\": \"src/a.cc\",
+  \"command\": \"c++ -std=c++20 -c src/a.cc\"}]" link)
+                    nil (expand-file-name "build/debug/compile_commands.json" root))
+      (let ((buffer (emacs-cpp-refactor-change-namespace "geom" "shapes")))
+        (should (member (concat "-file_pattern=^("
+                                (emacs-cpp-refactor--ere-quote (directory-file-name root))
+                                "|"
+                                (emacs-cpp-refactor--ere-quote (directory-file-name link))
+                                ")/")
+                        (cadr (car ran))))
+        (with-current-buffer buffer
+          (run-hook-with-args 'compilation-finish-functions buffer "interrupt\n"))
+        (kill-buffer buffer)))))
+
+(ert-deftest emacs-cpp-refactor-revert-through-a-link ()
+  "D-277: a buffer visiting a project file through a link is reverted too."
+  (init-test--load)
+  (emacs-cpp-refactor-test--with-project
+    (emacs-cpp-refactor-test--with-link link
+      (let ((buffer (find-file-noselect (concat link "src/a.cc"))))
+        (unwind-protect
+            (progn
+              (sleep-for 1.1)          ; a modification time the buffer has not seen
+              (write-region "int changed;\n" nil (concat root "src/a.cc"))
+              (emacs-cpp-refactor--revert root)
+              (should (equal (with-current-buffer buffer (buffer-string))
+                             "int changed;\n")))
+          (kill-buffer buffer))))))
 
 (ert-deftest emacs-cpp-refactor-missing-tool ()
   "D-094: a tool not in the platform's directory is refused by name."

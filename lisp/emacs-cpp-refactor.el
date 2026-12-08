@@ -22,6 +22,7 @@
 (require 'compile)
 (require 'cl-lib)
 (require 'grep)
+(require 'seq)
 (require 'xref)
 (require 'emacs-cpp-checks)
 
@@ -58,14 +59,40 @@ SOURCES are the files its compilation database lists."
                                                 :array-type 'list)))))
 
 (defun emacs-cpp-refactor--revert (root)
-  "Revert the buffers of files under ROOT changed on disk and not modified here."
-  (dolist (buffer (buffer-list))
-    (with-current-buffer buffer
-      (when (and buffer-file-name
-                 (string-prefix-p root buffer-file-name)
-                 (not (buffer-modified-p))
-                 (not (verify-visited-file-modtime buffer)))
-        (revert-buffer t t t)))))
+  "Revert the buffers of files under ROOT changed on disk and not modified here.
+Under ROOT by true name: a buffer opened through a link to the project is one of
+its buffers too (D-277)."
+  (let ((true-root (file-name-as-directory (file-truename root))))
+    (dolist (buffer (buffer-list))
+      (with-current-buffer buffer
+        (when (and buffer-file-name
+                   (not (buffer-modified-p))
+                   (not (verify-visited-file-modtime buffer))
+                   (string-prefix-p true-root (file-truename buffer-file-name)))
+          (revert-buffer t t t))))))
+
+(defun emacs-cpp-refactor--root-spellings (root sources)
+  "Return the spellings of ROOT: as given, its true name, and as SOURCES spell it.
+SOURCES are the database's absolute files; a source spells ROOT as the directory
+above it whose true name is ROOT's (CMake on macOS writes /tmp for /private/tmp,
+D-266).  Each without a final slash, none twice (D-277)."
+  (let* ((true-root (directory-file-name (file-truename root)))
+         (spellings (delete-dups (list (directory-file-name root) true-root)))
+         (seen (make-hash-table :test #'equal)))
+    (dolist (source sources)
+      (unless (seq-some (lambda (spelling) (string-prefix-p (concat spelling "/") source))
+                        spellings)
+        (let ((dir (directory-file-name (file-name-directory source)))
+              found)
+          (while (and dir (not found) (not (gethash dir seen)))
+            (puthash dir t seen)
+            (if (equal (file-truename dir) true-root)
+                (setq found dir)
+              (let ((parent (directory-file-name (file-name-directory dir))))
+                (setq dir (unless (equal parent dir) parent)))))
+          (when found
+            (setq spellings (append spellings (list found)))))))
+    spellings))
 
 (defun emacs-cpp-refactor--run (root arguments &optional directory note then)
   "Run the shell-quoted ARGUMENTS in a compilation buffer, from DIRECTORY or ROOT.
@@ -125,7 +152,8 @@ NAMES is comma-separated, qualified as needed (\"Foo,ns::Bar\"); the new files
 are created when missing (clang-move, D-094).  The new header is #included like
 the old one (relative to the same directory), and the old header #includes the
 new one, so the code using the classes keeps compiling.  The new source must
-still be added to the build (CMakeLists.txt); a message says so."
+still be added to the build (CMakeLists.txt); a message says so.  The files go
+to clang-move by true name, as it compares them (D-277)."
   (interactive
    (let* ((names (read-string "Classes to move (Foo,ns::Bar): " (thing-at-point 'symbol t)))
           (old-header (read-file-name "From header: " nil nil t))
@@ -133,21 +161,25 @@ still be added to the build (CMakeLists.txt); a message says so."
           (new-header (read-file-name "To header: "))
           (new-cc (read-file-name "To source: ")))
      (list names old-header old-cc new-header new-cc)))
+  ;; clang-move resolves the directories of the files it parses and compares those
+  ;; with its arguments as given: a link in an argument matches nothing (Move.cpp
+  ;; 73 - 108), so every path goes by true name, the new ones too.
   (pcase-let* ((`(,root ,build ,_sources) (emacs-cpp-refactor--project))
-               (old-header (expand-file-name old-header))
-               (old-cc (expand-file-name old-cc))
+               (old-header (file-truename (expand-file-name old-header)))
+               (old-cc (file-truename (expand-file-name old-cc)))
+               (new-header (file-truename (expand-file-name new-header)))
+               (new-cc (file-truename (expand-file-name new-cc)))
                (include-root (emacs-cpp-refactor--include-root old-header old-cc)))
     (emacs-cpp-refactor--run
      root
      `(,(emacs-cpp-refactor--tool "clang-move") ,(concat "-names=" names)
        ,(concat "-old_header=" old-header) ,(concat "-old_cc=" old-cc)
-       ,(concat "-new_header=" (file-relative-name (expand-file-name new-header)
-                                                   include-root))
-       ,(concat "-new_cc=" (expand-file-name new-cc))
+       ,(concat "-new_header=" (file-relative-name new-header include-root))
+       ,(concat "-new_cc=" new-cc)
        "-old_depend_on_new" "-p" ,build ,old-cc)
      include-root
      (format "Moved %s; add %s to its target in CMakeLists.txt" names
-             (file-relative-name (expand-file-name new-cc) root)))))
+             (file-relative-name new-cc (file-truename root))))))
 
 ;;;; Renaming a namespace (D-097)
 
@@ -264,8 +296,8 @@ an editable list (`emacs-cpp-refactor--namespace-uses')."
       (user-error "emacs-cpp: %S is not a namespace name (a or a::b)" name)))
   (pcase-let* ((program (emacs-cpp-refactor--change-namespace-program))
                (`(,root ,build ,sources) (emacs-cpp-refactor--project))
-               (roots (delete-dups (list (directory-file-name root)
-                                         (directory-file-name (file-truename root)))))
+               ;; The tool matches the pattern against the database's spelling.
+               (roots (emacs-cpp-refactor--root-spellings root sources))
                (list (expand-file-name emacs-cpp-refactor-namespace-sources-file build))
                (buffer
                 ;; The list is written once an earlier run in the buffer is gone:

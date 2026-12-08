@@ -651,6 +651,21 @@ Known defects: none yet (nothing built).
   leaves the file there. Built 2026-12-07 (T-201): `emacs-cpp-change-namespace.rsp`, each
   source in double quotes, its backslashes and double quotes escaped (LLVM's GNU
   tokenizer, checked with clang 23).
+- DECIDED D-277 (owner 2026-12-08: "All, in order" for the walkthrough rows, T-264's
+  done when among them; journal 0189 F10, F11, F15): under a project root reached
+  through a link, each refactor command passes paths in the spelling its tool compares.
+  `C-c l M` gives clang-move every file by true name: the tool makes its arguments
+  absolute without resolving links but resolves the directories of the files it parses
+  (`Move.cpp` 73 - 108), so a linked spelling matched nothing and nothing moved. `C-c l
+  N`'s `-file_pattern` names the root as given, its true name and the database's
+  spelling of it (CMake on macOS writes `/tmp` for `/private/tmp`, D-266), which the
+  tool matches against. Both commands revert the project's buffers by true name, and
+  `C-c l M`'s closing message names the new source relative to the root's true name.
+  Case against: a third spelling only the buffers use (neither the database's nor the
+  true name) is still not in the pattern; the tool never sees it. Built 2026-12-08
+  (T-264, journal 0191): `emacs-cpp-refactor--root-spellings`; W-2 job 12 passes on a
+  `/tmp` copy; job 11 then crashed the patched tool, which the pattern had hidden
+  (T-273).
 - DECIDED D-026 (owner 2026-10-08, after S8 PASS): the config keeps clangd and can run
   the patched clangd that answers navigation from its index (O-11):
   `emacs-cpp-clangd-program` nil = system clangd; a path = that program with
@@ -3676,7 +3691,7 @@ findings, rows T-259 - T-269.
 | id | status | what it walks | test copies and config |
 |---|---|---|---|
 | W-1 | walking H-56 | finding your way: definitions, references, hierarchies, other file, breadcrumb, treemacs, `M-o`, search, embark, clicks | `scripts/walkthrough-copy.sh W-1` (`~/walk-W-1`, D-273) |
-| W-2 | waits on T-264 - T-266, T-270 | changing code: completion, snippets, rename, code actions, clang-tidy fixes, clang-move, namespaces, formatting, flymake, `C-c l R` | `scripts/walkthrough-copy.sh W-2` (`~/walk-W-2`, D-273) |
+| W-2 | waits on T-264 - T-266, T-270, T-273 | changing code: completion, snippets, rename, code actions, clang-tidy fixes, clang-move, namespaces, formatting, flymake, `C-c l R` | `scripts/walkthrough-copy.sh W-2` (`~/walk-W-2`, D-273) |
 | W-3 | walking H-57 | build, test, debug: presets, configure, build, test, `next-error`, the CTest commands, dape, the tool bar | `scripts/walkthrough-copy.sh W-3` (`~/walk-W-3`, D-273) |
 | W-4 | waits on T-267 | git and files changed on disk: magit, diff-hl, blame, smerge, the reverter, `make doctor` | `scripts/walkthrough-copy.sh W-4` (`~/walk-W-4`, D-273) |
 | W-5 | walking H-58 | Python and writing: ty, cells, Markdown to PDF, pdf-tools | `scripts/walkthrough-copy.sh W-5` (`~/walk-W-5`, D-273) |
@@ -7261,6 +7276,7 @@ existing `~/.emacs` shadows `~/.emacs.d/init.el`); `custom-file` lives outside t
 | D-274 | 2026-12-08 | O-138 (a clang-move patch): a whole-file move with `-old_depend_on_new` keeps the old header with an include of the new one | 7 | O-138, owner, T-270, D-097 |
 | D-275 | 2026-12-08 | O-139 docs for now: README, MANUAL and CHEATSHEET name `M-RET` for a new file name; O-139 stays open | 12 | O-139, owner, T-259, T-269 |
 | D-276 | 2026-12-08 | O-140 (c): auto-saves, backups and lock files go to folders under `~/.emacs.d/`, locks kept | 12 | O-140, owner, T-268 |
+| D-277 | 2026-12-08 | refactor commands under a linked root: clang-move gets true names, `C-c l N`'s pattern every spelling of the root, buffers reverted by true name | 6 | owner ("All, in order"), T-264, journal 0191 |
 
 ## Parity verdicts (from RESEARCH_*.md)
 Per row in section 1 (D-126). From research: refactorings, `RESEARCH_refactoring.md`
