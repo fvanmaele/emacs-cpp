@@ -123,7 +123,8 @@ the keys that can follow.
 | `C-w` / `M-w` / `C-y` | cut / copy / paste |
 | `M-y` | paste from the list of earlier cuts |
 | `C-k` | cut to the end of the line |
-| `M-;` | comment or uncomment the line or selection |
+| `C-x C-;` | comment or uncomment the line, or the selected lines |
+| `M-;` | comment or uncomment the selection; without one, a comment at the line's end |
 | `M-%` | replace, asking at each match (`y` / `n`, `!` all, `q` stop) |
 | `C-u C-SPC` | back to the previous position in this buffer |
 

@@ -3756,7 +3756,8 @@ Each group starts with two steps, `W-n` and `n` being the group's:
    (`.dir-locals.el`).
 9. The parameter names (`radius:`) show in `geo::Circle>(1.0)` from the start; `C-c l I`
    hides them; again shows them.
-10. `M-;` on a line - commented; again - uncommented.
+10. `C-x C-;` on a line - commented; again - uncommented; `M-;` there - `//` at its end;
+    `C-/` takes it back.
 11. In `src/total.cc`, `C-c l N`, old `geo::util`, new `geo::calc` - the sources and
     `total.h` change; a list shows the `util::` uses left; `C-x s !` saves; `C-c p c c`
     builds without errors.

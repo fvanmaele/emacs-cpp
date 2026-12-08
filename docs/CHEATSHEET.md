@@ -39,7 +39,8 @@ part to jump (D-043).
 | `C-c l a`                               | fixes and refactorings clangd offers here             |
 | `C-c l f`                               | clang-format the region, or the file without a region |
 | `C-c l I`                               | hide / show inlay hints (parameter names, types)      |
-| `M-;`                                   | comment / uncomment the region or line                |
+| `C-x C-;`                               | comment / uncomment the line or the selected lines    |
+| `M-;`                                   | comment / uncomment the region; else `//` at line end |
 | `M-i`                                   | indent by hand one step (`c-ts-indent-offset`, D-066) |
 | `C-x TAB` then `S-<right>` / `S-<left>` | move the selected lines one step right / left         |
 | `C-c l T`                               | clang-tidy's fixes, whole project (asks the checks)   |
