@@ -3624,14 +3624,15 @@ Groups of features the owner walks by hand in about an hour each, on test copies
 standard's rule 38, 2.21.0). Status: `waits on T-nnn, ...` / `ready` / `walking H-n` /
 `passed YYYY-MM-DD` / `failed YYYY-MM-DD, waits on T-nnn, ...`. Each group's jobs ("do X -
 you should see Y") and its pass line go below the table. Groups written 2026-12-08 (T-252,
-the owner: "1 first"; journal 0188).
+the owner: "1 first"; journal 0188). Rehearsed 2026-12-08 (T-253, journal 0189): 19
+findings, rows T-259 - T-269.
 | id | status | what it walks | test copies and config |
 |---|---|---|---|
-| W-1 | waits on T-253 | finding your way: definitions, references, hierarchies, other file, breadcrumb, treemacs, `M-o`, search, embark, clicks | `scripts/walkthrough-copy.sh W-1 /tmp/walk-W-1` |
-| W-2 | waits on T-253 | changing code: completion, snippets, rename, code actions, clang-tidy fixes, clang-move, namespaces, formatting, flymake, `C-c l R` | `scripts/walkthrough-copy.sh W-2 /tmp/walk-W-2` |
-| W-3 | waits on T-253 | build, test, debug: presets, configure, build, test, `next-error`, the CTest commands, dape, the tool bar | `scripts/walkthrough-copy.sh W-3 /tmp/walk-W-3` |
-| W-4 | waits on T-253 | git and files changed on disk: magit, diff-hl, blame, smerge, the reverter, `make doctor` | `scripts/walkthrough-copy.sh W-4 /tmp/walk-W-4` |
-| W-5 | waits on T-253 | Python and writing: ty, cells, Markdown to PDF, pdf-tools | `scripts/walkthrough-copy.sh W-5 /tmp/walk-W-5` |
+| W-1 | waits on T-259, T-260 | finding your way: definitions, references, hierarchies, other file, breadcrumb, treemacs, `M-o`, search, embark, clicks | `scripts/walkthrough-copy.sh W-1 /tmp/walk-W-1` |
+| W-2 | waits on T-259, T-261 - T-266, T-269 | changing code: completion, snippets, rename, code actions, clang-tidy fixes, clang-move, namespaces, formatting, flymake, `C-c l R` | `scripts/walkthrough-copy.sh W-2 /tmp/walk-W-2` |
+| W-3 | waits on T-259 | build, test, debug: presets, configure, build, test, `next-error`, the CTest commands, dape, the tool bar | `scripts/walkthrough-copy.sh W-3 /tmp/walk-W-3` |
+| W-4 | waits on T-259, T-263, T-267 | git and files changed on disk: magit, diff-hl, blame, smerge, the reverter, `make doctor` | `scripts/walkthrough-copy.sh W-4 /tmp/walk-W-4` |
+| W-5 | waits on T-259 | Python and writing: ty, cells, Markdown to PDF, pdf-tools | `scripts/walkthrough-copy.sh W-5 /tmp/walk-W-5` |
 
 Each group runs on its own copy (T-252): `scripts/walkthrough-copy.sh W-n DIR` writes a
 HOME whose `.emacs.d` links this repository's `init.el` and `early-init.el` (README step
@@ -3877,6 +3878,65 @@ The copy is not configured: the walk does it.
   platform, a dry run, restoring a backup, shell or Emacs Lisp. Findings in; O-130.
 
 ## Open questions ledger (LIVING)
+- O-140 (OPEN 2026-12-08; T-253's rehearsal, 0189, F21; T-268): Emacs writes auto-save
+  files (`#circle.cc#`), backups (`circle.cc~`) and lock links (`.#circle.cc`) beside
+  the file; the config sets none of `auto-save-file-name-transforms`,
+  `backup-directory-alist` or `lock-file-name-transforms`. In W-4's copy
+  `src/#rect_impl.cc#` showed as untracked in magit and `git status`. Options:
+  (a) auto-saves and backups into `~/.emacs.d/` folders, lock files off
+  (`create-lockfiles` nil). Against: two Emacs sessions editing one file no longer
+  warn each other.
+  (b) Emacs's defaults, each project's `.gitignore` names the three forms. Against: every
+  project needs the lines; magit, fswatch and the reverter still see the files.
+  (c) (a) with lock files kept, in a `~/.emacs.d/` folder (`lock-file-name-transforms`).
+  Against: a lock outside the file's folder is not seen by another machine's Emacs on a
+  shared disk (not the owner's setup, UNVERIFIED).
+  Recommended: (c).
+- O-139 (OPEN 2026-12-08; T-253's rehearsal, 0189, F14; T-269): in a file prompt,
+  `RET` takes the first candidate; a new name that a candidate matches is lost
+  (`rect.h` took `rectangle.h`, `src/rect.cc` took `rect_impl.cc`), `M-RET` submits
+  the typed name; no doc names it. Which style matched is UNVERIFIED (the in-word gaps of
+  D-141 likely). Options:
+  (a) file prompts preselect the typed input (vertico's `vertico-preselect` `prompt`
+  for the `file` category): `RET` takes what was typed unless a candidate was moved to.
+  Against: `RET` after a partial name ("rect" for `rectangle.h`) opens a new file
+  `rect`; `TAB` or `C-n` first becomes the habit there.
+  (b) docs only: README, MANUAL and CHEATSHEET name `M-RET`. Against: the trap stays;
+  in `C-c l M` it emptied a header (F13).
+  (c) no in-word gaps in file prompts (literal, regexp, initialism only). Against: D-141's
+  mid-word matches go from `C-x C-f`; whether that alone frees `rect.h` is UNVERIFIED.
+  Recommended: (a).
+- O-138 (OPEN 2026-12-08; T-253's rehearsal, 0189, F17; T-265): when every declaration of
+  the old header moves, clang-move moves the whole files (`Move.cpp` 924 - 929): the old
+  header and source are left empty, no `#include` of the new header is written despite
+  `-old_depend_on_new`, and their includers stop compiling (3 files in W-2's copy). The
+  command's docstring promises they keep compiling. Options:
+  (a) the command refuses before running when the names cover every declaration of the
+  old header (clang-move's `-dump_decls`), and says to rename the files instead.
+  Against: moving a header's only class to new files becomes a rename by hand.
+  (b) after the move the command writes `#include "<new header>"` into the emptied old
+  header. Against: logic around clang-move's behaviour in this repository, never the
+  recommended kind; the empty old source stays.
+  (c) a clang-move patch in `packaging/` (as D-097 patched clang-change-namespace):
+  `-old_depend_on_new` keeps the old header with the include. Against: one more patched
+  LLVM tool to build on both machines, and its upstream report.
+  (d) docs name the limit, the command warns when the old header is empty afterwards.
+  Against: the build is broken before the warning is read.
+  Recommended: (a).
+- O-137 (OPEN 2026-12-08; T-253's rehearsal, 0189, F2; T-260; D-271): walkthrough copies
+  under `/tmp` on the Mac mix two spellings: CMake and `start.sh` say `/tmp/...`,
+  projectile's root is its true name `/private/tmp/...`. Seen: "... and ... are the same
+  file" messages, a breadcrumb `project/./././.../src/main.cc : main` (W-1 job 14), a
+  `../../../tmp/...` path in `C-c l M`'s message and dape's "Launched" line. The owner's
+  projects (`~/source/repos`, `~/CLionProjects`) are not under a link. Options:
+  (a) the script's default DIR is under HOME (`~/walk-W-n`), no link on either machine.
+  Against: copies in the home folder until the owner removes them; G DATA's on-access
+  scan covers it (slower first opens, UNVERIFIED for a copy this small).
+  (b) copies stay in `/tmp`; the config learns one spelling for a root reached through a
+  link. Against: config work for a case the owner's projects do not have today.
+  (c) copies in `/private/tmp` spelled so, without CMake's mapping. Against: CMake writes
+  `/tmp` anyway (D-271's reason), so the mix stays.
+  Recommended: (a).
 - O-136 (RESOLVED 2026-12-07 with D-269: (b); owner: "(b) Exact"; review 0185 N#3,
   reproduced by two probes against 23.1.7-1; D-217, D-262, T-179): after a start that
   finds a header changed on disk, a header that
