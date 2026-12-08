@@ -146,6 +146,44 @@ defaults to `file'), so inserted braces follow the project's indentation (T-261)
        ;; One argument: a value starting with `-' would be read as an option.
        ,@(unless (string-empty-p checks) (list (concat "-checks=" checks)))))))
 
+(defun emacs-cpp-refactor--declarations (tool build old-header old-cc include-root)
+  "Return the qualified names clang-move TOOL finds in OLD-HEADER (`-dump_decls').
+OLD-CC is a source of BUILD's database that includes it; run from INCLUDE-ROOT.
+A failed run is an error that shows the tool's own message."
+  (let ((errors (make-temp-file "emacs-cpp-clang-move")))
+    (unwind-protect
+        (with-temp-buffer
+          (let* ((default-directory include-root)
+                 (status (call-process tool nil (list t errors) nil
+                                       (concat "-old_header=" old-header)
+                                       (concat "-old_cc=" old-cc)
+                                       "-dump_decls" "-p" build old-cc)))
+            (unless (eql status 0)
+              (user-error "emacs-cpp: clang-move -dump_decls exited %s on %s: %s" status
+                          old-header (with-temp-buffer
+                                       (insert-file-contents errors)
+                                       (string-trim (buffer-string)))))
+            (goto-char (point-min))
+            (mapcar (lambda (declaration) (alist-get 'DeclarationName declaration))
+                    (json-parse-buffer :object-type 'alist :array-type 'list))))
+      (delete-file errors))))
+
+(defun emacs-cpp-refactor--check-move (names declarations old-header old-cc new-header
+                                             new-cc)
+  "Refuse a move that would move nothing or overwrite a file it moves from (T-265).
+NAMES is the comma-separated list asked for, DECLARATIONS what clang-move finds in
+OLD-HEADER; the four files are true names."
+  (let ((old (list old-header old-cc)))
+    (when (or (member new-header old) (member new-cc old) (equal new-header new-cc))
+      (user-error "emacs-cpp: the new header and source must be new files, not %s or %s"
+                  (file-name-nondirectory old-header) (file-name-nondirectory old-cc))))
+  (dolist (name (split-string names "," t "[ \t]+"))
+    (unless (member (string-remove-prefix "::" name) declarations)
+      (user-error (concat "emacs-cpp: clang-move finds no %s in %s (it wants qualified "
+                          "names); there: %s")
+                  name (file-name-nondirectory old-header)
+                  (if declarations (string-join declarations ", ") "nothing")))))
+
 (defun emacs-cpp-refactor-move (names old-header old-cc new-header new-cc)
   "Move the classes NAMES from OLD-HEADER / OLD-CC to NEW-HEADER / NEW-CC.
 NAMES is comma-separated, qualified as needed (\"Foo,ns::Bar\"); the new files
@@ -153,9 +191,12 @@ are created when missing (clang-move, D-094).  The new header is #included like
 the old one (relative to the same directory), and the old header #includes the
 new one, so the code using the classes keeps compiling.  The new source must
 still be added to the build (CMakeLists.txt); a message says so.  The files go
-to clang-move by true name, as it compares them (D-277)."
+to clang-move by true name, as it compares them (D-277).  Refused before it runs:
+a name clang-move does not find in OLD-HEADER, and a new file that is one of the
+old ones (T-265).  The new files are formatted by the project's .clang-format."
   (interactive
-   (let* ((names (read-string "Classes to move (Foo,ns::Bar): " (thing-at-point 'symbol t)))
+   (let* ((names (read-string "Classes to move, qualified (ns::Foo,ns::Bar): "
+                              (thing-at-point 'symbol t)))
           (old-header (read-file-name "From header: " nil nil t))
           (old-cc (read-file-name "From source: " nil nil t))
           (new-header (read-file-name "To header: "))
@@ -169,14 +210,19 @@ to clang-move by true name, as it compares them (D-277)."
                (old-cc (file-truename (expand-file-name old-cc)))
                (new-header (file-truename (expand-file-name new-header)))
                (new-cc (file-truename (expand-file-name new-cc)))
-               (include-root (emacs-cpp-refactor--include-root old-header old-cc)))
+               (include-root (emacs-cpp-refactor--include-root old-header old-cc))
+               (tool (emacs-cpp-refactor--tool "clang-move")))
+    (emacs-cpp-refactor--check-move
+     names (emacs-cpp-refactor--declarations tool build old-header old-cc include-root)
+     old-header old-cc new-header new-cc)
     (emacs-cpp-refactor--run
      root
-     `(,(emacs-cpp-refactor--tool "clang-move") ,(concat "-names=" names)
+     `(,tool ,(concat "-names=" names)
        ,(concat "-old_header=" old-header) ,(concat "-old_cc=" old-cc)
        ,(concat "-new_header=" (file-relative-name new-header include-root))
        ,(concat "-new_cc=" new-cc)
-       "-old_depend_on_new" "-p" ,build ,old-cc)
+       ;; The new files in the project's style (clang-move's default is llvm).
+       "-old_depend_on_new" "-style=file" "-p" ,build ,old-cc)
      include-root
      (format "Moved %s; add %s to its target in CMakeLists.txt" names
              (file-relative-name new-cc (file-truename root))))))

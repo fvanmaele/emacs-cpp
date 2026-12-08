@@ -666,6 +666,15 @@ Known defects: none yet (nothing built).
   (T-264, journal 0191): `emacs-cpp-refactor--root-spellings`; W-2 job 12 passes on a
   `/tmp` copy; job 11 then crashed the patched tool, which the pattern had hidden
   (T-273).
+- DECIDED D-278 (owner 2026-12-08: "All, in order" for the walkthrough rows, T-265's
+  done when among them; journal 0189 F12, F13, F16): `C-c l M` refuses, before it runs,
+  a class name clang-move does not find in the old header (the names its `-dump_decls`
+  lists, qualified: `geo::Rectangle`, never `Rectangle`, which the tool qualifies as
+  `::Rectangle` and so matches nowhere, `Move.cpp` 559), naming the ones it finds; and
+  a new header or source that is one of the old files or each other. The new files are
+  written in the project's style (`-style=file`; clang-move's default is `llvm`). Case
+  against: one more clang-move run (about a second) before each move. Built 2026-12-08
+  (T-265, journal 0192). A whole-file move still empties the old files (F17): T-270.
 - DECIDED D-026 (owner 2026-10-08, after S8 PASS): the config keeps clangd and can run
   the patched clangd that answers navigation from its index (O-11):
   `emacs-cpp-clangd-program` nil = system clangd; a path = that program with
@@ -3691,7 +3700,7 @@ findings, rows T-259 - T-269.
 | id | status | what it walks | test copies and config |
 |---|---|---|---|
 | W-1 | walking H-56 | finding your way: definitions, references, hierarchies, other file, breadcrumb, treemacs, `M-o`, search, embark, clicks | `scripts/walkthrough-copy.sh W-1` (`~/walk-W-1`, D-273) |
-| W-2 | waits on T-264 - T-266, T-270, T-273 | changing code: completion, snippets, rename, code actions, clang-tidy fixes, clang-move, namespaces, formatting, flymake, `C-c l R` | `scripts/walkthrough-copy.sh W-2` (`~/walk-W-2`, D-273) |
+| W-2 | waits on T-264, T-266, T-270, T-273 | changing code: completion, snippets, rename, code actions, clang-tidy fixes, clang-move, namespaces, formatting, flymake, `C-c l R` | `scripts/walkthrough-copy.sh W-2` (`~/walk-W-2`, D-273) |
 | W-3 | walking H-57 | build, test, debug: presets, configure, build, test, `next-error`, the CTest commands, dape, the tool bar | `scripts/walkthrough-copy.sh W-3` (`~/walk-W-3`, D-273) |
 | W-4 | waits on T-267 | git and files changed on disk: magit, diff-hl, blame, smerge, the reverter, `make doctor` | `scripts/walkthrough-copy.sh W-4` (`~/walk-W-4`, D-273) |
 | W-5 | walking H-58 | Python and writing: ty, cells, Markdown to PDF, pdf-tools | `scripts/walkthrough-copy.sh W-5` (`~/walk-W-5`, D-273) |
@@ -7277,6 +7286,7 @@ existing `~/.emacs` shadows `~/.emacs.d/init.el`); `custom-file` lives outside t
 | D-275 | 2026-12-08 | O-139 docs for now: README, MANUAL and CHEATSHEET name `M-RET` for a new file name; O-139 stays open | 12 | O-139, owner, T-259, T-269 |
 | D-276 | 2026-12-08 | O-140 (c): auto-saves, backups and lock files go to folders under `~/.emacs.d/`, locks kept | 12 | O-140, owner, T-268 |
 | D-277 | 2026-12-08 | refactor commands under a linked root: clang-move gets true names, `C-c l N`'s pattern every spelling of the root, buffers reverted by true name | 6 | owner ("All, in order"), T-264, journal 0191 |
+| D-278 | 2026-12-08 | `C-c l M` refuses names clang-move does not find and new files equal to old ones; new files in `-style=file` | 6 | owner ("All, in order"), T-265, journal 0192 |
 
 ## Parity verdicts (from RESEARCH_*.md)
 Per row in section 1 (D-126). From research: refactorings, `RESEARCH_refactoring.md`

@@ -46,6 +46,7 @@ A teaching + decision log that runs alongside `git log`. Two jobs:
 | 0189 | 2026-12-08 | T-253: walkthroughs W-1 - W-5 rehearsed, 19 findings, rows T-259 - T-269 | T-253 | D-271, O-137 - O-140 |
 | 0190 | 2026-12-08 | T-254: `C-c p c b` builds one target of the active preset, picked by name | T-254 | D-272 |
 | 0191 | 2026-12-08 | T-264: refactor commands pass paths in the spelling their tools compare; a clang-change-namespace crash found (T-273) | T-264 | D-277 |
+| 0192 | 2026-12-08 | T-265: `C-c l M` refuses what moves nothing or overwrites an old file; new files in the project's style | T-265 | D-278 |
 | 0184 | 2026-12-07 | S29: PASS, the reverter and the names it never matches (8 of 11 forms missed today) | T-195, S29 | O-135 |
 | 0183 | 2026-12-07 | T-230: breakpoints through a link, measured on the Mac | T-230 | O-134 |
 | 0182 | 2026-12-07 | CTest's tests one at a time: by name, the file's, the failed, debug one | T-168, T-230 | D-261 |

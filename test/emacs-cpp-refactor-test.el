@@ -35,7 +35,17 @@ in its buffer, as `compilation-start' does before the process starts."
            (dolist (tool '("run-clang-tidy" "clang-tidy" "clang-apply-replacements"
                            "clang-move" "clang-change-namespace"))
              (let ((file (expand-file-name tool tools)))
-               (write-region "#!/bin/sh\n" nil file)
+               ;; clang-move answers -dump_decls with one class, geom::Foo.
+               (write-region (if (equal tool "clang-move")
+                                 "#!/bin/sh
+for a; do
+  if [ \"$a\" = -dump_decls ]; then
+    echo '[{\"DeclarationName\": \"geom::Foo\", \"DeclarationType\": \"Class\"}]'
+  fi
+done
+"
+                               "#!/bin/sh\n")
+                             nil file)
                (set-file-modes file #o755)))
            (make-directory (expand-file-name "build/debug" root) t)
            (make-directory (expand-file-name "include/geom" root) t)
@@ -87,17 +97,18 @@ in its buffer, as `compilation-start' does before the process starts."
 header including the new one."
   (init-test--load)
   (emacs-cpp-refactor-test--with-project
-    (emacs-cpp-refactor-move "Foo" (concat root "include/geom/a.h") (concat root "src/a.cc")
+    (emacs-cpp-refactor-move "geom::Foo" (concat root "include/geom/a.h") (concat root "src/a.cc")
                              (concat root "include/geom/b.h") (concat root "src/b.cc"))
     (pcase-let ((`(,dir ,args) (car ran)))
       (should (equal dir (concat root "include/")))
-      (should (member "-names=Foo" args))
+      (should (member "-names=geom::Foo" args))
+      (should (member "-style=file" args))
       (should (member "-new_header=geom/b.h" args))
       (should (member (concat "-old_cc=" root "src/a.cc") args))
       (should (member "-old_depend_on_new" args)))
     ;; A source that does not include the header is refused.
     (write-region "int x;\n" nil (expand-file-name "src/a.cc" root))
-    (should-error (emacs-cpp-refactor-move "Foo" (concat root "include/geom/a.h")
+    (should-error (emacs-cpp-refactor-move "geom::Foo" (concat root "include/geom/a.h")
                                            (concat root "src/a.cc")
                                            (concat root "include/geom/b.h")
                                            (concat root "src/b.cc"))
@@ -121,7 +132,7 @@ compares; the closing message names the new source relative to the root."
     (emacs-cpp-refactor-test--with-link link
       (let ((default-directory link)
             note)
-        (emacs-cpp-refactor-move "Foo" (concat link "include/geom/a.h")
+        (emacs-cpp-refactor-move "geom::Foo" (concat link "include/geom/a.h")
                                  (concat link "src/a.cc")
                                  (concat link "include/geom/b.h")
                                  (concat link "src/b.cc"))
@@ -136,7 +147,7 @@ compares; the closing message names the new source relative to the root."
                    (lambda (format &rest args) (setq note (apply #'format format args)))))
           (with-current-buffer " *emacs-cpp-refactor-test*"
             (run-hook-with-args 'compilation-finish-functions (current-buffer) "exit\n")))
-        (should (equal note "Moved Foo; add src/b.cc to its target in CMakeLists.txt"))
+        (should (equal note "Moved geom::Foo; add src/b.cc to its target in CMakeLists.txt"))
         (kill-buffer " *emacs-cpp-refactor-test*")))))
 
 (ert-deftest emacs-cpp-refactor-root-spellings ()
@@ -188,12 +199,42 @@ that spelling too, so the tool changes the project's files."
                              "int changed;\n")))
           (kill-buffer buffer))))))
 
+(ert-deftest emacs-cpp-refactor-move-refusals ()
+  "T-265: a name clang-move does not find (an unqualified one among them) and a
+new file that is an old one are refused before anything runs."
+  (init-test--load)
+  (emacs-cpp-refactor-test--with-project
+    (let ((header (concat root "include/geom/a.h"))
+          (source (concat root "src/a.cc")))
+      (dolist (names '("Foo" "geom::Bar" "geom::Foo,Bar"))
+        (should (string-match-p
+                 "finds no .* in a.h (it wants qualified names); there: geom::Foo"
+                 (cadr (should-error (emacs-cpp-refactor-move
+                                      names header source
+                                      (concat root "include/geom/b.h")
+                                      (concat root "src/b.cc"))
+                                     :type 'user-error)))))
+      (dolist (new (list (list header (concat root "src/b.cc"))
+                         (list (concat root "include/geom/b.h") source)
+                         (list (concat root "include/geom/b.h")
+                               (concat root "include/geom/b.h"))))
+        (should (string-match-p "must be new files"
+                                (cadr (should-error
+                                       (apply #'emacs-cpp-refactor-move
+                                              "geom::Foo" header source new)
+                                       :type 'user-error)))))
+      ;; "::geom::Foo" names the same class.
+      (emacs-cpp-refactor-move "::geom::Foo" header source
+                               (concat root "include/geom/b.h") (concat root "src/b.cc"))
+      (should (member "-names=::geom::Foo" (cadr (car ran))))
+      (should (length= ran 1)))))
+
 (ert-deftest emacs-cpp-refactor-missing-tool ()
   "D-094: a tool not in the platform's directory is refused by name."
   (init-test--load)
   (emacs-cpp-refactor-test--with-project
     (delete-file (expand-file-name "clang-move" emacs-cpp-default-llvm-tools-dir))
-    (should-error (emacs-cpp-refactor-move "Foo" (concat root "include/geom/a.h")
+    (should-error (emacs-cpp-refactor-move "geom::Foo" (concat root "include/geom/a.h")
                                            (concat root "src/a.cc")
                                            (concat root "include/geom/b.h")
                                            (concat root "src/b.cc"))
