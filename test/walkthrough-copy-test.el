@@ -100,6 +100,22 @@
       (should (string-search "is not empty" (cdr result)))
       (should (equal (directory-files parent nil "\\`[^.]") '("keep"))))))
 
+(ert-deftest walkthrough-copy-defaults-to-home ()
+  "D-273: without DIR the copy is ~/walk-W-n; a second run refuses it, unchanged."
+  (skip-unless (executable-find "git"))
+  (walkthrough-copy-test--in-parent parent
+    (let* ((process-environment (cons (concat "HOME=" parent) process-environment))
+           (result (walkthrough-copy-test--run "W-3"))
+           (dir (walkthrough-copy-test--dir (cdr result))))
+      (should (eql 0 (car result)))
+      (should (file-equal-p dir (expand-file-name "walk-W-3" parent)))
+      (should (file-exists-p (expand-file-name "project/CMakeLists.txt" dir)))
+      (let ((again (walkthrough-copy-test--run "W-3")))
+        (should-not (eql 0 (car again)))
+        (should (string-search "is not empty" (cdr again)))
+        (should (equal (directory-files dir nil "\\`[^.]")
+                       '("home" "project" "start.sh")))))))
+
 (ert-deftest walkthrough-copy-refuses-the-repository ()
   "A directory inside the repository is refused before it is created."
   (let ((dir (expand-file-name "walkthrough-copy-test-never" build-packages-root)))

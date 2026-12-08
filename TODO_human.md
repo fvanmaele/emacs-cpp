@@ -16,6 +16,56 @@ what the LLM cannot read itself. An approval another session asks the owner for 
 bench service's plan) is not an item.
 
 ## Run now
+- **H-56** (2026-12-08; walkthrough W-1, rule 38; rehearsed 2026-12-08, journal 0189, its
+  rows done) Walk W-1, finding your way, on the Mac, about an hour. Pass: every job done without
+  the session's help, every write reads back right, and you are not annoyed.
+  1. In a terminal, run:
+     `cd ~/source/repos/emacs-cpp && sh scripts/walkthrough-copy.sh W-1`
+     Then `Enter`. It ends naming `/Users/.../walk-W-1`.
+  2. In the same terminal, run:
+     `sh ~/walk-W-1/start.sh`
+     Then `Enter`. Emacs opens with `src/main.cc`.
+  3. In that Emacs, do jobs 1 - 17 of DESIGN's `### W-1 Finding your way` in
+     order, each "do X - you should see Y", without asking the session. Note each job
+     whose Y did not show, and anything that annoyed you.
+  4. Quit that Emacs (`C-x C-c`). Leave `~/walk-W-1` until the session has read it.
+  Report back: "W-1: all jobs as written", or each job that differed (its number, what
+  you saw) and what annoyed you.
+
+- **H-57** (2026-12-08; walkthrough W-3, rule 38; rehearsed 2026-12-08, journal 0189, its
+  rows done) Walk W-3, build, test and debug, on the Mac, about an hour. Pass: every job done without
+  the session's help, every write reads back right, and you are not annoyed. The copy is not
+  configured: jobs 1 - 3 do it.
+  1. In a terminal, run:
+     `cd ~/source/repos/emacs-cpp && sh scripts/walkthrough-copy.sh W-3`
+     Then `Enter`. It ends naming `/Users/.../walk-W-3`.
+  2. In the same terminal, run:
+     `sh ~/walk-W-3/start.sh`
+     Then `Enter`. Emacs opens with `src/main.cc`.
+  3. In that Emacs, do jobs 1 - 18 of DESIGN's `### W-3 Build, test, debug` in
+     order, each "do X - you should see Y", without asking the session. Note each job
+     whose Y did not show, and anything that annoyed you.
+  4. Quit that Emacs (`C-x C-c`). Leave `~/walk-W-3` until the session has read it.
+  Report back: "W-3: all jobs as written", or each job that differed (its number, what
+  you saw) and what annoyed you.
+
+- **H-58** (2026-12-08; walkthrough W-5, rule 38; rehearsed 2026-12-08, journal 0189, its
+  rows done) Walk W-5, Python and writing, on the Mac, about an hour. Pass: every job
+  done without the session's help, every write reads back right, and you are not
+  annoyed. Job 7 opens a PDF in Preview and a page in the browser.
+  1. In a terminal, run:
+     `cd ~/source/repos/emacs-cpp && sh scripts/walkthrough-copy.sh W-5`
+     Then `Enter`. It ends naming `/Users/.../walk-W-5`.
+  2. In the same terminal, run:
+     `sh ~/walk-W-5/start.sh`
+     Then `Enter`. Emacs opens with `src/main.cc`.
+  3. In that Emacs, do jobs 1 - 8 of DESIGN's `### W-5 Python and writing` in
+     order, each "do X - you should see Y", without asking the session. Note each job
+     whose Y did not show, and anything that annoyed you.
+  4. Quit that Emacs (`C-x C-c`). Leave `~/walk-W-5` until the session has read it.
+  Report back: "W-5: all jobs as written", or each job that differed (its number, what
+  you saw) and what annoyed you.
+
 - **H-55** (2026-12-08; merges H-38, H-40 and H-42, which each asked for this build;
   unblocks T-149, T-152 - T-154, T-162, T-203, T-212 - T-214, T-216, T-217, T-220,
   T-231; T-161, T-164, T-236, D-207, D-212 - D-214, D-217 - D-219, D-230, D-234 - D-236,

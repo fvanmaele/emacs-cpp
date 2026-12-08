@@ -6,8 +6,9 @@
 #
 #   sh scripts/walkthrough-copy.sh W-n [DIR]
 #
-# DIR must not exist or be empty, and lie outside this repository; without it a new
-# directory under ${TMPDIR:-/tmp}.  The copy holds:
+# DIR must not exist or be empty, and lie outside this repository; without it
+# ~/walk-W-n, under the same rules (D-273: no folder reaches HOME through a link, so
+# CMake, clangd and Emacs spell the copy one way).  The copy holds:
 #   home/.emacs.d/   init.el and early-init.el linked to this repository; custom.el
 #                    with the patched clangd when /opt/clangd-index-nav has it
 #   project/         "shapes": CMakePresets.json (debug, release), include/ and src/
@@ -44,18 +45,18 @@ if [ $# -eq 2 ]; then
         /*) ;;
         *) dir=$(pwd -P)/$dir ;;
     esac
-    case $dir/ in
-        "$repo"/*) inside "$dir" ;;
-    esac
-    if [ -e "$dir" ] && [ -n "$(ls -A "$dir")" ]; then
-        echo "walkthrough-copy: $dir is not empty; name a new directory" >&2
-        exit 1
-    fi
-    mkdir -p "$dir"
 else
-    tmp=${TMPDIR:-/tmp}
-    dir=$(mktemp -d "${tmp%/}/walk-$group.XXXXXX")
+    [ -n "${HOME:-}" ] || { echo "walkthrough-copy: HOME is not set" >&2; exit 1; }
+    dir=${HOME%/}/walk-$group
 fi
+case $dir/ in
+    "$repo"/*) inside "$dir" ;;
+esac
+if [ -e "$dir" ] && [ -n "$(ls -A "$dir")" ]; then
+    echo "walkthrough-copy: $dir is not empty; name a new directory or move it aside" >&2
+    exit 1
+fi
+mkdir -p "$dir"
 dir=$(cd "$dir" && pwd -P)
 case $dir/ in
     "$repo"/*) inside "$dir (through a link)" ;;

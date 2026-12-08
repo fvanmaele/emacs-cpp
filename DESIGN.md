@@ -3675,15 +3675,16 @@ the owner: "1 first"; journal 0188). Rehearsed 2026-12-08 (T-253, journal 0189):
 findings, rows T-259 - T-269.
 | id | status | what it walks | test copies and config |
 |---|---|---|---|
-| W-1 | waits on T-260 | finding your way: definitions, references, hierarchies, other file, breadcrumb, treemacs, `M-o`, search, embark, clicks | `scripts/walkthrough-copy.sh W-1 /tmp/walk-W-1` |
-| W-2 | waits on T-260 - T-266, T-270 | changing code: completion, snippets, rename, code actions, clang-tidy fixes, clang-move, namespaces, formatting, flymake, `C-c l R` | `scripts/walkthrough-copy.sh W-2 /tmp/walk-W-2` |
-| W-3 | waits on T-260 | build, test, debug: presets, configure, build, test, `next-error`, the CTest commands, dape, the tool bar | `scripts/walkthrough-copy.sh W-3 /tmp/walk-W-3` |
-| W-4 | waits on T-260, T-263, T-267 | git and files changed on disk: magit, diff-hl, blame, smerge, the reverter, `make doctor` | `scripts/walkthrough-copy.sh W-4 /tmp/walk-W-4` |
-| W-5 | waits on T-260 | Python and writing: ty, cells, Markdown to PDF, pdf-tools | `scripts/walkthrough-copy.sh W-5 /tmp/walk-W-5` |
+| W-1 | walking H-56 | finding your way: definitions, references, hierarchies, other file, breadcrumb, treemacs, `M-o`, search, embark, clicks | `scripts/walkthrough-copy.sh W-1` (`~/walk-W-1`, D-273) |
+| W-2 | waits on T-261 - T-266, T-270 | changing code: completion, snippets, rename, code actions, clang-tidy fixes, clang-move, namespaces, formatting, flymake, `C-c l R` | `scripts/walkthrough-copy.sh W-2` (`~/walk-W-2`, D-273) |
+| W-3 | walking H-57 | build, test, debug: presets, configure, build, test, `next-error`, the CTest commands, dape, the tool bar | `scripts/walkthrough-copy.sh W-3` (`~/walk-W-3`, D-273) |
+| W-4 | waits on T-263, T-267 | git and files changed on disk: magit, diff-hl, blame, smerge, the reverter, `make doctor` | `scripts/walkthrough-copy.sh W-4` (`~/walk-W-4`, D-273) |
+| W-5 | walking H-58 | Python and writing: ty, cells, Markdown to PDF, pdf-tools | `scripts/walkthrough-copy.sh W-5` (`~/walk-W-5`, D-273) |
 
-Each group runs on its own copy (T-252): `scripts/walkthrough-copy.sh W-n DIR` writes a
-HOME whose `.emacs.d` links this repository's `init.el` and `early-init.el` (README step
-3), so history, caches and `custom.el` stay in the copy, and a small CMake project,
+Each group runs on its own copy (T-252): `scripts/walkthrough-copy.sh W-n` writes, in
+`~/walk-W-n` (D-273; a DIR given after the group instead), a HOME whose `.emacs.d`
+links this repository's `init.el` and `early-init.el` (README step 3), so history,
+caches and `custom.el` stay in the copy, and a small CMake project,
 "shapes" (`include/shapes/` and `src/`, `Rectangle` implemented in `src/rect_impl.cc`;
 tests `area` and `perimeter`, the second failing; git branches `main`, `feature`,
 `clash`). Every group but W-3 gets the `debug` preset configured. `start.sh` in the copy
@@ -3698,9 +3699,10 @@ the owner is not annoyed. A job that fails or annoys is a finding: the group wai
 row and is walked again whole.
 
 Each group starts with two steps, `W-n` and `n` being the group's:
-1. In a terminal: `cd ~/source/repos/emacs-cpp && sh scripts/walkthrough-copy.sh W-n
-   /tmp/walk-W-n` - you should see `walkthrough-copy: W-n in /tmp/walk-W-n (... KB)`.
-2. `sh /tmp/walk-W-n/start.sh` - Emacs opens `src/main.cc`; within seconds the mode line
+1. In a terminal: `cd ~/source/repos/emacs-cpp && sh scripts/walkthrough-copy.sh W-n` -
+   you should see `walkthrough-copy: W-n in /Users/.../walk-W-n (... KB)` (Arch:
+   `/home/...`).
+2. `sh ~/walk-W-n/start.sh` - Emacs opens `src/main.cc`; within seconds the mode line
    shows eglot; no `*Warnings*` window (W-3: see its job 1).
 
 ### W-1 Finding your way
@@ -3736,7 +3738,7 @@ Each group starts with two steps, `W-n` and `n` being the group's:
 ### W-2 Changing code
 1. In `src/total.cc` on `scaled` (its definition), `C-c l r` then `scale_by` `RET`; eglot
    asks `Server wants to: ... Proceed?` (the header is not open): `y`; then `C-x s !` - in
-   a terminal `git -C /tmp/walk-W-2/project diff --stat` names
+   a terminal `git -C ~/walk-W-2/project diff --stat` names
    `include/shapes/total.h` and `src/total.cc`.
 2. In `src/main.cc`, on a new line in `main` after the vector, type `shapes.push` and
    `TAB` - a popup with `push_back`; `RET` inserts it.
@@ -3804,23 +3806,23 @@ The copy is not configured: the walk does it.
    circle`, `C-c C-c`; `l l` - the commit on top.
 3. `C-c M-g` then `b` (blame) - each line names its commit.
 4. Show `src/circle.cc` and `include/shapes/circle.h` side by side; in a terminal
-   `git -C /tmp/walk-W-4/project checkout feature` - within about a second both
+   `git -C ~/walk-W-4/project checkout feature` - within about a second both
    buffers show the branch's text (`circle (feature branch)` in the source, `diameter` in
    the header), and the mode line says `feature`.
 5. In `src/rect_impl.cc` type a letter, do not save; in the terminal
-   `git -C /tmp/walk-W-4/project checkout main` - when you look at the buffer Emacs asks:
+   `git -C ~/walk-W-4/project checkout main` - when you look at the buffer Emacs asks:
    `l` load, `k` keep, `d` compare; `d` opens ediff; `q` there, then `C-/`.
 6. `C-x g`, `m m` then `clash` - a conflict in `src/main.cc`; there `C-c ^ u` keeps
    main's line; `C-x C-s` saves and stages it; in the status buffer `c c`, `C-c C-c` - the
    merge committed.
 7. The tool bar's git button - the status buffer.
 8. `M-x customize-themes`, pick another theme, "Save Theme Settings"; quit Emacs,
-   `sh /tmp/walk-W-4/start.sh` - the new theme.
-9. In a terminal: `cd ~/source/repos/emacs-cpp && HOME=/tmp/walk-W-4/home make doctor`
+   `sh ~/walk-W-4/start.sh` - the new theme.
+9. In a terminal: `cd ~/source/repos/emacs-cpp && HOME=~/walk-W-4/home make doctor`
    - every line passes, exit 0.
 
 ### W-5 Python and writing
-1. `C-x C-f /tmp/walk-W-5/project/python/analysis.py` - Python, and within seconds
+1. `C-x C-f ~/walk-W-5/project/python/analysis.py` - Python, and within seconds
    eglot with ty in the mode line.
 2. On `largest(areas)`, `M-.` - the `def largest`; `C-c l r` `biggest` `RET`, `C-x s !`
    - both places renamed.
@@ -3828,7 +3830,7 @@ The copy is not configured: the walk does it.
    point moves to the next; `C-c C-c` - the shell prints `mean area: ...`.
 4. `M-p` / `M-n` - previous / next cell; `C-c % b` - the whole file runs.
 5. `C-x C-a d`, `debugpy` `RET` - the program runs under the debugger to its end.
-6. `C-x C-f /tmp/walk-W-5/project/notes.md`, `C-c C-c x` - `notes.pdf` beside it,
+6. `C-x C-f ~/walk-W-5/project/notes.md`, `C-c C-c x` - `notes.pdf` beside it,
    shown in another window with the formulas set.
 7. `C-c C-c o` - the PDF opens outside Emacs; `C-c C-c p` - the HTML in the browser.
 8. `M-o` then `notes` - `notes.pdf` among the candidates, previewed on the right.
@@ -7320,7 +7322,8 @@ cite D-nnn; Makefile/justfile default target = help.
 - DECIDED D-271 (owner 2026-12-08, plan 8 approved: "1 first"; T-252): a walkthrough's
   copy (`scripts/walkthrough-copy.sh W-n DIR`) is written outside the repository, in DIR
   (refused when it holds files or lies inside the repository, before anything is
-  created) or in a new `mktemp -d` under TMPDIR, and the script deletes nothing: the
+  created) or in a new `mktemp -d` under TMPDIR (SUPERSEDED 2026-12-08 by D-273: in
+  `~/walk-W-n`), and the script deletes nothing: the
   owner removes a copy after its walk. On macOS the copy is named as CMake writes it
   (`/tmp`, `/var`, not `/private/...`), so its build, clangd and Emacs spell it one way
   (D-266). Its HOME holds only the configuration's two links and a `custom.el` with the
