@@ -675,6 +675,18 @@ Known defects: none yet (nothing built).
   written in the project's style (`-style=file`; clang-move's default is `llvm`). Case
   against: one more clang-move run (about a second) before each move. Built 2026-12-08
   (T-265, journal 0192). A whole-file move still empties the old files (F17): T-270.
+- DECIDED D-279 (owner 2026-12-08: "All, in order" for the walkthrough rows, T-267's
+  done when among them; journal 0189 F20): a project buffer the reverter keeps for its
+  unsaved edits (D-191) is reloaded from its file once those edits are undone. After
+  each command in it, a buffer that is unmodified while its file is newer is queued for
+  an ordinary revert, as D-191's question already does for edits undone before it is
+  asked. Emacs's undo marks the buffer unmodified when its text matches the file as last
+  visited, not as it now is on disk, so the buffer had shown the old branch's text until
+  the file changed again. Case against: one check per command in such a buffer, while it
+  stays edited; a user who undoes to look at the old text loses that view (git holds
+  it). Built 2026-12-08 (T-267, journal 0193); F18 (the question asked again after ediff)
+  was the rehearsal's own direct call, F19 (the lost edit) a dialog's "load disk"
+  (O-142, T-274).
 - DECIDED D-026 (owner 2026-10-08, after S8 PASS): the config keeps clangd and can run
   the patched clangd that answers navigation from its index (O-11):
   `emacs-cpp-clangd-program` nil = system clangd; a path = that program with
@@ -3702,7 +3714,7 @@ findings, rows T-259 - T-269.
 | W-1 | walking H-56 | finding your way: definitions, references, hierarchies, other file, breadcrumb, treemacs, `M-o`, search, embark, clicks | `scripts/walkthrough-copy.sh W-1` (`~/walk-W-1`, D-273) |
 | W-2 | waits on T-264, T-266, T-270, T-273 | changing code: completion, snippets, rename, code actions, clang-tidy fixes, clang-move, namespaces, formatting, flymake, `C-c l R` | `scripts/walkthrough-copy.sh W-2` (`~/walk-W-2`, D-273) |
 | W-3 | walking H-57 | build, test, debug: presets, configure, build, test, `next-error`, the CTest commands, dape, the tool bar | `scripts/walkthrough-copy.sh W-3` (`~/walk-W-3`, D-273) |
-| W-4 | waits on T-267 | git and files changed on disk: magit, diff-hl, blame, smerge, the reverter, `make doctor` | `scripts/walkthrough-copy.sh W-4` (`~/walk-W-4`, D-273) |
+| W-4 | waits on T-267, T-274, T-275 | git and files changed on disk: magit, diff-hl, blame, smerge, the reverter, `make doctor` | `scripts/walkthrough-copy.sh W-4` (`~/walk-W-4`, D-273) |
 | W-5 | walking H-58 | Python and writing: ty, cells, Markdown to PDF, pdf-tools | `scripts/walkthrough-copy.sh W-5` (`~/walk-W-5`, D-273) |
 
 Each group runs on its own copy (T-252): `scripts/walkthrough-copy.sh W-n` writes, in
@@ -3836,7 +3848,8 @@ The copy is not configured: the walk does it.
    the header), and the mode line says `feature`.
 5. In `src/rect_impl.cc` type a letter, do not save; in the terminal
    `git -C ~/walk-W-4/project checkout main` - when you look at the buffer Emacs asks:
-   `l` load, `k` keep, `d` compare; `d` opens ediff; `q` there, then `C-/`.
+   `l` load, `k` keep, `d` compare; `d` opens ediff, your buffer against main's file;
+   `q` there, `y`, then `C-/` - your letter gone, the buffer reloaded with main's text.
 6. `C-x g`, `m m` then `clash` - a conflict in `src/main.cc`; there `C-c ^ u` keeps
    main's line; `C-x C-s` saves and stages it; in the status buffer `c c`, `C-c C-c` - the
    merge committed.
@@ -3960,6 +3973,22 @@ The copy is not configured: the walk does it.
   platform, a dry run, restoring a backup, shell or Emacs Lisp. Findings in; O-130.
 
 ## Open questions ledger (LIVING)
+- O-142 (OPEN 2026-12-08; journal 0193, T-274): the reverter's question (D-191) is
+  `read-multiple-choice`, which shows a dialog on a graphical frame when the last input
+  was a mouse event or a frame event (`use-dialog-box-p`, `subr.el` 4134), and otherwise
+  asks in the minibuffer with `l` / `k` / `d`. Seen 2026-12-08 in W-4's copy: after
+  ediff's control frame closed, the question came as a dialog, and its "load disk"
+  dropped the edit (F19). A click back into Emacs after a checkout in a terminal is the
+  same case (UNVERIFIED by a real click). Options:
+  (a) always the minibuffer (`use-dialog-box` nil around the question), as MANUAL,
+  CHEATSHEET and W-4 job 5 describe. Against: not CLion's dialog, which D-191 names; a
+  key typed as the question opens may answer it (D-191's not-taken note).
+  (b) always a dialog on a graphical frame (`use-dialog-box-override`), the minibuffer
+  in a terminal. Against: two forms to document, MANUAL and job 5 rewritten; which button
+  Return presses, and whether a key typed as it opens drops the edits, UNVERIFIED.
+  (c) as now. Against: the form depends on the last event, and the docs name keys a
+  dialog does not take.
+  Recommended: (a).
 - O-141 (RESOLVED 2026-12-08 with D-272: (a); owner: "(a) Picker C-c p c b"; T-254,
   DESIGN 8.2): how one CMake target is picked and built.
   Options (a) - (d) with their cases against are in DESIGN 8.2: (a) `C-c p c b`, a picker;
@@ -7287,6 +7316,7 @@ existing `~/.emacs` shadows `~/.emacs.d/init.el`); `custom-file` lives outside t
 | D-276 | 2026-12-08 | O-140 (c): auto-saves, backups and lock files go to folders under `~/.emacs.d/`, locks kept | 12 | O-140, owner, T-268 |
 | D-277 | 2026-12-08 | refactor commands under a linked root: clang-move gets true names, `C-c l N`'s pattern every spelling of the root, buffers reverted by true name | 6 | owner ("All, in order"), T-264, journal 0191 |
 | D-278 | 2026-12-08 | `C-c l M` refuses names clang-move does not find and new files equal to old ones; new files in `-style=file` | 6 | owner ("All, in order"), T-265, journal 0192 |
+| D-279 | 2026-12-08 | a buffer the reverter keeps for its edits is reloaded once they are undone | 9 | owner ("All, in order"), T-267, D-191, journal 0193 |
 
 ## Parity verdicts (from RESEARCH_*.md)
 Per row in section 1 (D-126). From research: refactorings, `RESEARCH_refactoring.md`

@@ -478,9 +478,24 @@ soon after (D-191)."
   "Modification time of BUFFER's file on disk, or nil."
   (file-attribute-modification-time (file-attributes (buffer-file-name buffer))))
 
+(defun emacs-cpp-reverter--on-undone ()
+  "Revert this buffer once it is unmodified while its file is newer (D-279).
+Buffer-local on `post-command-hook' from the moment the buffer is kept for its
+edits: undoing them all leaves it unmodified with the old file's text, which no
+file change would reload.  Gone once the buffer is unmodified: saved, reverted
+or undone."
+  (unless (buffer-modified-p)
+    (remove-hook 'post-command-hook #'emacs-cpp-reverter--on-undone t)
+    (unless (verify-visited-file-modtime)
+      (emacs-cpp-reverter--enqueue-revert (current-buffer)))))
+(put 'emacs-cpp-reverter--on-undone 'permanent-local-hook t) ; a mode change keeps it
+
 (defun emacs-cpp-reverter--conflict (buffer)
   "Note BUFFER, edited, whose file changed on disk, for its question.
-A change already answered (keep, diff) is not asked again."
+A change already answered (keep, diff) is not asked again.  Watched for its
+edits undone (D-279)."
+  (with-current-buffer buffer
+    (add-hook 'post-command-hook #'emacs-cpp-reverter--on-undone nil t))
   (unless (equal (emacs-cpp-reverter--file-time buffer)
                  (buffer-local-value 'emacs-cpp-reverter--answered buffer))
     (cl-pushnew buffer emacs-cpp-reverter--conflicts)

@@ -280,6 +280,51 @@ file changes again; the message names only buffers not about to be asked."
           (with-current-buffer buffer (set-buffer-modified-p nil)))
         (kill-buffer other)))))
 
+(ert-deftest emacs-cpp-reverter-undone-after-keep ()
+  "D-279: a buffer kept for its edits (asked, answered keep) whose edits are then
+undone is reverted to its newer file after that command; while still edited it
+is left alone; the watch is gone once the buffer is unmodified."
+  (init-test--load)
+  (let* ((root (emacs-cpp-reverter-test--dir ".projectile"))
+         (file (expand-file-name "a.h" root)))
+    (emacs-cpp-reverter-test--cleanup (list root)
+      (write-region "disk 1\n" nil file)
+      (let ((buffer (find-file-noselect file))
+            (watched (lambda (buffer)
+                       (memq #'emacs-cpp-reverter--on-undone
+                             (buffer-local-value 'post-command-hook buffer)))))
+        (set-window-buffer (selected-window) buffer)
+        (with-current-buffer buffer
+          (goto-char (point-max)) (insert "mine\n") (undo-boundary))
+        (cl-letf (((symbol-function 'frame-focus-state) (lambda (&rest _) t))
+                  ((symbol-function 'read-multiple-choice)
+                   (lambda (_prompt choices &rest _) (assq ?k choices))))
+          (accept-process-output nil 0.5)  ; fswatch's watches
+          (sleep-for 0.02)
+          (should (eql 0 (call-process "sh" nil nil nil "-c" "printf 'disk 2\\n' > \"$1\""
+                                       "sh" file)))
+          (should (emacs-cpp-reverter-test--wait
+                   (lambda () (memq buffer emacs-cpp-reverter--conflicts))))
+          (should (funcall watched buffer))
+          (emacs-cpp-reverter-test--armed)
+          (emacs-cpp-reverter--ask)
+          (should-not emacs-cpp-reverter--conflicts)
+          ;; Still edited: a command leaves it as it is, watched.
+          (with-current-buffer buffer (run-hooks 'post-command-hook))
+          (should (equal (emacs-cpp-reverter-test--text buffer) "disk 1\nmine\n"))
+          (should (funcall watched buffer))
+          ;; Undone: unmodified with the old file's text, then reverted to the new.
+          (with-current-buffer buffer
+            (let ((last-command nil)) (undo))
+            (should-not (buffer-modified-p))
+            (should-not (verify-visited-file-modtime))
+            (run-hooks 'post-command-hook))
+          (should-not (funcall watched buffer))
+          (should (emacs-cpp-reverter-test--wait
+                   (lambda () (equal (emacs-cpp-reverter-test--text buffer) "disk 2\n"))))
+          (should-not (buffer-modified-p buffer))
+          (should (verify-visited-file-modtime buffer)))))))
+
 (ert-deftest emacs-cpp-reverter-queue ()
   "D-153, D-156 (e): a reverted buffer shown in a window is refreshed from the
 queue, whose step waits while another step runs; a hidden one stays stale until
