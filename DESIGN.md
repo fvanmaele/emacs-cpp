@@ -687,6 +687,12 @@ Known defects: none yet (nothing built).
   it). Built 2026-12-08 (T-267, journal 0193); F18 (the question asked again after ediff)
   was the rehearsal's own direct call, F19 (the lost edit) a dialog's "load disk"
   (O-142, T-274).
+- DECIDED D-282 (owner 2026-12-08: "O-142 (a)"; T-274, journal 0193): the reverter's
+  question (D-191) is always asked in the minibuffer, `l` / `k` / `d`, also when the last
+  input was a mouse or frame event: `use-dialog-box` is bound to nil around its
+  `read-multiple-choice`, as MANUAL, CHEATSHEET and W-4 job 5 already describe. Amends
+  D-191, which named CLion's dialog. Case against: not CLion's dialog; a key typed as the
+  question opens may answer it (D-191's not-taken note). To be built: T-274.
 - DECIDED D-280 (owner 2026-12-08: "All, in order" for the walkthrough rows, T-270's
   done when among them; carries out D-274): `packaging/clang-move/build.sh` compiles
   clang-move's three source files from LLVM 23.1.7, D-207's pin, with patch 0001,
@@ -3992,7 +3998,8 @@ The copy is not configured: the walk does it.
   platform, a dry run, restoring a backup, shell or Emacs Lisp. Findings in; O-130.
 
 ## Open questions ledger (LIVING)
-- O-142 (OPEN 2026-12-08; journal 0193, T-274): the reverter's question (D-191) is
+- O-142 (RESOLVED 2026-12-08 with D-282: (a); owner: "O-142 (a)"; journal 0193, T-274):
+  the reverter's question (D-191) is
   `read-multiple-choice`, which shows a dialog on a graphical frame when the last input
   was a mouse event or a frame event (`use-dialog-box-p`, `subr.el` 4134), and otherwise
   asks in the minibuffer with `l` / `k` / `d`. Seen 2026-12-08 in W-4's copy: after
@@ -7267,7 +7274,7 @@ existing `~/.emacs` shadows `~/.emacs.d/init.el`); `custom-file` lives outside t
 | D-194 | 2026-11-08 | branch `release`: one commit per feature, code and README / MANUAL / CHEATSHEET | Conventions | owner |
 | D-193 | 2026-11-08 | release class `later` (session's pick, owner to double-check) | Conventions | standard 2.17.1 |
 | D-192 | 2026-11-08 | S22 criterion 4 counts with a page clamp; defect reported upstream | 12 | owner, S22 |
-| D-191 | 2026-11-08 | kept project buffer asked as CLion: load / keep / diff | 9 | owner, D-151 |
+| D-191 | 2026-11-08 | kept project buffer asked as CLion: load / keep / diff (amended by D-282) | 9 | owner, D-151 |
 | D-190 | 2026-11-08 | spike S22: pdf-tools 1.3.0 for the Markdown PDF, continuous scroll | 12 | owner, D-186 |
 | D-189 | 2026-11-08 | Markdown PDF margin 3 cm, configurable; continuous scrolling | 12 | owner |
 | D-188 | 2026-11-08 | `make test` ignores SIGPIPE as the shipped Emacs does | 12 | T-137 |
@@ -7338,6 +7345,7 @@ existing `~/.emacs` shadows `~/.emacs.d/init.el`); `custom-file` lives outside t
 | D-279 | 2026-12-08 | a buffer the reverter keeps for its edits is reloaded once they are undone | 9 | owner ("All, in order"), T-267, D-191, journal 0193 |
 | D-280 | 2026-12-08 | patched clang-move from `packaging/clang-move/build.sh` in `~/opt/clang-move`; `C-c l M` runs `emacs-cpp-move-program` | 6 | owner ("All, in order"), D-274, T-270, journal 0194 |
 | D-281 | 2026-12-08 | the standard at 2.24.0.1: its macOS fixes, `standard.toml` (width 92, `not_ids` "W-2145"), CLAUDE.md's rules 4, 18, 19, 26, 29, 33, 35, 36, 38, 39; supersedes D-223, D-226, D-270 | Conventions | owner ("Apply standard handoff next"), T-173, T-169, journal 0196 |
+| D-282 | 2026-12-08 | the reverter's question always in the minibuffer (`use-dialog-box` nil around it); amends D-191 | 9 | owner ("O-142 (a)"), O-142, T-274 |
 
 ## Parity verdicts (from RESEARCH_*.md)
 Per row in section 1 (D-126). From research: refactorings, `RESEARCH_refactoring.md`
