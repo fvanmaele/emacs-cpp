@@ -698,11 +698,11 @@ Known defects: none yet (nothing built).
   include of the new one and that its includer compiles, then installs to
   `~/opt/clang-move`. `C-c l M` runs `emacs-cpp-move-program` (default under the
   login's home, as T-263's), and refuses when it is missing; `make doctor`'s `move`
-  check replaces the stock clang-move's. The patch's own case, `ClangMove.MoveAllAddDependentNewHeader`, runs in
-  clangd's test build (`build-tests`). Case against: a second tool in `~/opt` to rebuild
-  when LLVM's major version changes; 23.1.7's sources compiled against MacPorts' 23.1.6
-  (the check passes; the API within 23 assumed stable). Built 2026-12-08 (T-270,
-  journal 0194).
+  check replaces the stock clang-move's. The patch's own case,
+  `ClangMove.MoveAllAddDependentNewHeader`, runs in clangd's test build
+  (`build-tests`). Case against: a second tool in `~/opt` to rebuild when LLVM's major
+  version changes; 23.1.7's sources compiled against MacPorts' 23.1.6 (the check
+  passes; the API within 23 assumed stable). Built 2026-12-08 (T-270, journal 0194).
 - DECIDED D-026 (owner 2026-10-08, after S8 PASS): the config keeps clangd and can run
   the patched clangd that answers navigation from its index (O-11):
   `emacs-cpp-clangd-program` nil = system clangd; a path = that program with
@@ -3728,7 +3728,7 @@ findings, rows T-259 - T-269.
 | id | status | what it walks | test copies and config |
 |---|---|---|---|
 | W-1 | walking H-56 | finding your way: definitions, references, hierarchies, other file, breadcrumb, treemacs, `M-o`, search, embark, clicks | `scripts/walkthrough-copy.sh W-1` (`~/walk-W-1`, D-273) |
-| W-2 | waits on T-264, T-266, T-270, T-273 | changing code: completion, snippets, rename, code actions, clang-tidy fixes, clang-move, namespaces, formatting, flymake, `C-c l R` | `scripts/walkthrough-copy.sh W-2` (`~/walk-W-2`, D-273) |
+| W-2 | waits on T-264, T-270, T-273 | changing code: completion, snippets, rename, code actions, clang-tidy fixes, clang-move, namespaces, formatting, flymake, `C-c l R` | `scripts/walkthrough-copy.sh W-2` (`~/walk-W-2`, D-273) |
 | W-3 | walking H-57 | build, test, debug: presets, configure, build, test, `next-error`, the CTest commands, dape, the tool bar | `scripts/walkthrough-copy.sh W-3` (`~/walk-W-3`, D-273) |
 | W-4 | waits on T-267, T-274, T-275 | git and files changed on disk: magit, diff-hl, blame, smerge, the reverter, `make doctor` | `scripts/walkthrough-copy.sh W-4` (`~/walk-W-4`, D-273) |
 | W-5 | walking H-58 | Python and writing: ty, cells, Markdown to PDF, pdf-tools | `scripts/walkthrough-copy.sh W-5` (`~/walk-W-5`, D-273) |
@@ -3797,7 +3797,8 @@ Each group starts with two steps, `W-n` and `n` being the group's:
 3. `C-/` until the line is gone. On an empty line in `main` type `for` and `C-c y` - a
    `for` loop with fields; `TAB` moves between them; `C-/` until it is gone.
 4. On `NULL` in `argv[0] == NULL`, `C-c l a` - clang-tidy's "use nullptr" fix; applied,
-   the line reads `nullptr`.
+   the line reads `nullptr`. A menu without the fix: `C-g`, move point off `NULL` and
+   back, `C-c l a` again (an eglot fault, T-266).
 5. In `src/total.cc`, `M-g f` - this file's diagnostics, the missing braces of its `if`
    among them; `C-c l e` - the project's.
 6. `C-c l T`; it asks to save `src/main.cc` first: `!`; the checks as offered -

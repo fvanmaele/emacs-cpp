@@ -87,6 +87,17 @@ bench service's plan) is not an item.
      `make doctor`
      Then `Enter`. Its `move` line passes.
   Report back: "H-59: as written", or the step that differed and its last lines.
+- **H-60** (2026-12-08; T-266, T-270, journals 0194, 0195) Two upstream reports, drafted;
+  sending publishes text under your account, so the session does not send. Park this if
+  not now.
+  1. Read `docs/upstream/eglot-code-action-suggestion-stale.md`; change what you want.
+     In Emacs: `M-x report-emacs-bug`, its **Subject** line as the subject, the text
+     below its `---` line as the body; send.
+  2. Read `docs/upstream/clang-move-move-all-old-depend-on-new.md`; change what you
+     want. In a browser open https://github.com/llvm/llvm-project/issues/new, its
+     **Title** line as the title, the text below the title as the body, the label
+     `clang-tools-extra` if offered; submit.
+  Report back: the bug number and the issue's URL, or which you decided not to send.
 
 - **H-55** (2026-12-08; merges H-38, H-40 and H-42, which each asked for this build;
   unblocks T-149, T-152 - T-154, T-162, T-203, T-212 - T-214, T-216, T-217, T-220,
