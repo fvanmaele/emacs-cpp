@@ -267,7 +267,10 @@ files.
 `packaging/clang-change-namespace/build.sh`): clang-change-namespace moves the
 namespace's code in every source of the active preset and the headers they
 include; then a list shows each line still using `old::`, with `new::` already put
-in the file's buffer. Read the list, `C-/` there takes a line back, `C-c C-c` ends
+in the file's buffer. A namespace opened in one line, `namespace geo::util {`, comes
+out without its outer names (`namespace calc {` for `geo::calc`), and the code stops
+compiling (T-277); open it as `namespace geo { namespace util {` before the rename.
+Read the list, `C-/` there takes a line back, `C-c C-c` ends
 editing, `C-x s` saves. Lines it leaves (`using namespace old;`, `namespace a =
 old;`, comments naming it without `::`) are for the route below. The tool formats the code it moved in LLVM style; `C-c l f`
 gives it the project's.

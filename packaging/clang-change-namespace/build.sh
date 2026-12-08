@@ -1,31 +1,31 @@
 #!/bin/bash
-# build.sh - clang-change-namespace with the fix of 0001, built against the installed
-# LLVM 23 (D-097).
+# build.sh - clang-change-namespace with the fixes of 0001 and 0002, built against the
+# installed LLVM 23 (D-097).
 #
 #   packaging/clang-change-namespace/build.sh [--prefix DIR] [--tarball FILE]
 #                                             [--llvm-config FILE]
 #
-# LLVM 23's clang-change-namespace crashes when given two or more sources (a
-# use-after-free, docs/upstream/clang-change-namespace-multiple-sources.md); the patch
-# next to this file fixes it. The tool's three source files from LLVM 23.1.1 are
-# compiled and linked against the LLVM and clang libraries already installed:
-# MacPorts' llvm-23 / clang-23 on macOS (D-053), pacman's llvm and clang on Arch. The
-# same script on both machines; a few seconds.
+# LLVM 23's clang-change-namespace crashes when given two or more sources: it keeps
+# nodes of a translation unit's AST past its end and reads them in the next one (two
+# use-after-frees, docs/upstream/clang-change-namespace-multiple-sources.md); the
+# patches next to this file fix them. The tool's three source files from LLVM 23.1.1
+# (the same bytes in 23.1.7) are compiled and linked against the LLVM and clang
+# libraries already installed: MacPorts' llvm-23 / clang-23 on macOS (D-053), pacman's
+# llvm and clang on Arch. The same script on both machines; a few seconds.
 #
 # --prefix DIR        install DIR/bin/clang-change-namespace
 #                     (default ~/opt/clang-change-namespace)
 # --tarball FILE      take the sources from the llvm-project-23.1.1.src.tar.xz release
-#                     tarball (packaging/clangd-index-nav downloads the same one)
-#                     instead of downloading the three files
+#                     tarball instead of downloading the three files
 # --llvm-config FILE  the installed LLVM's llvm-config (default: macOS
 #                     /opt/local/libexec/llvm-23/bin/llvm-config, Arch: llvm-config)
 #
 # Downloads the three files from github.com's llvm-project at tag llvmorg-23.1.1
 # unless --tarball names the tarball (D-097). Every file is checked against the
 # sha256 sums below; a wrong sum, a patch that does not apply, a missing tool or an
-# LLVM other than 23 stops the script with the reason. Afterwards the tool runs once
-# on two generated sources (the crash's reproduction). In Emacs, `C-c l N' runs it
-# (`emacs-cpp-namespace-program', default the installed file).
+# LLVM other than 23 stops the script with the reason. Afterwards the tool runs on two
+# generated pairs of sources (the two crashes' reproductions). In Emacs, `C-c l N' runs
+# it (`emacs-cpp-namespace-program', default the installed file).
 set -eu
 export LC_ALL=C
 
@@ -48,7 +48,7 @@ while [ $# -gt 0 ]; do
         --tarball) [ $# -ge 2 ] || die "--tarball needs a file"; tarball=$2; shift 2 ;;
         --llvm-config) [ $# -ge 2 ] || die "--llvm-config needs a file"
                        llvm_config=$2; shift 2 ;;
-        -h|--help) sed -n '2,27p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        -h|--help) sed -n '2,28p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *) die "unknown argument: $1 (see --help)" ;;
     esac
 done
@@ -60,7 +60,8 @@ sums=(2a0657f8e222bc8369453b002e8ca043b3960b3d8115e98dd6197627f468e2a4
       2cb4f6d0b4e4adea368e0a0d88665ee3d33f0fdc21f9ab542a4d6e78b522975e
       1a79467110b33371a3d45b8d011bbaba5e0dca91678f9cb99e37531e116df11c)
 tarball_sum=ebe9be46fe8756d58c5b198ffad0fa2a766257add81a4dc52179bfacc7888ee6
-patch_file=$here/0001-clang-change-namespace-Clear-the-moves-at-the-end-of.patch
+patch_files=("$here/0001-clang-change-namespace-Clear-the-moves-at-the-end-of.patch"
+             "$here/0002-clang-change-namespace-Clear-the-AST-nodes-kept-per-translation-unit.patch")
 
 need() {  # tool, how to get it
     command -v "$1" >/dev/null 2>&1 || die "$1 not found; $2"
@@ -112,9 +113,11 @@ for file in "${files[@]}"; do
     i=$((i + 1))
 done
 echo "checksums match"
-patch -d "$work" -Np1 --quiet -i "$patch_file" \
-    || die "$(basename "$patch_file") does not apply to $version's sources"
-echo "applied $(basename "$patch_file")"
+for patch_file in "${patch_files[@]}"; do
+    patch -d "$work" -Np1 --quiet -i "$patch_file" \
+        || die "$(basename "$patch_file") does not apply to $version's sources"
+    echo "applied $(basename "$patch_file")"
+done
 
 step "Compile against LLVM $installed ($libdir)"
 read -r -a cxxflags <<< "$("$llvm_config" --cxxflags)"
@@ -135,7 +138,7 @@ done
     "$work/ClangChangeNamespace.o" "${ldflags[@]}" -lclang-cpp "${libs[@]}" \
     -Wl,-rpath,"$libdir"
 
-# The fix's check: two sources in one run crashed (exit 139) before it.
+# 0001's check: two sources in one run crashed (exit 139) before it.
 step "Run on two sources"
 mkdir -p "$work/check"
 printf 'namespace geom { struct Circle { double r; }; }\n' > "$work/check/shapes.h"
@@ -150,6 +153,35 @@ printf '#include "shapes.h"\nint main() { geom::Circle c{1.0}; return c.r > 0; }
 grep -q 'namespace shapes' "$work/check/out.txt" \
     || { cat "$work/check/out.txt" >&2; die "the built tool did not move the namespace"; }
 echo "two sources: exit 0, namespace moved"
+
+# 0002's check: a source with an anonymous namespace inside the old namespace's parent,
+# then one whose AST is large (<vector>, <memory>), crashed (exit 138 or 139, 5 of 5
+# runs on the Mac) before it: the first one's implicit using-directive was read in the
+# second.  The builtin headers come from the installed clang (the tool is not in place
+# yet); on macOS the standard library from the SDK.
+step "Run on a source with an anonymous namespace, then another"
+mkdir -p "$work/check2"
+printf '%s\n' '#include <memory>' '#include <vector>' 'namespace geo {' \
+    'struct Shape { virtual ~Shape() = default; virtual double area() const = 0; };' \
+    'struct Circle : Shape { double r; double area() const override; };' '}' \
+    > "$work/check2/shapes.h"
+printf '%s\n' '#include "shapes.h"' 'namespace geo {' 'namespace {' \
+    'constexpr double pi = 3.14159265358979323846;' '}' \
+    'double Circle::area() const { return pi * r * r; }' '}' > "$work/check2/shapes.cc"
+printf '%s\n' '#include "shapes.h"' 'namespace geo::util {' \
+    'double total(const std::vector<std::unique_ptr<Shape>> &shapes) {' \
+    '    double sum = 0.0;' '    for (const auto &shape : shapes) sum += shape->area();' \
+    '    return sum;' '}' '}' > "$work/check2/total.cc"
+check_args=(-std=c++17 -resource-dir "$("$bindir/clang" -print-resource-dir)")
+[ "$(uname -s)" = Darwin ] && check_args+=(-isysroot "$sdk")
+"$work/clang-change-namespace" -old_namespace=geo::util -new_namespace=geo::calc \
+    -file_pattern='.*' "$work/check2/shapes.cc" "$work/check2/total.cc" \
+    -- "${check_args[@]}" > "$work/check2/out.txt" 2>&1 \
+    || { cat "$work/check2/out.txt" >&2
+         die "the built tool failed on a source with an anonymous namespace, then another"; }
+grep -q 'namespace calc' "$work/check2/out.txt" \
+    || { cat "$work/check2/out.txt" >&2; die "the built tool did not move geo::util"; }
+echo "anonymous namespace first: exit 0, namespace moved"
 
 # Tools built on clang find the compiler's builtin headers (stddef.h, ...) in
 # ../lib/clang next to the program; they are the installed clang's.

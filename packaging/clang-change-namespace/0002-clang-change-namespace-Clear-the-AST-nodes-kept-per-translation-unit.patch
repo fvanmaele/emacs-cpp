@@ -1,0 +1,47 @@
+Subject: [PATCH] [clang-change-namespace] Clear the AST nodes kept per translation
+ unit at its end
+
+run() collects using-declarations, using-directives and namespace aliases
+(UsingDecls, UsingNamespaceDecls, NamespaceAliasDecls), base-initializer
+type locations (BaseCtorInitializerTypeLocs) and processed function
+references (ProcessedFuncRefs).  All of them are nodes of the current
+translation unit's AST, and none was ever cleared.  With two or more
+sources, the next translation unit walked the previous one's nodes after
+its AST was destroyed.
+
+An anonymous namespace inside the old namespace gives its parent an
+implicit using-directive, which the using_namespace matcher records.  When
+that source runs before another one, replaceQualifiedSymbolInDeclContext
+passes the dangling directive to isDeclVisibleAtLocation and the tool
+crashes (SIGSEGV or SIGBUS).  A stale ProcessedFuncRefs entry whose
+address is reused makes a new reference look processed, and it is not
+fixed.
+
+Clear all five in onEndOfTranslationUnit, after the moves and insertions
+are merged, as is done for MoveNamespaces and InsertFwdDecls.
+---
+ clang-tools-extra/clang-change-namespace/ChangeNamespace.cpp | 12 ++++++++++++
+ 1 file changed, 12 insertions(+)
+
+diff -u a/clang-tools-extra/clang-change-namespace/ChangeNamespace.cpp b/clang-tools-extra/clang-change-namespace/ChangeNamespace.cpp
+--- a/clang-tools-extra/clang-change-namespace/ChangeNamespace.cpp
++++ b/clang-tools-extra/clang-change-namespace/ChangeNamespace.cpp
+@@ -1010,6 +1010,18 @@
+   // SourceManager is a different one (the previous one is gone).
+   MoveNamespaces.clear();
+   InsertFwdDecls.clear();
++
++  // The declarations, expressions and type locations below are nodes of this
++  // translation unit's AST, which is destroyed before the next one is parsed.
++  // Kept, the next translation unit read them through dangling pointers: the
++  // implicit using-directive of an anonymous namespace crashed
++  // isDeclVisibleAtLocation, and a reused address could make a new reference
++  // look processed already.
++  UsingDecls.clear();
++  UsingNamespaceDecls.clear();
++  NamespaceAliasDecls.clear();
++  BaseCtorInitializerTypeLocs.clear();
++  ProcessedFuncRefs.clear();
+ }
+ 
+ } // namespace change_namespace

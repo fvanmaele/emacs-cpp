@@ -142,8 +142,8 @@ clangd starting, is a warning (D-131). Right after opening a file, the first `M-
 can still give the declaration while clangd loads the index (about a second).
 
 `C-c l N` renames a namespace with clang-change-namespace, whose LLVM 23 release
-crashes on two or more sources (D-094). `packaging/clang-change-namespace/build.sh`
-builds it with the fix against the installed LLVM 23 (pacman's `llvm` and `clang`,
+crashes on two or more sources (D-094, T-273). `packaging/clang-change-namespace/build.sh`
+builds it with the two fixes against the installed LLVM 23 (pacman's `llvm` and `clang`,
 or MacPorts' `clang-23`) into `~/opt/clang-change-namespace`, in under a minute
 (D-097):
 ```sh
@@ -382,7 +382,7 @@ history and caches.
 | `test/*-test.el` | ERT tests, one file per module |
 | `packaging/clangd-index-nav/` | patched clangd: patches, PKGBUILD, `build-macos.sh` |
 | `packaging/fswatch-no-loss/` | patched fswatch (D-109): PKGBUILD, `build-macos.sh` |
-| `packaging/clang-change-namespace/` | its crash fix and `build.sh`, for `C-c l N` |
+| `packaging/clang-change-namespace/` | its two crash fixes and `build.sh`, for `C-c l N` |
 | `spikes/` | throwaway prototypes with PASS / FAIL verdicts, listed in their README |
 
 ### Documents

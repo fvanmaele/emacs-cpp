@@ -627,7 +627,12 @@ Known defects: none yet (nothing built).
   MacPorts' llvm-23, with the SDK passed explicitly; Arch: pacman's llvm and clang),
   then run once on two generated sources (the unpatched tool: exit 139 there), and
   installed to `~/opt/clang-change-namespace` with `lib/clang` linked to the installed
-  clang's builtin headers. Mac: 31 s. Arch: not run yet. `C-c l N`
+  clang's builtin headers. Mac: 31 s. Arch: not run yet. Patch 0002 (2026-12-08,
+  T-273, journal 0197): the using-declarations, using-directives, namespace aliases,
+  base-initializer type locations and function references the tool collects are
+  cleared at the end of each translation unit too; an anonymous namespace's implicit
+  using-directive, read in the next translation unit, crashed the tool (exit 138 or
+  139). `build.sh` applies both patches and checks that case as well. `C-c l N`
   (`emacs-cpp-refactor-change-namespace`, `lisp/emacs-cpp-refactor.el`) asks the old
   and the new name (`a` or `a::b`, anything else refused), refuses loudly when
   `emacs-cpp-namespace-program` (default the installed file) is missing, runs the
@@ -3734,7 +3739,7 @@ findings, rows T-259 - T-269.
 | id | status | what it walks | test copies and config |
 |---|---|---|---|
 | W-1 | walking H-56 | finding your way: definitions, references, hierarchies, other file, breadcrumb, treemacs, `M-o`, search, embark, clicks | `scripts/walkthrough-copy.sh W-1` (`~/walk-W-1`, D-273) |
-| W-2 | waits on T-264, T-270, T-273 | changing code: completion, snippets, rename, code actions, clang-tidy fixes, clang-move, namespaces, formatting, flymake, `C-c l R` | `scripts/walkthrough-copy.sh W-2` (`~/walk-W-2`, D-273) |
+| W-2 | waits on T-264, T-270, T-273, T-277 | changing code: completion, snippets, rename, code actions, clang-tidy fixes, clang-move, namespaces, formatting, flymake, `C-c l R` | `scripts/walkthrough-copy.sh W-2` (`~/walk-W-2`, D-273) |
 | W-3 | walking H-57 | build, test, debug: presets, configure, build, test, `next-error`, the CTest commands, dape, the tool bar | `scripts/walkthrough-copy.sh W-3` (`~/walk-W-3`, D-273) |
 | W-4 | waits on T-267, T-274, T-275 | git and files changed on disk: magit, diff-hl, blame, smerge, the reverter, `make doctor` | `scripts/walkthrough-copy.sh W-4` (`~/walk-W-4`, D-273) |
 | W-5 | walking H-58 | Python and writing: ty, cells, Markdown to PDF, pdf-tools | `scripts/walkthrough-copy.sh W-5` (`~/walk-W-5`, D-273) |
