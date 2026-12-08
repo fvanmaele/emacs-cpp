@@ -553,7 +553,10 @@ is open."
             (emacs-cpp-reverter--enqueue buffer))
         (?k (setq emacs-cpp-reverter--answered (emacs-cpp-reverter--file-time buffer)))
         (?d (setq emacs-cpp-reverter--answered (emacs-cpp-reverter--file-time buffer))
-            (ediff-current-file)))))))
+            ;; Against the file on disk, never the buffer's own recent auto-save,
+            ;; which `ediff-current-file' would otherwise offer first (T-275).
+            (let ((buffer-auto-save-file-name nil))
+              (ediff-current-file))))))))
 
 (defun emacs-cpp-reverter--on-focus ()
   "Ask when a frame regains focus (`after-focus-change-function', D-191)."

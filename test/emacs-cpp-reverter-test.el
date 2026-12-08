@@ -325,6 +325,51 @@ is left alone; the watch is gone once the buffer is unmodified."
           (should-not (buffer-modified-p buffer))
           (should (verify-visited-file-modtime buffer)))))))
 
+(ert-deftest emacs-cpp-reverter-diff-with-the-file ()
+  "T-275: `d' compares the buffer with its file on disk, also when the buffer was
+auto-saved recently: no question about the auto-save file, whose text is the
+buffer's own."
+  (init-test--load)
+  (require 'ediff)                      ; loaded here, it would replace the mock below
+  (let* ((root (emacs-cpp-reverter-test--dir ".projectile"))
+         (file (expand-file-name "a.h" root))
+         asked compared)
+    (emacs-cpp-reverter-test--cleanup (list root)
+      (write-region "disk 1\n" nil file)
+      (let ((buffer (find-file-noselect file)))
+        (set-window-buffer (selected-window) buffer)
+        (with-current-buffer buffer
+          (auto-save-mode 1)                 ; off in batch Emacs, on interactively
+          (goto-char (point-max)) (insert "mine\n")
+          (do-auto-save t t)
+          (should (recent-auto-save-p))
+          (should (file-exists-p buffer-auto-save-file-name)))
+        (cl-letf (((symbol-function 'frame-focus-state) (lambda (&rest _) t))
+                  ((symbol-function 'read-multiple-choice)
+                   (lambda (_prompt choices &rest _) (assq ?d choices)))
+                  ((symbol-function 'y-or-n-p)
+                   (lambda (prompt) (push prompt asked) t))
+                  ((symbol-function 'ediff-buffers)
+                   (lambda (a b &rest _)
+                     (setq compared (list (with-current-buffer a (buffer-string)) b)))))
+          (accept-process-output nil 0.5)  ; fswatch's watches
+          (sleep-for 0.02)
+          (should (eql 0 (call-process "sh" nil nil nil "-c" "printf 'disk 2\\n' > \"$1\""
+                                       "sh" file)))
+          (should (emacs-cpp-reverter-test--wait
+                   (lambda () (memq buffer emacs-cpp-reverter--conflicts))))
+          (emacs-cpp-reverter-test--armed)
+          (emacs-cpp-reverter--ask)
+          (should-not asked)
+          (should (equal compared (list "disk 2\n" buffer)))
+          ;; The buffer keeps its edits and its auto-save file name.
+          (with-current-buffer buffer
+            (should (equal (buffer-string) "disk 1\nmine\n"))
+            (should buffer-auto-save-file-name)
+            (set-buffer-modified-p nil)))
+        (when-let* ((copy (get-buffer (concat "FILE=" file))))
+          (kill-buffer copy))))))
+
 (ert-deftest emacs-cpp-reverter-queue ()
   "D-153, D-156 (e): a reverted buffer shown in a window is refreshed from the
 queue, whose step waits while another step runs; a hidden one stays stale until

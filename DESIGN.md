@@ -3134,7 +3134,8 @@ the form that loads magit is found (S17 run 2, T-113).
   T-139; amends D-151 (2b)): a project buffer the reverter keeps because it has unsaved
   edits while its file changed on disk is asked about, as CLion's File Cache Conflict
   dialog: load the disk version (the edits dropped) / keep yours / diff
-  (`ediff-current-file`, to merge). Asked when the buffer is shown in a window of the
+  (`ediff-current-file`, to merge; against the file on disk, never a recent auto-save,
+  T-275). Asked when the buffer is shown in a window of the
   focused frame: as it becomes shown, as its frame regains focus, or, already shown in
   the focused frame, after 1 s without input; one question at a time, never while the
   minibuffer is active. D-151's message stays for the buffers not yet asked. D-151's
@@ -3741,7 +3742,7 @@ findings, rows T-259 - T-269.
 | W-1 | walking H-56 | finding your way: definitions, references, hierarchies, other file, breadcrumb, treemacs, `M-o`, search, embark, clicks | `scripts/walkthrough-copy.sh W-1` (`~/walk-W-1`, D-273) |
 | W-2 | waits on T-264, T-270, T-273, T-277 | changing code: completion, snippets, rename, code actions, clang-tidy fixes, clang-move, namespaces, formatting, flymake, `C-c l R` | `scripts/walkthrough-copy.sh W-2` (`~/walk-W-2`, D-273) |
 | W-3 | walking H-57 | build, test, debug: presets, configure, build, test, `next-error`, the CTest commands, dape, the tool bar | `scripts/walkthrough-copy.sh W-3` (`~/walk-W-3`, D-273) |
-| W-4 | waits on T-267, T-274, T-275 | git and files changed on disk: magit, diff-hl, blame, smerge, the reverter, `make doctor` | `scripts/walkthrough-copy.sh W-4` (`~/walk-W-4`, D-273) |
+| W-4 | waits on T-267, T-274 | git and files changed on disk: magit, diff-hl, blame, smerge, the reverter, `make doctor` | `scripts/walkthrough-copy.sh W-4` (`~/walk-W-4`, D-273) |
 | W-5 | walking H-58 | Python and writing: ty, cells, Markdown to PDF, pdf-tools | `scripts/walkthrough-copy.sh W-5` (`~/walk-W-5`, D-273) |
 
 Each group runs on its own copy (T-252): `scripts/walkthrough-copy.sh W-n` writes, in
