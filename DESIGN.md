@@ -164,6 +164,14 @@ e48c738) and Prelude's `utils/installer.sh` read from their repositories (2026-1
 RESEARCH_setup_wizard). Tools named: doom doctor, doom install, Prelude's installer,
 Spacemacs's `dotspacemacs/test-dotfile` (R), pp-emacs-config's `ltl/doctor` (R),
 tecosaur's Doom `doctor.el` (R), Editora's "View: Doctor" (R; another editor).
+"emacs cmake build target select completing-read package" (web, 2026-12-08, T-254);
+"projection.el emacs cmake target "projection-cmake" build target selection" (web,
+2026-12-08); MELPA's `recipes.json`, names with "cmake" (its first 100000 characters:
+cmake-font-lock, cmake-ide, cmake-mode, cmake-project; the rest not read).
+cmake-integration's README and `cmake-integration-build.el` read from its repository
+(2026-12-08, DESIGN 8.2). Tools named: cmake-integration, project-cmake (R),
+cmake-build.el (R), cmake-project.el (R), cpputils-cmake (R), cmake-ide (R), projection's
+projection-multi-compile (R), compile-multi (R).
 
 ## 2. Place in the ecosystem, non-goals
 For: one owner, an Arch Linux workstation and a macOS machine (D-050), C++ projects
@@ -1995,6 +2003,42 @@ the commands work on CTest's tests, never a framework's.
   (a source, a header, a file of no target), the debug configuration's plist; a hand
   check on a copy of RMO on the Mac (list, a file's test, a run, rerun failed, a debug
   session stopping at a breakpoint).
+
+### 8.2 Build one target (T-254, proposed 2026-12-08, O-141)
+Today `C-c p c c` builds the whole preset (`cmake --build DIR`, D-035); one target means
+typing `--target NAME` at its prompt, from memory (the feature map's "no target picker
+UI"). The file API's targets are already read (`emacs-cpp-presets-targets`, D-056) by the
+debug presets and the CTest commands (8.1).
+Found (searches in section 1, 2026-12-08): cmake-integration asks `completing-read
+"Target: "` over the file API's targets of the top project (subprojects with a prefix
+argument), annotated and grouped by type, with `all`, `clean` and `install` added; it
+builds `cmake --build --preset P` or `cmake --build DIR`, then `--target NAME` (and
+`--config C` for a multi-config generator); "compile the last target" falls back to
+`all`. projection offers CMake targets through compile-multi (R).
+Options:
+(a) `C-c p c b`: pick a target of the active preset (completion over the file API's
+names, the type as annotation, the last pick first), then `cmake --build DIR --target
+NAME` in a compilation buffer from the project root, the project's buffers saved first as
+`C-c p c c` does. Against: one more key; `C-c p c c` and the tool bar's Build button keep
+building everything.
+(b) a current target: (a)'s pick is remembered per project and `C-c p c c` builds it.
+Against: state that outlives the moment; `C-c p c c` silently builds one target long after
+it was picked, the tool bar's button too.
+(c) (a) plus `C-c p c B`: build the targets whose sources list the current file (the join
+`C-c p c f` makes, 8.1); a file no target lists is refused with the reason. Against: more
+code and tests than (a); a header, the usual open file in RMO, is in no target's sources
+and is refused.
+(d) completion of target names inside `C-c p c c`'s prompt after `--target `. Against:
+completion inside a shell-command prompt is hidden (nothing shows it exists) and depends
+on the command's text.
+Proposed done when, for (a): `C-c p c b` offers the active preset's targets from the file
+API with their types, the last pick first; RET runs `cmake --build DIR --target NAME` in a
+compilation buffer from the project root, buffers saved first; the refusals of 8.1 (no
+preset, no build directory, no file API reply: configure with `C-c p c o`; a multi-config
+generator); ERT cases on `test/fixtures/file-api` (candidates, annotation, the command
+string, the last pick first); one target built in a walkthrough copy; README, MANUAL and
+CHEATSHEET lines; `make test`. (c) adds: `C-c p c B` on a source builds its targets, on a
+header is refused; ERT cases for both.
 
 ## 9. Debugger (dape)
 - DECIDED D-002: dape is the debugger front-end; gdb 17 via its native DAP interpreter
@@ -3878,6 +3922,11 @@ The copy is not configured: the walk does it.
   platform, a dry run, restoring a backup, shell or Emacs Lisp. Findings in; O-130.
 
 ## Open questions ledger (LIVING)
+- O-141 (OPEN 2026-12-08; T-254, DESIGN 8.2): how one CMake target is picked and built.
+  Options (a) - (d) with their cases against are in DESIGN 8.2: (a) `C-c p c b`, a picker;
+  (b) a remembered target `C-c p c c` builds; (c) (a) plus `C-c p c B`, the current file's
+  targets; (d) target names completed inside `C-c p c c`'s prompt.
+  Recommended: (a); (c) when RMO's mains are built from their own buffer often.
 - O-140 (OPEN 2026-12-08; T-253's rehearsal, 0189, F21; T-268): Emacs writes auto-save
   files (`#circle.cc#`), backups (`circle.cc~`) and lock links (`.#circle.cc`) beside
   the file; the config sets none of `auto-save-file-name-transforms`,
