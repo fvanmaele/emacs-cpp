@@ -3675,11 +3675,11 @@ the owner: "1 first"; journal 0188). Rehearsed 2026-12-08 (T-253, journal 0189):
 findings, rows T-259 - T-269.
 | id | status | what it walks | test copies and config |
 |---|---|---|---|
-| W-1 | waits on T-259, T-260 | finding your way: definitions, references, hierarchies, other file, breadcrumb, treemacs, `M-o`, search, embark, clicks | `scripts/walkthrough-copy.sh W-1 /tmp/walk-W-1` |
-| W-2 | waits on T-259, T-261 - T-266, T-270 | changing code: completion, snippets, rename, code actions, clang-tidy fixes, clang-move, namespaces, formatting, flymake, `C-c l R` | `scripts/walkthrough-copy.sh W-2 /tmp/walk-W-2` |
-| W-3 | waits on T-259 | build, test, debug: presets, configure, build, test, `next-error`, the CTest commands, dape, the tool bar | `scripts/walkthrough-copy.sh W-3 /tmp/walk-W-3` |
-| W-4 | waits on T-259, T-263, T-267 | git and files changed on disk: magit, diff-hl, blame, smerge, the reverter, `make doctor` | `scripts/walkthrough-copy.sh W-4 /tmp/walk-W-4` |
-| W-5 | waits on T-259 | Python and writing: ty, cells, Markdown to PDF, pdf-tools | `scripts/walkthrough-copy.sh W-5 /tmp/walk-W-5` |
+| W-1 | waits on T-260 | finding your way: definitions, references, hierarchies, other file, breadcrumb, treemacs, `M-o`, search, embark, clicks | `scripts/walkthrough-copy.sh W-1 /tmp/walk-W-1` |
+| W-2 | waits on T-260 - T-266, T-270 | changing code: completion, snippets, rename, code actions, clang-tidy fixes, clang-move, namespaces, formatting, flymake, `C-c l R` | `scripts/walkthrough-copy.sh W-2 /tmp/walk-W-2` |
+| W-3 | waits on T-260 | build, test, debug: presets, configure, build, test, `next-error`, the CTest commands, dape, the tool bar | `scripts/walkthrough-copy.sh W-3 /tmp/walk-W-3` |
+| W-4 | waits on T-260, T-263, T-267 | git and files changed on disk: magit, diff-hl, blame, smerge, the reverter, `make doctor` | `scripts/walkthrough-copy.sh W-4 /tmp/walk-W-4` |
+| W-5 | waits on T-260 | Python and writing: ty, cells, Markdown to PDF, pdf-tools | `scripts/walkthrough-copy.sh W-5 /tmp/walk-W-5` |
 
 Each group runs on its own copy (T-252): `scripts/walkthrough-copy.sh W-n DIR` writes a
 HOME whose `.emacs.d` links this repository's `init.el` and `early-init.el` (README step
@@ -3734,8 +3734,9 @@ Each group starts with two steps, `W-n` and `n` being the group's:
 17. `C-c l` and wait 3 seconds - a popup lists the keys after `C-c l`.
 
 ### W-2 Changing code
-1. In `src/total.cc` on `scaled` (its definition), `C-c l r` then `scale_by` `RET`, then
-   `C-x s !` - in a terminal `git -C /tmp/walk-W-2/project diff --stat` names
+1. In `src/total.cc` on `scaled` (its definition), `C-c l r` then `scale_by` `RET`; eglot
+   asks `Server wants to: ... Proceed?` (the header is not open): `y`; then `C-x s !` - in
+   a terminal `git -C /tmp/walk-W-2/project diff --stat` names
    `include/shapes/total.h` and `src/total.cc`.
 2. In `src/main.cc`, on a new line in `main` after the vector, type `shapes.push` and
    `TAB` - a popup with `push_back`; `RET` inserts it.
@@ -3743,28 +3744,29 @@ Each group starts with two steps, `W-n` and `n` being the group's:
    `for` loop with fields; `TAB` moves between them; `C-/` until it is gone.
 4. On `NULL` in `argv[0] == NULL`, `C-c l a` - clang-tidy's "use nullptr" fix; applied,
    the line reads `nullptr`.
-5. `M-g f` - this file's diagnostics; `C-c l e` - the project's, among them the missing
-   braces in `src/total.cc`.
-6. `C-c l T`, the checks as offered - `src/total.cc`'s `if` gets braces; `C-x s !`
-   saves.
+5. In `src/total.cc`, `M-g f` - this file's diagnostics, the missing braces of its `if`
+   among them; `C-c l e` - the project's.
+6. `C-c l T`; it asks to save `src/main.cc` first: `!`; the checks as offered -
+   `src/total.cc`'s `if` gets braces; `C-x s !` saves.
 7. In `src/main.cc` type `int    x=1 ;` on a line in `main`, select it, `C-c l f` - it
    reads `int x = 1;`, indented 4 spaces; `C-/` takes it back.
 8. A line of `main` moved to column 0 by hand, then `TAB` - indented 4 spaces again
    (`.dir-locals.el`).
-9. `C-c l I` - parameter names (`radius:`) appear in `geo::Circle>(1.0)`; again hides
-   them.
+9. The parameter names (`radius:`) show in `geo::Circle>(1.0)` from the start; `C-c l I`
+   hides them; again shows them.
 10. `M-;` on a line - commented; again - uncommented.
 11. In `src/total.cc`, `C-c l N`, old `geo::util`, new `geo::calc` - the sources and
     `total.h` change; a list shows the `util::` uses left; `C-x s !` saves; `C-c p c c`
     builds without errors.
-12. In `include/shapes/rectangle.h`, `C-c l M`, class `geo::Rectangle`, new files
-    `include/shapes/rect.h` and `src/rect.cc` - both written; the old files no longer
-    hold `Rectangle`.
+12. In `include/shapes/rectangle.h` with point on `Rectangle`, `C-c l M`, class
+    `geo::Rectangle`, new files `include/shapes/rect.h` and `src/rect.cc`, each typed and
+    then `M-RET` (`RET` takes the existing file the name matches, `rectangle.h`; D-275) -
+    both written; the old files no longer hold `Rectangle`.
 
 ### W-3 Build, test, debug
 The copy is not configured: the walk does it.
-1. `src/main.cc` is open - the echo area names `C-c p c o` (no compile database yet),
-   and eglot does not start.
+1. `src/main.cc` is open - a warning names `cmake --preset debug` and `M-x eglot` (no
+   compile database yet), and eglot does not start.
 2. `C-c l P` - `debug` and `release` offered; pick `debug`.
 3. `C-c p c o`, `RET` at `cmake --preset debug` - the compilation buffer ends
    `finished`; `M-x eglot` (or reopening the file) starts clangd.
@@ -3777,34 +3779,40 @@ The copy is not configured: the walk does it.
 9. In `tests/test_perimeter.cc` change `12.0` to `10.0`, `C-x C-s`, `C-c p c c` `RET`,
    then `C-c p c F` - `perimeter` runs again and passes.
 10. In `src/main.cc` on the line `const double total = ...`, `C-x C-a b` - a red mark.
-11. `C-x C-a d`, then `lldb-preset :args ["--scale" "2"]` (Arch: `gdb-preset ...`),
-    `RET`, pick `shapes-demo` - it builds and stops at the mark; the locals show
-    `scale` 2.
+11. `C-x C-a d` - the prompt holds `lldb-preset` (Arch: `gdb-preset`); add
+    ` :args ["--scale" "2"]` at its end, `RET`, pick `shapes-demo` - it builds and stops at
+    the mark; the locals show `scale` 2.
 12. `C-x C-a s` - into `geo::util::total_area`; `o` - out again; `C-x C-a w` `scale`
-    `RET` - the watch shows 2; `C-x C-a i` - stack, locals, breakpoints.
+    `RET` - the watch shows 2; `C-x C-a i` - the stack, locals and breakpoints windows shown
+    since the stop close; again - they show again.
 13. `C-x C-a c` - the program ends; its output's last line is `total area: 18.2832`.
 14. In `src/total.cc` on `sum += ...`, `M-x dape-breakpoint-expression` `sum > 1` `RET`,
-    then the tool bar's Debug button - it stops in the loop's second pass only.
+    then the tool bar's Debug button - it stops at job 10's mark first; `C-x C-a c` - it
+    stops in the loop's second pass only.
 15. While stopped: the tool bar's step over, then stop - the program ends, dape's
     buffers stay; `C-x C-a q` closes them.
 16. `C-x C-a C-t` then `area` - the prompt holds `test_area`'s program; `RET` runs it.
 17. The tool bar's Build button - the build runs as `C-c p c c`.
+18. In `src/circle.cc` add an empty line, `C-x C-s`; `C-c p c b` - the four targets with
+    their types; `shapes-demo` `RET` - only `circle.cc`, `libshapes.a` and `shapes-demo`
+    are built again; `C-c p c b` again - `shapes-demo` first; `C-g`.
 
 ### W-4 Git and files changed on disk
 1. `C-x g` - status: branch `main`, nothing to commit.
 2. In `src/circle.cc` change `"circle"` to `"round"`, `C-x C-s` - a mark in the right
    fringe; in the status buffer `g`, then `s` on the file, `c c`, message `walk: rename
    circle`, `C-c C-c`; `l l` - the commit on top.
-3. `C-c M-g` then blame - each line names its commit.
+3. `C-c M-g` then `b` (blame) - each line names its commit.
 4. Show `src/circle.cc` and `include/shapes/circle.h` side by side; in a terminal
    `git -C /tmp/walk-W-4/project checkout feature` - within about a second both
-   buffers show the branch's text (`diameter`), and the mode line says `feature`.
+   buffers show the branch's text (`circle (feature branch)` in the source, `diameter` in
+   the header), and the mode line says `feature`.
 5. In `src/rect_impl.cc` type a letter, do not save; in the terminal
    `git -C /tmp/walk-W-4/project checkout main` - when you look at the buffer Emacs asks:
    `l` load, `k` keep, `d` compare; `d` opens ediff; `q` there, then `C-/`.
 6. `C-x g`, `m m` then `clash` - a conflict in `src/main.cc`; there `C-c ^ u` keeps
-   main's line; `C-x C-s`; in the status buffer `s`, `c c`, `C-c C-c` - the merge
-   committed.
+   main's line; `C-x C-s` saves and stages it; in the status buffer `c c`, `C-c C-c` - the
+   merge committed.
 7. The tool bar's git button - the status buffer.
 8. `M-x customize-themes`, pick another theme, "Save Theme Settings"; quit Emacs,
    `sh /tmp/walk-W-4/start.sh` - the new theme.

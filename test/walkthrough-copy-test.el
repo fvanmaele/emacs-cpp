@@ -46,8 +46,15 @@
         (let ((link (expand-file-name (concat "home/.emacs.d/" name) dir)))
           (should (file-symlink-p link))
           (should (file-equal-p link (expand-file-name name build-packages-root)))))
-      (should (eq (file-executable-p "/opt/clangd-index-nav/bin/clangd")
-                  (file-exists-p (expand-file-name "home/.emacs.d/custom.el" dir))))
+      (let ((custom (expand-file-name "home/.emacs.d/custom.el" dir)))
+        (should (eq (file-executable-p "/opt/clangd-index-nav/bin/clangd")
+                    (file-exists-p custom)))
+        ;; With a lexical-binding cookie: no `*Warnings*' at startup (T-259).
+        (when (file-exists-p custom)
+          (with-temp-buffer
+            (insert-file-contents custom)
+            (should (string-match-p "-\*- lexical-binding: t; -\*-"
+                                    (buffer-substring (point-min) (line-end-position)))))))
       (dolist (file '("CMakeLists.txt" "CMakePresets.json" "include/shapes/rectangle.h"
                       "src/rect_impl.cc" "tests/test_perimeter.cc" "python/analysis.py"
                       "notes.md" ".dir-locals.el" ".clang-tidy"))

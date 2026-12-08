@@ -166,6 +166,10 @@ After `C-x u` (undo), plain `u` undoes again.
 | `C-x r m` / `C-x r b` | set / jump to a bookmark |
 | `C-c p m` | menu of all project commands |
 
+A new file's name: in a file prompt (`C-x C-f`, the new files of `C-c l M`) `RET` takes
+the selected candidate, and a new name selects an existing file it matches: `rect.h`
+selects `rectangle.h`. Type the name, then `M-RET`: that takes the text as typed (D-275).
+
 `C-c p f` and `M-o` list the project's files on every call, with `fd` (installed with
 the system packages; Emacs does not start without it): a git project with its
 submodules, tracked and untracked files, not the ignored ones, each file once.

@@ -74,7 +74,9 @@ ln -s "$repo/init.el" "$dir/home/.emacs.d/init.el"
 ln -s "$repo/early-init.el" "$dir/home/.emacs.d/early-init.el"
 if [ -x /opt/clangd-index-nav/bin/clangd ]; then
     cat > "$dir/home/.emacs.d/custom.el" <<'EOF'
-;; Walkthrough copy: the setting README asks for when the patched clangd is installed.
+;;; custom.el --- a walkthrough copy's settings  -*- lexical-binding: t; -*-
+;; The setting README asks for when the patched clangd is installed.  The cookie above
+;; keeps Emacs 31 from warning at startup about a file without it (T-259).
 (custom-set-variables
  '(emacs-cpp-clangd-program "/opt/clangd-index-nav/bin/clangd"))
 EOF

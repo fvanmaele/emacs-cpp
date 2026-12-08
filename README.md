@@ -9,7 +9,10 @@ git through magit, and jump-to-anything through vertico and consult (one prompt 
 It is not an Emacs distribution, not a Windows configuration and not a CLion keymap
 emulation (DESIGN 2). This file never claims more than `DESIGN.md` backs; the feature
 list with its gaps against CLion is DESIGN 1; how it is put together, `ARCHITECTURE.md`.
-Everyday use is `docs/MANUAL.md`, every key is in `docs/CHEATSHEET.md`.
+Everyday use is `docs/MANUAL.md`, every key is in `docs/CHEATSHEET.md`. One habit to
+know first: in a file prompt `RET` takes the selected candidate, and a new file's name
+can select an existing file it matches (`rect.h` selects `rectangle.h`); `M-RET` takes
+the name as typed (D-275).
 
 ## Install on Arch Linux
 

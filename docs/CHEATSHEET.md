@@ -71,6 +71,13 @@ project's style:
 | `RET`                     | insert the candidate; `C-g` cancels                 |
 | `M-h`                     | documentation of the candidate; `M-g`: its location |
 
+In a prompt (the minibuffer):
+
+| Key     | Does                                                                         |
+|---------|------------------------------------------------------------------------------|
+| `RET`   | take the selected candidate (a new file name can select an existing file)    |
+| `M-RET` | take the text as typed: a new file's name (`rect.h` beside `rectangle.h`)    |
+
 ## Snippets (yasnippet, D-095)
 | Key             | Does                                                                     |
 |-----------------|--------------------------------------------------------------------------|
