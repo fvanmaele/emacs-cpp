@@ -37,10 +37,25 @@ or a test's finds the same build (T-263)."
   :type 'file
   :group 'tools)
 
+(defcustom emacs-cpp-move-program
+  (expand-file-name "opt/clang-move/bin/clang-move" (concat "~" (user-login-name)))
+  "Patched clang-move from packaging/clang-move (D-274, D-280).
+`C-c l M' refuses to run when it is missing; LLVM 23's own empties the old header
+when every declaration in it moves, even with -old_depend_on_new, so the files
+including it stop compiling.  The default is under the login's home, as
+`emacs-cpp-namespace-program''s (T-263)."
+  :type 'file
+  :group 'tools)
+
 (defun emacs-cpp-refactor--tool (name)
   "Return the absolute file name of the clang tool NAME, or signal an error."
   (emacs-cpp-check-or-user-error 'clang-tool name emacs-cpp-default-llvm-tools-dir)
   (emacs-cpp-checks-clang-tool-file name emacs-cpp-default-llvm-tools-dir))
+
+(defun emacs-cpp-refactor--move-program ()
+  "Return the patched clang-move, or signal an error when missing (D-280)."
+  (emacs-cpp-check-or-user-error 'move emacs-cpp-move-program)
+  (expand-file-name emacs-cpp-move-program))
 
 (defun emacs-cpp-refactor--project ()
   "Return (ROOT DATABASE-DIR SOURCES) of the current project's active preset.
@@ -187,9 +202,10 @@ OLD-HEADER; the four files are true names."
 (defun emacs-cpp-refactor-move (names old-header old-cc new-header new-cc)
   "Move the classes NAMES from OLD-HEADER / OLD-CC to NEW-HEADER / NEW-CC.
 NAMES is comma-separated, qualified as needed (\"Foo,ns::Bar\"); the new files
-are created when missing (clang-move, D-094).  The new header is #included like
-the old one (relative to the same directory), and the old header #includes the
-new one, so the code using the classes keeps compiling.  The new source must
+are created when missing (the patched clang-move, D-094, D-280).  The new header
+is #included like the old one (relative to the same directory), and the old
+header #includes the new one, also when every declaration moves, so the code
+using the classes keeps compiling.  The new source must
 still be added to the build (CMakeLists.txt); a message says so.  The files go
 to clang-move by true name, as it compares them (D-277).  Refused before it runs:
 a name clang-move does not find in OLD-HEADER, and a new file that is one of the
@@ -211,7 +227,7 @@ old ones (T-265).  The new files are formatted by the project's .clang-format."
                (new-header (file-truename (expand-file-name new-header)))
                (new-cc (file-truename (expand-file-name new-cc)))
                (include-root (emacs-cpp-refactor--include-root old-header old-cc))
-               (tool (emacs-cpp-refactor--tool "clang-move")))
+               (tool (emacs-cpp-refactor--move-program)))
     (emacs-cpp-refactor--check-move
      names (emacs-cpp-refactor--declarations tool build old-header old-cc include-root)
      old-header old-cc new-header new-cc)

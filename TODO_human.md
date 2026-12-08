@@ -66,6 +66,27 @@ bench service's plan) is not an item.
   4. Quit that Emacs (`C-x C-c`). Leave `~/walk-W-5` until the session has read it.
   Report back: "W-5: all jobs as written", or each job that differed (its number, what
   you saw) and what annoyed you.
+- **H-59** (2026-12-08; T-270, D-280, journal 0194) The patched clang-move that `C-c l M`
+  runs, installed: on the Mac now (the session's install in `~/opt` was refused), on
+  Arch with H-55's sitting. A few seconds each; each run installs into
+  `~/opt/clang-move` only.
+  1. On the Mac, in a terminal, run:
+     `cd ~/source/repos/emacs-cpp && bash packaging/clang-move/build.sh`
+     Then `Enter`. It takes the sources from the clangd build's tarball, prints
+     `every declaration moved: old.h includes new.h, its includer compiles` and ends
+     with `Done. C-c l M runs it`.
+  2. In the same terminal, run:
+     `make doctor`
+     Then `Enter`. Its `move` line passes, and it ends with exit 0.
+  3. On Arch, in a terminal, after H-55's step 2 (`git pull --ff-only`), run (the
+     tarball H-55's build downloads, else six files from GitHub; stops if pacman's LLVM
+     is not 23):
+     `cd ~/source/repos/emacs-cpp && bash packaging/clang-move/build.sh`
+     Then `Enter`. It ends as on the Mac.
+  4. In the same terminal, run:
+     `make doctor`
+     Then `Enter`. Its `move` line passes.
+  Report back: "H-59: as written", or the step that differed and its last lines.
 
 - **H-55** (2026-12-08; merges H-38, H-40 and H-42, which each asked for this build;
   unblocks T-149, T-152 - T-154, T-162, T-203, T-212 - T-214, T-216, T-217, T-220,

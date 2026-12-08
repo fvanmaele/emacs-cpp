@@ -318,6 +318,13 @@ Nil when it is not there or not executable."
 packaging/clang-change-namespace/build.sh, or set \
 `emacs-cpp-namespace-program' (D-097)" file))))
 
+(defun emacs-cpp-check-move (program)
+  "Whether PROGRAM, the patched clang-move, is executable (D-280)."
+  (let ((file (expand-file-name program)))
+    (unless (file-executable-p file)
+      (format-message "%s not found; build it with packaging/clang-move/build.sh, \
+or set `emacs-cpp-move-program' (D-280)" file))))
+
 (defun emacs-cpp-check-claude (program)
   "Whether PROGRAM, the agent `C-c l R' runs, is on PATH (D-224).
 emacs-cpp-review.el gives the message its own prefix."
@@ -528,9 +535,12 @@ Its current value when bound (inside the configuration); else the value saved in
     (gdb :when use :needs-defaults t :platform gnu/linux
          :args ,(lambda () (list "gdb" system-type)))
     (clang-tool :when use :needs-defaults t
-                :each ("run-clang-tidy" "clang-tidy" "clang-apply-replacements"
-                       "clang-move")
+                :each ("run-clang-tidy" "clang-tidy" "clang-apply-replacements")
                 :args ,(lambda (name) (list name emacs-cpp-default-llvm-tools-dir)))
+    (move :when use :needs-defaults t
+          :args ,(lambda ()
+                   (list (emacs-cpp-checks-setting
+                          'emacs-cpp-move-program "emacs-cpp-refactor.el"))))
     (change-namespace :when use :needs-defaults t
                       :args ,(lambda ()
                                (list (emacs-cpp-checks-setting

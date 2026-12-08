@@ -29,6 +29,7 @@ in its buffer, as `compilation-start' does before the process starts."
           (emacs-cpp-presets-state-file (expand-file-name "state.eld" root))
           (emacs-cpp-default-llvm-tools-dir tools)
           (emacs-cpp-namespace-program (expand-file-name "clang-change-namespace" tools))
+          (emacs-cpp-move-program (expand-file-name "clang-move" tools))
           ran)
      (unwind-protect
          (progn
@@ -230,15 +231,20 @@ new file that is an old one are refused before anything runs."
       (should (length= ran 1)))))
 
 (ert-deftest emacs-cpp-refactor-missing-tool ()
-  "D-094: a tool not in the platform's directory is refused by name."
+  "D-094, D-280: a missing tool is refused by name: one of the platform's
+directory, and the patched clang-move, named with its build script."
   (init-test--load)
   (emacs-cpp-refactor-test--with-project
     (delete-file (expand-file-name "clang-move" emacs-cpp-default-llvm-tools-dir))
-    (should-error (emacs-cpp-refactor-move "geom::Foo" (concat root "include/geom/a.h")
-                                           (concat root "src/a.cc")
-                                           (concat root "include/geom/b.h")
-                                           (concat root "src/b.cc"))
-                  :type 'user-error)))
+    (let ((err (should-error (emacs-cpp-refactor-move
+                              "geom::Foo" (concat root "include/geom/a.h")
+                              (concat root "src/a.cc") (concat root "include/geom/b.h")
+                              (concat root "src/b.cc"))
+                             :type 'user-error)))
+      (should (string-search "packaging/clang-move/build.sh" (cadr err))))
+    (should-not ran)
+    (delete-file (expand-file-name "clang-tidy" emacs-cpp-default-llvm-tools-dir))
+    (should-error (emacs-cpp-refactor-tidy-fix "") :type 'user-error)))
 
 (ert-deftest emacs-cpp-refactor-change-namespace-command ()
   "D-097: the patched tool in place on every source of the database, limited to
@@ -360,19 +366,22 @@ name without `::' stay; nothing left, no list."
   (should (eq (keymap-lookup emacs-cpp-code-map "N") #'emacs-cpp-refactor-change-namespace)))
 
 (ert-deftest emacs-cpp-refactor-namespace-program-ignores-home ()
-  "T-263: the default program lies under the login's home, whatever HOME says, so a
-walkthrough copy's HOME and `make doctor' under it find the build in ~/opt."
+  "T-263, D-280: the patched tools' default programs lie under the login's home,
+whatever HOME says, so a walkthrough copy's HOME and `make doctor' under it find
+the builds in ~/opt."
   (init-test--load)
-  (let* ((module (expand-file-name "lisp/emacs-cpp-refactor.el" emacs-cpp-root))
-         (expected (expand-file-name
-                    "opt/clang-change-namespace/bin/clang-change-namespace"
-                    (concat "~" (user-login-name))))
-         (value (let ((process-environment (cons "HOME=/nonexistent-home"
-                                                 process-environment)))
-                  (emacs-cpp-checks-defined-value module 'emacs-cpp-namespace-program))))
-    (should (equal value expected))
-    (should-not (string-prefix-p "/nonexistent-home" value))
-    (should (file-name-absolute-p value))))
+  (let ((module (expand-file-name "lisp/emacs-cpp-refactor.el" emacs-cpp-root)))
+    (pcase-dolist (`(,symbol . ,file)
+                   '((emacs-cpp-namespace-program
+                      . "opt/clang-change-namespace/bin/clang-change-namespace")
+                     (emacs-cpp-move-program . "opt/clang-move/bin/clang-move")))
+      (let ((expected (expand-file-name file (concat "~" (user-login-name))))
+            (value (let ((process-environment (cons "HOME=/nonexistent-home"
+                                                    process-environment)))
+                     (emacs-cpp-checks-defined-value module symbol))))
+        (should (equal value expected))
+        (should-not (string-prefix-p "/nonexistent-home" value))
+        (should (file-name-absolute-p value))))))
 
 ;;;; The Mac's tools directory (D-206)
 
@@ -394,9 +403,9 @@ walkthrough copy's HOME and `make doctor' under it find the build in ~/opt."
           (should (equal (emacs-cpp-default--newest-llvm-tools-dir libexec)
                          (expand-file-name "llvm-21/bin" libexec))))
       (delete-directory libexec t)))
-  ;; On this machine: a directory with the tools `C-c l T' and `C-c l M' run.
+  ;; On this machine: a directory with the tools `C-c l T' runs.
   (should (file-executable-p
-           (expand-file-name "clang-move" emacs-cpp-default-llvm-tools-dir))))
+           (expand-file-name "clang-tidy" emacs-cpp-default-llvm-tools-dir))))
 
 (provide 'emacs-cpp-refactor-test)
 ;;; emacs-cpp-refactor-test.el ends here

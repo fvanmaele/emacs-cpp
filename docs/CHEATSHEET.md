@@ -44,7 +44,7 @@ part to jump (D-043).
 | `M-i`                                   | indent by hand one step (`c-ts-indent-offset`, D-066) |
 | `C-x TAB` then `S-<right>` / `S-<left>` | move the selected lines one step right / left         |
 | `C-c l T`                               | clang-tidy's fixes, whole project (asks the checks)   |
-| `C-c l M`                               | move classes to a new header / source (clang-move)    |
+| `C-c l M`                               | move classes to new files (patched clang-move)        |
 | `C-c l N`                               | rename a namespace (clang-change-namespace)           |
 
 After `C-c l M`, add the new source to CMake. After `C-c l N`, a list shows the

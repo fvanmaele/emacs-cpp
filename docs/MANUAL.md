@@ -238,6 +238,19 @@ gone is dropped and counted as stale. A new review replaces the last one's findi
 `M-x emacs-cpp-review-clear` removes them. If anything fails, the error is in
 `*Warnings*` and the program's output in `*emacs-cpp-review*`.
 
+### Moving classes to new files
+`C-c l M` (D-094) moves classes, with their member definitions, from a header and its
+source to a new header and source. It asks for the names, qualified as the tool wants
+them (`geo::Rectangle`; the name at point is the default), then the old header and
+source, then the new ones: type a new file's name and end it with `M-RET`. It refuses,
+before anything changes, a name not found in the old header (it lists those it finds)
+and a new file that is one of the old ones (D-278). The new header is included where
+the old one was, and the old header includes the new one, so code using the classes
+keeps compiling; when every class moves, the old header holds only that include and
+the old source is empty. The new files follow the project's `.clang-format`. Add the
+new source to its target in `CMakeLists.txt`; the closing message names it. The tool
+is a patched clang-move (D-280): build it once with `packaging/clang-move/build.sh`.
+
 ### Renaming a namespace
 `C-c l r` renames functions, classes, variables and the like, but not a namespace:
 clangd refuses ("Cannot rename symbol: symbol is not a supported kind"), by design,

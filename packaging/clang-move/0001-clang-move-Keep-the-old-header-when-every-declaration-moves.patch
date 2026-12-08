@@ -1,0 +1,69 @@
+Subject: [PATCH] [clang-move] Keep the old header when every declaration moves
+ with -old_depend_on_new
+
+When no supported declaration is left in the old header, clang-move takes
+its move-all path (onEndOfTranslationUnit, moveAll): the old header and
+the old source are replaced by nothing and their whole text goes to the
+new files.  That path ignored -old_depend_on_new, which the partial path
+honours by adding an #include of the new header to the old one
+(removeDeclsInOldFiles).  So the old header came out empty, and every file
+that includes it stopped compiling.
+
+In moveAll, replace the old header's text with an #include of the new
+header when -old_depend_on_new is given, as the partial path would leave
+it.  The old source is still emptied.
+
+Test: ClangMove.MoveAllAddDependentNewHeader.
+---
+ clang-tools-extra/clang-move/Move.cpp                  |  9 ++++++++-
+ clang-tools-extra/unittests/clang-move/ClangMoveTests.cpp | 18 ++++++++++++++++++
+ 2 files changed, 26 insertions(+), 1 deletion(-)
+
+diff -u a/clang-tools-extra/clang-move/Move.cpp b/clang-tools-extra/clang-move/Move.cpp
+--- a/clang-tools-extra/clang-move/Move.cpp
++++ b/clang-tools-extra/clang-move/Move.cpp
+@@ -852,8 +852,15 @@
+   FileID ID = SM.getOrCreateFileID(*FE, SrcMgr::C_User);
+   auto Begin = SM.getLocForStartOfFile(ID);
+   auto End = SM.getLocForEndOfFile(ID);
++  // With -old_depend_on_new the old header stays, holding only an #include of
++  // the new one, as it does when some declarations stay behind: the files that
++  // include the old header keep compiling.
++  std::string Remaining;
++  if (Context->Spec.OldDependOnNew && OldFile == Context->Spec.OldHeader &&
++      !Context->Spec.NewHeader.empty())
++    Remaining = "#include \"" + Context->Spec.NewHeader + "\"\n";
+   tooling::Replacement RemoveAll(SM, CharSourceRange::getCharRange(Begin, End),
+-                                 "");
++                                 Remaining);
+   std::string FilePath = RemoveAll.getFilePath().str();
+   Context->FileToReplacements[FilePath] = tooling::Replacements(RemoveAll);
+ 
+diff -u a/clang-tools-extra/unittests/clang-move/ClangMoveTests.cpp b/clang-tools-extra/unittests/clang-move/ClangMoveTests.cpp
+--- a/clang-tools-extra/unittests/clang-move/ClangMoveTests.cpp
++++ b/clang-tools-extra/unittests/clang-move/ClangMoveTests.cpp
+@@ -366,6 +366,24 @@
+     EXPECT_EQ("", Results[Spec.OldHeader]);
+     EXPECT_EQ("", Results[Spec.OldCC]);
+   }
++}
++
++TEST(ClangMove, MoveAllAddDependentNewHeader) {
++  const char TestHeader[] = "class A {\npublic:\n  int f();\n};\n";
++  const char TestCode[] = "#include \"foo.h\"\nint A::f() { return 0; }\n";
++  move::MoveDefinitionSpec Spec;
++  Spec.Names.push_back("A");
++  Spec.OldHeader = "foo.h";
++  Spec.OldCC = "foo.cc";
++  Spec.NewHeader = "new_foo.h";
++  Spec.NewCC = "new_foo.cc";
++  Spec.OldDependOnNew = true;
++  auto Results = runClangMoveOnCode(Spec, TestHeader, TestCode);
++  EXPECT_EQ(TestHeader, Results[Spec.NewHeader]);
++  EXPECT_EQ("#include \"new_foo.h\"\n", Results[Spec.OldHeader]);
++  EXPECT_EQ("", Results[Spec.OldCC]);
++  EXPECT_EQ("#include \"new_foo.h\"\nint A::f() { return 0; }\n",
++            Results[Spec.NewCC]);
+ }
+ 
+ TEST(ClangMove, DontMoveAll) {

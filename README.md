@@ -150,6 +150,15 @@ or MacPorts' `clang-23`) into `~/opt/clang-change-namespace`, in under a minute
 packaging/clang-change-namespace/build.sh   # --help lists the options
 ```
 
+`C-c l M` moves classes with clang-move, whose LLVM 23 release empties the old header
+when every class in it moves, so the files that include it stop compiling (D-274).
+`packaging/clang-move/build.sh` builds it with the fix the same way into
+`~/opt/clang-move` (D-280), from the sources in the tarball the clangd build keeps, or
+downloaded when it is not there:
+```sh
+packaging/clang-move/build.sh   # --help lists the options
+```
+
 `C-c l R` has an agent review the uncommitted changes and shows its findings as
 Flymake diagnostics (D-224, MANUAL 8). It needs Claude Code's `claude` program on
 PATH, logged in to an account; the config never calls it on its own, and each review

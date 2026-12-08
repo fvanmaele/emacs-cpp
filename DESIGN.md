@@ -687,6 +687,22 @@ Known defects: none yet (nothing built).
   it). Built 2026-12-08 (T-267, journal 0193); F18 (the question asked again after ediff)
   was the rehearsal's own direct call, F19 (the lost edit) a dialog's "load disk"
   (O-142, T-274).
+- DECIDED D-280 (owner 2026-12-08: "All, in order" for the walkthrough rows, T-270's
+  done when among them; carries out D-274): `packaging/clang-move/build.sh` compiles
+  clang-move's three source files from LLVM 23.1.7, D-207's pin, with patch 0001,
+  against the installed LLVM 23 (MacPorts' `llvm-23`, pacman's `llvm`), as D-097 builds
+  clang-change-namespace. The sources come from the release tarball
+  `packaging/clangd-index-nav` keeps (or one named with `--tarball`), else from GitHub's
+  raw files at the tag `llvmorg-23.1.7` (a network call, as D-097's). The script moves
+  every declaration of a generated header and checks that the old header holds only the
+  include of the new one and that its includer compiles, then installs to
+  `~/opt/clang-move`. `C-c l M` runs `emacs-cpp-move-program` (default under the
+  login's home, as T-263's), and refuses when it is missing; `make doctor`'s `move`
+  check replaces the stock clang-move's. The patch's own case, `ClangMove.MoveAllAddDependentNewHeader`, runs in
+  clangd's test build (`build-tests`). Case against: a second tool in `~/opt` to rebuild
+  when LLVM's major version changes; 23.1.7's sources compiled against MacPorts' 23.1.6
+  (the check passes; the API within 23 assumed stable). Built 2026-12-08 (T-270,
+  journal 0194).
 - DECIDED D-026 (owner 2026-10-08, after S8 PASS): the config keeps clangd and can run
   the patched clangd that answers navigation from its index (O-11):
   `emacs-cpp-clangd-program` nil = system clangd; a path = that program with
@@ -3800,7 +3816,9 @@ Each group starts with two steps, `W-n` and `n` being the group's:
 12. In `include/shapes/rectangle.h` with point on `Rectangle`, `C-c l M`, class
     `geo::Rectangle`, new files `include/shapes/rect.h` and `src/rect.cc`, each typed and
     then `M-RET` (`RET` takes the existing file the name matches, `rectangle.h`; D-275) -
-    both written; the old files no longer hold `Rectangle`.
+    both written; `rectangle.h` holds only `#include "shapes/rect.h"`, `rect_impl.cc` is
+    empty. In `CMakeLists.txt` add `src/rect.cc` to `add_library(shapes ...)`, as the
+    message says, `C-x C-s`; `C-c p c c` builds without errors.
 
 ### W-3 Build, test, debug
 The copy is not configured: the walk does it.
@@ -7317,6 +7335,7 @@ existing `~/.emacs` shadows `~/.emacs.d/init.el`); `custom-file` lives outside t
 | D-277 | 2026-12-08 | refactor commands under a linked root: clang-move gets true names, `C-c l N`'s pattern every spelling of the root, buffers reverted by true name | 6 | owner ("All, in order"), T-264, journal 0191 |
 | D-278 | 2026-12-08 | `C-c l M` refuses names clang-move does not find and new files equal to old ones; new files in `-style=file` | 6 | owner ("All, in order"), T-265, journal 0192 |
 | D-279 | 2026-12-08 | a buffer the reverter keeps for its edits is reloaded once they are undone | 9 | owner ("All, in order"), T-267, D-191, journal 0193 |
+| D-280 | 2026-12-08 | patched clang-move from `packaging/clang-move/build.sh` in `~/opt/clang-move`; `C-c l M` runs `emacs-cpp-move-program` | 6 | owner ("All, in order"), D-274, T-270, journal 0194 |
 
 ## Parity verdicts (from RESEARCH_*.md)
 Per row in section 1 (D-126). From research: refactorings, `RESEARCH_refactoring.md`
@@ -7404,7 +7423,7 @@ cite D-nnn; Makefile/justfile default target = help.
   namespace, D-097), with a patch that keeps the old header, holding an `#include` of the
   new one, when every declaration moves and `-old_depend_on_new` is given; `C-c l M` uses
   that build. Case against: one more patched LLVM tool to build on both machines, and an
-  upstream report to write.
+  upstream report to write. Built 2026-12-08 (T-270, D-280, journal 0194).
 - DECIDED D-275 (owner 2026-12-08: "Docs for now, keep O-139 open"; T-259, T-269): README,
   MANUAL and CHEATSHEET say that in a file prompt `RET` takes the selected candidate and
   `M-RET` the name as typed, for a new file; the prompts' behaviour is unchanged while

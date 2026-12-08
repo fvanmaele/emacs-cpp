@@ -103,7 +103,8 @@ install it with .sudo pacman -S ty. (D-140)"
 
 (ert-deftest emacs-cpp-checks-programs-at-a-path ()
   "D-260: the programs named by a file name: clang tools in the platform's
-directory (D-094), lldb-dap (D-051), the patched clang-change-namespace (D-097)."
+directory (D-094), lldb-dap (D-051), the patched clang-change-namespace (D-097)
+and clang-move (D-280)."
   (emacs-cpp-checks-test--with-dir dir
     (let ((exec-path nil))
       (should (string-match-p (concat "\\`clang-tidy not found in " (regexp-quote dir))
@@ -124,7 +125,13 @@ directory (D-094), lldb-dap (D-051), the patched clang-change-namespace (D-097).
 packaging/clang-change-namespace/build.sh"
                                 (emacs-cpp-check-change-namespace namespace)))
         (emacs-cpp-checks-test--program dir "clang-change-namespace")
-        (should-not (emacs-cpp-check-change-namespace namespace))))))
+        (should-not (emacs-cpp-check-change-namespace namespace)))
+      (let ((move (expand-file-name "clang-move" dir)))
+        (should (string-match-p "clang-move not found; build it with \
+packaging/clang-move/build.sh, or set .emacs-cpp-move-program. (D-280)"
+                                (emacs-cpp-check-move move)))
+        (emacs-cpp-checks-test--program dir "clang-move")
+        (should-not (emacs-cpp-check-move move))))))
 
 (ert-deftest emacs-cpp-checks-fswatch ()
   "D-127, D-109: no program, a program without `--queue-limit', the patched one."
