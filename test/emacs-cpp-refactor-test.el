@@ -61,7 +61,8 @@ in its buffer, as `compilation-start' does before the process starts."
        (delete-directory tools t))))
 
 (ert-deftest emacs-cpp-refactor-tidy-fix-command ()
-  "D-094: run-clang-tidy -fix on the preset's database; checks as one argument."
+  "D-094: run-clang-tidy -fix on the preset's database, the fixes formatted
+\(T-261); checks as one argument."
   (init-test--load)
   (emacs-cpp-refactor-test--with-project
     (emacs-cpp-refactor-tidy-fix "-*,modernize-use-nullptr")
@@ -69,7 +70,7 @@ in its buffer, as `compilation-start' does before the process starts."
       (should (equal dir root))
       (should (equal (file-name-nondirectory (car args)) "run-clang-tidy"))
       (should (equal (cdr args)
-                     (list "-p" (concat root "build/debug") "-fix" "-quiet"
+                     (list "-p" (concat root "build/debug") "-fix" "-format" "-quiet"
                            "-clang-tidy-binary" (concat emacs-cpp-default-llvm-tools-dir "clang-tidy")
                            "-clang-apply-replacements-binary"
                            (concat emacs-cpp-default-llvm-tools-dir "clang-apply-replacements")

@@ -3676,7 +3676,7 @@ findings, rows T-259 - T-269.
 | id | status | what it walks | test copies and config |
 |---|---|---|---|
 | W-1 | walking H-56 | finding your way: definitions, references, hierarchies, other file, breadcrumb, treemacs, `M-o`, search, embark, clicks | `scripts/walkthrough-copy.sh W-1` (`~/walk-W-1`, D-273) |
-| W-2 | waits on T-261, T-264 - T-266, T-270 | changing code: completion, snippets, rename, code actions, clang-tidy fixes, clang-move, namespaces, formatting, flymake, `C-c l R` | `scripts/walkthrough-copy.sh W-2` (`~/walk-W-2`, D-273) |
+| W-2 | waits on T-264 - T-266, T-270 | changing code: completion, snippets, rename, code actions, clang-tidy fixes, clang-move, namespaces, formatting, flymake, `C-c l R` | `scripts/walkthrough-copy.sh W-2` (`~/walk-W-2`, D-273) |
 | W-3 | walking H-57 | build, test, debug: presets, configure, build, test, `next-error`, the CTest commands, dape, the tool bar | `scripts/walkthrough-copy.sh W-3` (`~/walk-W-3`, D-273) |
 | W-4 | waits on T-267 | git and files changed on disk: magit, diff-hl, blame, smerge, the reverter, `make doctor` | `scripts/walkthrough-copy.sh W-4` (`~/walk-W-4`, D-273) |
 | W-5 | walking H-58 | Python and writing: ty, cells, Markdown to PDF, pdf-tools | `scripts/walkthrough-copy.sh W-5` (`~/walk-W-5`, D-273) |
@@ -3749,7 +3749,7 @@ Each group starts with two steps, `W-n` and `n` being the group's:
 5. In `src/total.cc`, `M-g f` - this file's diagnostics, the missing braces of its `if`
    among them; `C-c l e` - the project's.
 6. `C-c l T`; it asks to save `src/main.cc` first: `!`; the checks as offered -
-   `src/total.cc`'s `if` gets braces; `C-x s !` saves.
+   `src/total.cc`'s `if` gets braces, the closing one under the `if`; `C-x s !` saves.
 7. In `src/main.cc` type `int    x=1 ;` on a line in `main`, select it, `C-c l f` - it
    reads `int x = 1;`, indented 4 spaces; `C-/` takes it back.
 8. A line of `main` moved to column 0 by hand, then `TAB` - indented 4 spaces again

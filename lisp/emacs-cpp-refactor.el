@@ -105,12 +105,14 @@ directory it runs in, so it runs where SOURCE's #include of HEADER starts."
 
 (defun emacs-cpp-refactor-tidy-fix (checks)
   "Apply clang-tidy's fixes for CHECKS to every file of the project (D-094).
-An empty CHECKS uses the project's .clang-tidy, as clangd's diagnostics do."
+An empty CHECKS uses the project's .clang-tidy, as clangd's diagnostics do.  The
+fixed lines are formatted by the project's .clang-format (`-format'; its style
+defaults to `file'), so inserted braces follow the project's indentation (T-261)."
   (interactive (list (read-string "clang-tidy checks to fix (empty: .clang-tidy): ")))
   (pcase-let ((`(,root ,build ,_sources) (emacs-cpp-refactor--project)))
     (emacs-cpp-refactor--run
      root
-     `(,(emacs-cpp-refactor--tool "run-clang-tidy") "-p" ,build "-fix" "-quiet"
+     `(,(emacs-cpp-refactor--tool "run-clang-tidy") "-p" ,build "-fix" "-format" "-quiet"
        "-clang-tidy-binary" ,(emacs-cpp-refactor--tool "clang-tidy")
        "-clang-apply-replacements-binary"
        ,(emacs-cpp-refactor--tool "clang-apply-replacements")
