@@ -3623,10 +3623,15 @@ presets, GoogleTest runner.
 Groups of features the owner walks by hand in about an hour each, on test copies (the
 standard's rule 38, 2.21.0). Status: `waits on T-nnn, ...` / `ready` / `walking H-n` /
 `passed YYYY-MM-DD` / `failed YYYY-MM-DD, waits on T-nnn, ...`. Each group's jobs ("do X -
-you should see Y") and its pass line go below the table. No group yet (2026-12-03); the
-list is offered when the owner asks where things stand.
+you should see Y") and its pass line go below the table. Groups proposed 2026-12-08 (T-252,
+the owner: "1 first"); their jobs follow when T-252 is done.
 | id | status | what it walks | test copies and config |
 |---|---|---|---|
+| W-1 | waits on T-252, T-253 | finding your way: definitions, references, hierarchies, other file, breadcrumb, treemacs, `M-o`, search, embark, clicks | `scripts/walkthrough-copy.sh W-1` (T-252) |
+| W-2 | waits on T-252, T-253 | changing code: completion, snippets, rename, code actions, clang-tidy fixes, clang-move, namespaces, formatting, flymake, `C-c l R` | `scripts/walkthrough-copy.sh W-2` (T-252) |
+| W-3 | waits on T-252, T-253 | build, test, debug: presets, configure, build, test, `next-error`, the CTest commands, dape, the tool bar | `scripts/walkthrough-copy.sh W-3` (T-252) |
+| W-4 | waits on T-252, T-253 | git and files changed on disk: magit, diff-hl, blame, smerge, the reverter, `make doctor` | `scripts/walkthrough-copy.sh W-4` (T-252) |
+| W-5 | waits on T-252, T-253 | Python and writing: ty, cells, Markdown to PDF, pdf-tools | `scripts/walkthrough-copy.sh W-5` (T-252) |
 
 ## Risk register -> spike targets
 | Risk | Spike | Who runs | Blocks |
