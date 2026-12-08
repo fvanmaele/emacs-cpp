@@ -618,7 +618,9 @@ Known defects: none yet (nothing built).
   server and ast-grep is not added, neither as a server, a search command nor a
   flymake backend: its server serves rule diagnostics only, it sees no scopes or types,
   and tree-sitter misreads deal.II's macros (RESEARCH_ast_grep 2 - 4).
-- DECIDED D-097 (owner 2026-10-14, "package + `C-c l N`"; done when agreed):
+- DECIDED D-097 (owner 2026-10-14, "package + `C-c l N`"; done when agreed; its
+  `build.sh` and `~/opt` superseded by D-283: the patches are the clangd-index-nav
+  package's 0053, 0054):
   `packaging/clang-change-namespace/` holds D-094's fix as a patch file (0001,
   `git format-patch` form) and `build.sh`, one script for both machines: the tool's
   three files of LLVM 23.1.1 (downloaded from github.com's llvm-project at tag
@@ -698,7 +700,9 @@ Known defects: none yet (nothing built).
   `read-multiple-choice`, as MANUAL, CHEATSHEET and W-4 job 5 already describe. Amends
   D-191, which named CLion's dialog. Case against: not CLion's dialog; a key typed as the
   question opens may answer it (D-191's not-taken note). To be built: T-274.
-- DECIDED D-280 (owner 2026-12-08: "All, in order" for the walkthrough rows, T-270's
+- DECIDED D-280 (superseded by D-283: patch 0001 is the clangd-index-nav package's
+  0055, `build.sh` and `~/opt/clang-move` removed; owner 2026-12-08: "All, in order" for
+  the walkthrough rows, T-270's
   done when among them; carries out D-274): `packaging/clang-move/build.sh` compiles
   clang-move's three source files from LLVM 23.1.7, D-207's pin, with patch 0001,
   against the installed LLVM 23 (MacPorts' `llvm-23`, pacman's `llvm`), as D-097 builds
@@ -714,6 +718,21 @@ Known defects: none yet (nothing built).
   (`build-tests`). Case against: a second tool in `~/opt` to rebuild when LLVM's major
   version changes; 23.1.7's sources compiled against MacPorts' 23.1.6 (the check
   passes; the API within 23 assumed stable). Built 2026-12-08 (T-270, journal 0194).
+- DECIDED D-283 (owner 2026-12-08: "Clearly if clangd-index-nav is installed to /opt,
+  then so should clang-change-namespace and clang-move", then "(a)"; T-278): the
+  patched clang-move and clang-change-namespace are built inside the clangd-index-nav
+  package from its pin (D-207), their three patches the package's 0053 - 0055 (pkgrel
+  3), and installed with clangd to `/opt/clangd-index-nav/bin`: pacman on Arch,
+  `make clangd-install` on the Mac (D-240). The PKGBUILD's `_check_tools` runs the
+  three reproductions (two sources; an anonymous namespace first; every declaration
+  moved) on the built tools, called by its `check()` and by `build-macos.sh`.
+  `emacs-cpp-move-program` and `emacs-cpp-namespace-program` default to
+  `/opt/clangd-index-nav/bin/clang-move` and `.../clang-change-namespace` on both
+  machines. Supersedes D-097's and D-280's `build.sh` and `~/opt` (the scripts and
+  `packaging/clang-move/`, `packaging/clang-change-namespace/` removed) and T-263's
+  login-home default. Case against: a change to either tool's patch rebuilds LLVM and
+  clang (11 - 14 min on the Mac, about an hour on Arch) where `build.sh` took seconds;
+  the tools need the sudo install, not a copy in the home.
 - DECIDED D-026 (owner 2026-10-08, after S8 PASS): the config keeps clangd and can run
   the patched clangd that answers navigation from its index (O-11):
   `emacs-cpp-clangd-program` nil = system clangd; a path = that program with
@@ -7166,7 +7185,7 @@ existing `~/.emacs` shadows `~/.emacs.d/init.el`); `custom-file` lives outside t
 | D-094 | 2026-10-13 | clang-tidy fixes, clang-move on `C-c l T` / `M` | 7 | O-43 |
 | D-095 | 2026-10-14 | yasnippet, yasnippet-snippets; expand on `C-c y` | 12 | O-45 |
 | D-096 | 2026-10-14 | a plain click shows no tooltip; eldoc as before | 10 | O-47 |
-| D-097 | 2026-10-14 | patched clang-change-namespace, `C-c l N` | 7 | O-43 |
+| D-097 | 2026-10-14 | patched clang-change-namespace, `C-c l N` (its `build.sh` and `~/opt` superseded by D-283) | 7 | O-43 |
 | D-098 | 2026-10-14 | no module switch; modules load alone (test) | 5 | O-48 |
 | D-099 | 2026-10-14 | `M-o` in its own module after init-lsp | 5 | O-49 |
 | D-100 | 2026-10-14 | macOS: patched clangd at LLVM 23.1.3, own release | 7 | owner |
@@ -7349,9 +7368,10 @@ existing `~/.emacs` shadows `~/.emacs.d/init.el`); `custom-file` lives outside t
 | D-277 | 2026-12-08 | refactor commands under a linked root: clang-move gets true names, `C-c l N`'s pattern every spelling of the root, buffers reverted by true name | 6 | owner ("All, in order"), T-264, journal 0191 |
 | D-278 | 2026-12-08 | `C-c l M` refuses names clang-move does not find and new files equal to old ones; new files in `-style=file` | 6 | owner ("All, in order"), T-265, journal 0192 |
 | D-279 | 2026-12-08 | a buffer the reverter keeps for its edits is reloaded once they are undone | 9 | owner ("All, in order"), T-267, D-191, journal 0193 |
-| D-280 | 2026-12-08 | patched clang-move from `packaging/clang-move/build.sh` in `~/opt/clang-move`; `C-c l M` runs `emacs-cpp-move-program` | 6 | owner ("All, in order"), D-274, T-270, journal 0194 |
+| D-280 | 2026-12-08 | patched clang-move from `packaging/clang-move/build.sh` in `~/opt/clang-move`; `C-c l M` runs `emacs-cpp-move-program` (superseded by D-283) | 6 | owner ("All, in order"), D-274, T-270, journal 0194 |
 | D-281 | 2026-12-08 | the standard at 2.24.0.1: its macOS fixes, `standard.toml` (width 92, `not_ids` "W-2145"), CLAUDE.md's rules 4, 18, 19, 26, 29, 33, 35, 36, 38, 39; supersedes D-223, D-226, D-270 | Conventions | owner ("Apply standard handoff next"), T-173, T-169, journal 0196 |
 | D-282 | 2026-12-08 | the reverter's question always in the minibuffer (`use-dialog-box` nil around it); amends D-191 | 9 | owner ("O-142 (a)"), O-142, T-274 |
+| D-283 | 2026-12-08 | patched clang-move and clang-change-namespace built in the clangd-index-nav package (0053 - 0055, pkgrel 3), installed to `/opt/clangd-index-nav/bin`; supersedes D-097's and D-280's `build.sh` and `~/opt` | 7 | owner ("(a)"), T-278 |
 
 ## Parity verdicts (from RESEARCH_*.md)
 Per row in section 1 (D-126). From research: refactorings, `RESEARCH_refactoring.md`
