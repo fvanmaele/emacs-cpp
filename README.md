@@ -94,7 +94,8 @@ and asks clangd for up to 10000; `C-c l s` (and `M-o` `< l`) lists every symbol,
 deal.II's and Kokkos's too, clangd's best 100 (up to
 `emacs-cpp-symbol-loose-scope-limit` with a qualifier, D-213), grouped by kind
 (`RESEARCH_go_to_anything.md` 18, 19). It installs to
-`/opt/clangd-index-nav`, next to the system clangd. The build is self-contained
+`/opt/clangd-index-nav`, next to the system clangd, with the patched clang-move and
+clang-change-namespace that `C-c l M` and `C-c l N` run (D-283). The build is self-contained
 (D-207): LLVM and clang are compiled from the pinned release and linked in, the builtin
 headers are its own, and the package depends on nothing of pacman's LLVM, so an LLVM
 upgrade needs no rebuild. It compiles LLVM, so it takes a while:
@@ -142,22 +143,12 @@ clangd starting, is a warning (D-131). Right after opening a file, the first `M-
 can still give the declaration while clangd loads the index (about a second).
 
 `C-c l N` renames a namespace with clang-change-namespace, whose LLVM 23 release
-crashes on two or more sources (D-094, T-273). `packaging/clang-change-namespace/build.sh`
-builds it with the two fixes against the installed LLVM 23 (pacman's `llvm` and `clang`,
-or MacPorts' `clang-23`) into `~/opt/clang-change-namespace`, in under a minute
-(D-097):
-```sh
-packaging/clang-change-namespace/build.sh   # --help lists the options
-```
-
-`C-c l M` moves classes with clang-move, whose LLVM 23 release empties the old header
-when every class in it moves, so the files that include it stop compiling (D-274).
-`packaging/clang-move/build.sh` builds it with the fix the same way into
-`~/opt/clang-move` (D-280), from the sources in the tarball the clangd build keeps, or
-downloaded when it is not there:
-```sh
-packaging/clang-move/build.sh   # --help lists the options
-```
+crashes on two or more sources (D-094, T-273). `C-c l M` moves classes with clang-move,
+whose LLVM 23 release empties the old header when every class in it moves, so the files
+that include it stop compiling (D-274). The patched clangd's package builds both with
+their fixes and installs them beside clangd in `/opt/clangd-index-nav/bin`, where the
+two commands look for them (D-283): the build and install of the patched clangd above
+are all they need.
 
 `C-c l R` has an agent review the uncommitted changes and shows its findings as
 Flymake diagnostics (D-224, MANUAL 8). It needs Claude Code's `claude` program on
@@ -380,9 +371,8 @@ history and caches.
 | `scripts/measure-startup.sh` | startup time measurement (DESIGN 11) |
 | `scripts/walkthrough-copy.sh` | a walkthrough's copy: own HOME, a small CMake project (DESIGN Walkthroughs, D-271) |
 | `test/*-test.el` | ERT tests, one file per module |
-| `packaging/clangd-index-nav/` | patched clangd: patches, PKGBUILD, `build-macos.sh` |
+| `packaging/clangd-index-nav/` | patched clangd, clang-move and clang-change-namespace: patches, PKGBUILD, `build-macos.sh` |
 | `packaging/fswatch-no-loss/` | patched fswatch (D-109): PKGBUILD, `build-macos.sh` |
-| `packaging/clang-change-namespace/` | its two crash fixes and `build.sh`, for `C-c l N` |
 | `spikes/` | throwaway prototypes with PASS / FAIL verdicts, listed in their README |
 
 ### Documents

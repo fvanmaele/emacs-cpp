@@ -121,14 +121,15 @@ and clang-move (D-280)."
         (should-not (emacs-cpp-check-lldb-dap lldb 'darwin))
         (should (equal (emacs-cpp-checks-lldb-dap-file lldb) lldb)))
       (let ((namespace (expand-file-name "clang-change-namespace" dir)))
-        (should (string-match-p "clang-change-namespace not found; build it with \
-packaging/clang-change-namespace/build.sh"
+        (should (string-match-p "clang-change-namespace not found; it comes with the \
+clangd-index-nav package: make clangd, then make clangd-install on the Mac, make clangd \
+MAKEPKG_FLAGS=-si on Arch; or set .emacs-cpp-namespace-program. (D-097, D-283)"
                                 (emacs-cpp-check-change-namespace namespace)))
         (emacs-cpp-checks-test--program dir "clang-change-namespace")
         (should-not (emacs-cpp-check-change-namespace namespace)))
       (let ((move (expand-file-name "clang-move" dir)))
-        (should (string-match-p "clang-move not found; build it with \
-packaging/clang-move/build.sh, or set .emacs-cpp-move-program. (D-280)"
+        (should (string-match-p "clang-move not found; it comes with the \
+clangd-index-nav package: .*; or set .emacs-cpp-move-program. (D-280, D-283)"
                                 (emacs-cpp-check-move move)))
         (emacs-cpp-checks-test--program dir "clang-move")
         (should-not (emacs-cpp-check-move move))))))

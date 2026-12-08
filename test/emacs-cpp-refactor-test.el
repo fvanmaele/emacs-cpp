@@ -231,8 +231,8 @@ new file that is an old one are refused before anything runs."
       (should (length= ran 1)))))
 
 (ert-deftest emacs-cpp-refactor-missing-tool ()
-  "D-094, D-280: a missing tool is refused by name: one of the platform's
-directory, and the patched clang-move, named with its build script."
+  "D-094, D-280, D-283: a missing tool is refused by name: one of the platform's
+directory, and the patched clang-move, named with the package's install."
   (init-test--load)
   (emacs-cpp-refactor-test--with-project
     (delete-file (expand-file-name "clang-move" emacs-cpp-default-llvm-tools-dir))
@@ -241,7 +241,7 @@ directory, and the patched clang-move, named with its build script."
                               (concat root "src/a.cc") (concat root "include/geom/b.h")
                               (concat root "src/b.cc"))
                              :type 'user-error)))
-      (should (string-search "packaging/clang-move/build.sh" (cadr err))))
+      (should (string-search "make clangd, then make clangd-install" (cadr err))))
     (should-not ran)
     (delete-file (expand-file-name "clang-tidy" emacs-cpp-default-llvm-tools-dir))
     (should-error (emacs-cpp-refactor-tidy-fix "") :type 'user-error)))
@@ -365,18 +365,17 @@ name without `::' stay; nothing left, no list."
   (should (eq (keymap-lookup emacs-cpp-code-map "M") #'emacs-cpp-refactor-move))
   (should (eq (keymap-lookup emacs-cpp-code-map "N") #'emacs-cpp-refactor-change-namespace)))
 
-(ert-deftest emacs-cpp-refactor-namespace-program-ignores-home ()
-  "T-263, D-280: the patched tools' default programs lie under the login's home,
-whatever HOME says, so a walkthrough copy's HOME and `make doctor' under it find
-the builds in ~/opt."
+(ert-deftest emacs-cpp-refactor-tool-programs-in-the-package ()
+  "D-283, T-263: the patched tools' default programs lie beside the patched
+clangd in /opt/clangd-index-nav/bin, whatever HOME says, so a walkthrough copy's
+HOME and `make doctor' under it find the installed ones."
   (init-test--load)
   (let ((module (expand-file-name "lisp/emacs-cpp-refactor.el" emacs-cpp-root)))
-    (pcase-dolist (`(,symbol . ,file)
+    (pcase-dolist (`(,symbol . ,expected)
                    '((emacs-cpp-namespace-program
-                      . "opt/clang-change-namespace/bin/clang-change-namespace")
-                     (emacs-cpp-move-program . "opt/clang-move/bin/clang-move")))
-      (let ((expected (expand-file-name file (concat "~" (user-login-name))))
-            (value (let ((process-environment (cons "HOME=/nonexistent-home"
+                      . "/opt/clangd-index-nav/bin/clang-change-namespace")
+                     (emacs-cpp-move-program . "/opt/clangd-index-nav/bin/clang-move")))
+      (let ((value (let ((process-environment (cons "HOME=/nonexistent-home"
                                                     process-environment)))
                      (emacs-cpp-checks-defined-value module symbol))))
         (should (equal value expected))

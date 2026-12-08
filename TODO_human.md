@@ -66,47 +66,30 @@ bench service's plan) is not an item.
   4. Quit that Emacs (`C-x C-c`). Leave `~/walk-W-5` until the session has read it.
   Report back: "W-5: all jobs as written", or each job that differed (its number, what
   you saw) and what annoyed you.
-- **H-59** (2026-12-08; T-270, D-280, T-273, journals 0194, 0197) The patched clang-move
-  that `C-c l M` runs and the patched clang-change-namespace that `C-c l N` runs,
-  installed: on the Mac now (the session does not install into `~/opt`), on Arch with
-  H-55's sitting. A few seconds each; each run installs into `~/opt/clang-move` or
-  `~/opt/clang-change-namespace` only.
+- **H-59** (2026-12-08; T-270, T-273, T-278, D-280, D-283, journals 0194, 0197, 0198)
+  The patched clang-move that `C-c l M` runs and the patched clang-change-namespace that
+  `C-c l N` runs, now built with the patched clangd (D-283), installed on the Mac with it:
+  `make clangd-install` copies the session's build
+  (`packaging/clangd-index-nav/src/install`, built 2026-12-08 with patches 0001 - 0055)
+  to `/opt/clangd-index-nav` through sudo, in place of H-53's 23.1.7-2. Until then
+  `C-c l M` and `C-c l N` refuse and name this install. Arch gets both tools with H-55's
+  build. The copies made at 23:14 by the removed scripts `packaging/clang-move/build.sh`
+  and `packaging/clang-change-namespace/build.sh` are no longer used: `~/opt/clang-move`
+  (312 KB) and `~/opt/clang-change-namespace` (384 KB); remove them when you like.
   1. On the Mac, in a terminal, run:
      ```sh
-     cd ~/source/repos/emacs-cpp && bash packaging/clang-move/build.sh
+     cd ~/source/repos/emacs-cpp && make clangd-install
      ```
-     It takes the sources from the clangd build's tarball, prints `every declaration
-     moved: old.h includes new.h, its includer compiles` and ends with `Done. C-c l M
-     runs it`.
-  2. In the same terminal, run:
-     ```sh
-     cd ~/source/repos/emacs-cpp && bash packaging/clang-change-namespace/build.sh
-     ```
-     It downloads three files from GitHub, prints `two sources: exit 0, namespace
-     moved` and `anonymous namespace first: exit 0, namespace moved`, and ends with
-     `Done. C-c l N runs it`. It replaces the copy installed 2026-10-14.
+  2. It names the build and `/opt/clangd-index-nav` (both `clangd version 23.1.7`) and
+     asks `Go on? [y/N]`; type:
+     `y`
+     The last line reads `clangd-install: /opt/clangd-index-nav holds clangd version
+     23.1.7`.
   3. In the same terminal, run:
      ```sh
-     cd ~/source/repos/emacs-cpp && make doctor
+     make doctor
      ```
      Its `move` and `change-namespace` lines pass, and it ends with exit 0.
-  4. On Arch, in a terminal, after H-55's step 2 (`git pull --ff-only`), run (the
-     tarball H-55's build downloads, else six files from GitHub; stops if pacman's LLVM
-     is not 23):
-     ```sh
-     cd ~/source/repos/emacs-cpp && bash packaging/clang-move/build.sh
-     ```
-     It ends as on the Mac.
-  5. In the same terminal, run:
-     ```sh
-     cd ~/source/repos/emacs-cpp && bash packaging/clang-change-namespace/build.sh
-     ```
-     It ends as on the Mac.
-  6. In the same terminal, run:
-     ```sh
-     cd ~/source/repos/emacs-cpp && make doctor
-     ```
-     Its `move` and `change-namespace` lines pass.
   Report back: "H-59: as written", or the step that differed and its last lines.
 - **H-60** (2026-12-08; T-266, T-270, journals 0194, 0195) Two upstream reports, drafted;
   sending publishes text under your account, so the session does not send. Park this if
@@ -122,11 +105,13 @@ bench service's plan) is not an item.
 
 - **H-55** (2026-12-08; merges H-38, H-40 and H-42, which each asked for this build;
   unblocks T-149, T-152 - T-154, T-162, T-203, T-212 - T-214, T-216, T-217, T-220,
-  T-231; T-161, T-164, T-236, D-207, D-212 - D-214, D-217 - D-219, D-230, D-234 - D-236,
-  D-238, D-248) The patched clangd 23.1.7-2 on Arch, self-contained (LLVM 23.1.7, patches
-  0001 - 0052, journal 0186; installed on the Mac 2026-12-08), its tests, and its first
-  `M-.` after a restart: T-162 is done when that is under 1 s on Arch (D-218). The build
-  compiles LLVM and clang, about an hour.
+  T-231, T-270, T-273, T-278; T-161, T-164, T-236, D-207, D-212 - D-214, D-217 - D-219,
+  D-230, D-234 - D-236, D-238, D-248, D-283) The patched clangd 23.1.7-3 on Arch,
+  self-contained (LLVM 23.1.7; clangd's patches 0001 - 0052, journal 0186; the patched
+  clang-change-namespace and clang-move built beside it, 0053 - 0055, D-283, journal
+  0198; the Mac's install is H-59), its tests, and its first `M-.` after a restart:
+  T-162 is done when that is under 1 s on Arch (D-218). The build compiles LLVM and
+  clang, about an hour.
   The Arch sitting, one push and in this order (about 3 h, 1 h of it the build alone; the
   times are the session's estimates): H-45 (packages at their tips, about 25 min), this
   item (about 1 h 20 min), H-51 (debugger links, 5 min), H-52 (reverter links and flagged
@@ -134,62 +119,86 @@ bench service's plan) is not an item.
   H-43 (input lag, nothing else running, about 30 min), H-14 (deal.II's sources, about
   5 min). A step that repeats a pull or `make test` of an earlier item may be skipped.
   1. On the Mac, in a terminal, run (once for the sitting; the session does not push):
-     `cd ~/source/repos/emacs-cpp && git push`
-     Then `Enter`.
+     ```sh
+     cd ~/source/repos/emacs-cpp && git push
+     ```
   2. On Arch, in a terminal, run (once with H-45's step 1):
-     `cd ~/source/repos/emacs-cpp && git pull --ff-only`
-     Then `Enter`.
+     ```sh
+     cd ~/source/repos/emacs-cpp && git pull --ff-only
+     ```
   3. On Arch, in the same terminal (T-231; about a minute; a stub package in a temporary
      directory, nothing is installed), run:
-     `sh packaging/clangd-index-nav/probe-same-pin-rebuild.sh`
-     Then `Enter`. It ends with `== run directory: ...`.
+     ```sh
+     sh packaging/clangd-index-nav/probe-same-pin-rebuild.sh
+     ```
+     It ends with `== run directory: ...`.
   4. On Arch (agreed 2026-11-18; the installed package's `/opt/clangd-index-nav/lib/clang`
      is a link to `/usr/lib/clang`, the new one's a directory, and pacman is expected to
      refuse the upgrade over it, UNVERIFIED; if pacman says the package is not installed,
      go on), run:
-     `sudo pacman -R clangd-index-nav`
-     Then `Enter`. Until step 5 ends, eglot refuses a configured
-     `emacs-cpp-clangd-program`.
+     ```sh
+     sudo pacman -R clangd-index-nav
+     ```
+     Until step 5 ends, eglot refuses a configured `emacs-cpp-clangd-program`.
   5. On Arch (installs the package, agreed 2026-11-18 and 2026-12-05; about an hour;
      `-C` starts from a clean `src/`, `-s` installs missing make-dependencies, `-i` the
-     package: answer its prompts; sudo asks for your password; it first removes 23.1.5's
-     tree, build directory, tarball and packages, T-220), run:
-     `cd ~/source/repos/emacs-cpp && time make clangd MAKEPKG_FLAGS=-siC`
-     Then `Enter`.
+     package; it first removes 23.1.5's tree, build directory, tarball and packages,
+     T-220; its check runs the three reproductions of the clang tools' fixes), run:
+     ```sh
+     cd ~/source/repos/emacs-cpp && time make clangd MAKEPKG_FLAGS=-siC
+     ```
   6. On Arch, run:
-     `pacman -Q clangd-index-nav`
-     Then `Enter`. Expected: `clangd-index-nav 23.1.7-2`.
+     ```sh
+     pacman -Q clangd-index-nav
+     ```
+     Expected: `clangd-index-nav 23.1.7-3`.
   7. On Arch, run:
-     `/opt/clangd-index-nav/bin/clangd --version`
-     Then `Enter`.
+     ```sh
+     /opt/clangd-index-nav/bin/clangd --version
+     ```
   8. On Arch, run:
-     `ldd /opt/clangd-index-nav/bin/clangd | grep -cE 'libLLVM|libclang'`
-     Then `Enter`. Expected: `0`.
+     ```sh
+     ldd /opt/clangd-index-nav/bin/* | grep -cE 'libLLVM|libclang'
+     ```
+     Expected: `0`.
   9. On Arch, run:
-     `cd ~/source/repos/emacs-cpp && make leftovers-check`
-     Then `Enter`. Expected: `leftovers-check: none`; a line naming an old archive in
+     ```sh
+     cd ~/source/repos/emacs-cpp && make leftovers-check
+     ```
+     Expected: `leftovers-check: none`; a line naming an old archive in
      `packaging/fswatch-no-loss` is the check doing its job, report it.
   10. On Arch, run:
-     `cd ~/source/repos/emacs-cpp && make test </dev/null`
-     Then `Enter`.
-  11. On Arch: quit Emacs and start it again; open a C++ file of a project.
-  12. On Arch: `cd ~/source/repos/emacs-cpp/spikes/s23-index-freshness/firstnav && sh
-     run3.sh /opt/clangd-index-nav/bin/clangd "$(ls
-     ~/CLionProjects/build-step-1*/compile_commands.json | head -n 1)"` (a deal.II
-     project's database; if that `ls` finds none, name any `compile_commands.json` of a
-     project including deal.II instead)
-  13. On Arch, in a fresh Emacs: open `~/source/repos/RMO-drafts/include/rmo/ropt/metric.h`
+     ```sh
+     cd ~/source/repos/emacs-cpp && make test </dev/null
+     ```
+  11. On Arch, run:
+     ```sh
+     cd ~/source/repos/emacs-cpp && make doctor
+     ```
+     Its `move` and `change-namespace` lines pass.
+  12. On Arch: quit Emacs and start it again; open a C++ file of a project.
+  13. On Arch, in a terminal, run:
+     ```sh
+     cd ~/source/repos/emacs-cpp/spikes/s23-index-freshness/firstnav
+     ```
+  14. In the same terminal, run (a deal.II project's database; if the `ls` finds none,
+     name any `compile_commands.json` of a project including deal.II instead):
+     ```sh
+     sh run3.sh /opt/clangd-index-nav/bin/clangd \
+       "$(ls ~/CLionProjects/build-step-1*/compile_commands.json | head -n 1)"
+     ```
+  15. On Arch, in a fresh Emacs: open `~/source/repos/RMO-drafts/include/rmo/ropt/metric.h`
      as the first file, wait until `waiting` and then `parsing` have left the mode line
      (about 10 - 20 s), put point on `inner` in `virtual double inner(` and press `M-?`.
      Expected: the references in `fas.h`, `metric.h`, `solver.h` and the tests (about
      ten), not the declaration alone.
   Report back: step 3's lines starting `T-231`; step 5's `real` time, its `== Other LLVM
-  versions` lines (what it removed) and any error; the lines of steps 6 - 9; step 10's
-  `Ran ...` line and any FAILED test names; in step 11 whether eglot started (mode line)
-  and any `*Warnings*` text; step 12's three `session 2` lines (and any `needs the AST`,
-  `need the AST` or `indexed with another compile command` lines above them); step 13's
-  count of references.
-
+  versions` lines (what it removed), its lines starting `clang-change-namespace,` and
+  `clang-move,` and any error; the lines of steps 6 - 9; step 10's `Ran ...` line and
+  any FAILED test names; step 11's `move` and `change-namespace` lines; in step 12
+  whether eglot started (mode line) and any `*Warnings*` text; step 14's three `session
+  2` lines (and any `needs the AST`, `need the AST` or `indexed with another compile
+  command` lines above them); step 15's count of references.
 - **H-52** (2026-12-07, O-135, O-93, S29; unblocks T-235 on Arch) Arch: which link forms
   the reverter misses there, and how many index shards are flagged with errors. Stub
   projects in temporary directories and a read of the index files, nothing of yours is

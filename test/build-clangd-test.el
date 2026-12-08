@@ -4,7 +4,8 @@
 
 ;; packaging/clangd-index-nav (D-207): the PKGBUILD pins the LLVM release for both
 ;; machines and depends on nothing of pacman's LLVM; build-macos.sh takes the release
-;; and the tarball's checksum from the PKGBUILD.  These tests read the two files, and
+;; and the tarball's checksum from the PKGBUILD.  clang-move and clang-change-namespace
+;; are built and checked beside clangd (D-283).  These tests read the two files, and
 ;; run others.sh, build-macos.sh --dry-run and build-arch.sh on stub layouts (T-170,
 ;; T-220).
 
@@ -46,6 +47,56 @@
     (should (string-match-p "^tarball_sha256=\\${sha256sums\\[0\\]}$" text))
     (should-not (string-match-p "[0-9]+\\.[0-9]+\\.[0-9]+" text))
     (should-not (string-match-p "[0-9a-f]\\{64\\}" text))))
+
+;; The clang tools built beside clangd (D-283, T-278): the PKGBUILD's `_check_tools'
+;; runs the fixes' reproductions on both machines.
+
+(ert-deftest build-clangd-tools-built-checked-and-installed-on-both-machines ()
+  "D-283: both build scripts build clang-move and clang-change-namespace, run
+`_check_tools' on them and install them beside clangd."
+  (let ((pkgbuild (build-clangd-test--file "PKGBUILD"))
+        (macos (build-clangd-test--file "build-macos.sh")))
+    (dolist (text (list pkgbuild macos))
+      (should (string-match-p "--target clangd clangd-indexer clang-resource-headers \\\\
+    clang-move clang-change-namespace$" text))
+      (should (string-match-p "^  _check_tools build/bin$\\|^_check_tools \"\\$build/bin\" ||"
+                              text))
+      (dolist (tool '("clang-move" "clang-change-namespace"))
+        (should (string-match-p (format "/bin/%s\"$" tool) text))))))
+
+(defun build-clangd-test--check-tools (move namespace)
+  "Run the PKGBUILD's `_check_tools' on stand-in tools; return (EXIT . OUTPUT).
+MOVE and NAMESPACE are the shell bodies of the stand-in clang-move and
+clang-change-namespace."
+  (let ((bin (make-temp-file "build-clangd-tools" t)))
+    (unwind-protect
+        (progn
+          (pcase-dolist (`(,name . ,body) `(("clang-move" . ,move)
+                                             ("clang-change-namespace" . ,namespace)))
+            (let ((file (expand-file-name name bin)))
+              (with-temp-file file (insert "#!/bin/sh\n" body "\n"))
+              (set-file-modes file #o755)))
+          (with-temp-buffer
+            (let ((exit (call-process "bash" nil t nil "-c" ". \"$1\"; _check_tools \"$2\""
+                                      "bash" (expand-file-name
+                                              "packaging/clangd-index-nav/PKGBUILD"
+                                              build-packages-root)
+                                      bin)))
+              (cons exit (buffer-string)))))
+      (delete-directory bin t))))
+
+(ert-deftest build-clangd-check-tools-fails-on-each-fix ()
+  "D-283: `_check_tools' fails and names the patch when a tool crashes on 0053's
+case or clang-move leaves the old header as it was (0055's case)."
+  (let ((crash (build-clangd-test--check-tools "exit 0" "exit 139")))
+    (should-not (equal (car crash) 0))
+    (should (string-match-p "clang-change-namespace failed on two sources (0053)"
+                            (cdr crash))))
+  (let ((kept (build-clangd-test--check-tools
+               "exit 0" "echo 'namespace shapes { } namespace calc { }'")))
+    (should-not (equal (car kept) 0))
+    (should (string-match-p "anonymous namespace first: exit 0" (cdr kept)))
+    (should (string-match-p "more than the include of new.h (0055)" (cdr kept)))))
 
 ;; build-macos.sh --dry-run (T-170): what a build removes of other LLVM versions.
 ;; The script copy runs next to a stub PKGBUILD in a temporary directory; --dry-run
@@ -249,8 +300,8 @@ PREFIX; :no-flags gives a clangd without the patched flags; :extra FILE adds FIL
         (flags (if (plist-get options :no-flags)
                    "--other-flag"
                  "--navigation-from-index --header-flags-from-index")))
-    (dolist (file (append '("bin/clangd" "bin/clangd-indexer"
-                            "lib/clang/23/include/stddef.h")
+    (dolist (file (append '("bin/clangd" "bin/clangd-indexer" "bin/clang-move"
+                            "bin/clang-change-namespace" "lib/clang/23/include/stddef.h")
                           (and (plist-get options :extra) (list (plist-get options :extra)))))
       (unless (and without (string-prefix-p without file))
         (let ((path (expand-file-name file dir)))
@@ -309,8 +360,9 @@ PREFIX; :no-flags gives a clangd without the patched flags; :extra FILE adds FIL
       (should (equal (build-clangd-test--beside dest) '("clangd-index-nav"))))))
 
 (ert-deftest build-clangd-install-refuses-an-incomplete-build ()
-  "T-219: a build without a program, the builtin headers or the patched flags stops
-the script with the reason and leaves the installed one."
+  "T-219, D-283: a build without a program (clangd, clangd-indexer, clang-move,
+clang-change-namespace), the builtin headers or the patched flags stops the script
+with the reason and leaves the installed one."
   (build-clangd-test--with-dirs
     (let ((good (expand-file-name "good" top)))
       (build-clangd-test--fake-build good "T1")
@@ -318,6 +370,9 @@ the script with the reason and leaves the installed one."
       (pcase-dolist (`(,name ,options ,reason)
                      '(("no-indexer" (:without "bin/clangd-indexer") "lacks bin/clangd-indexer")
                        ("no-clangd" (:without "bin/clangd") "lacks bin/clangd")
+                       ("no-move" (:without "bin/clang-move") "lacks bin/clang-move")
+                       ("no-namespace" (:without "bin/clang-change-namespace")
+                        "lacks bin/clang-change-namespace")
                        ("no-headers" (:without "lib/clang") "builtin headers")
                        ("no-flags" (:no-flags t) "lacks --navigation-from-index")))
         (let ((bad (expand-file-name name top)))

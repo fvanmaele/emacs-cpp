@@ -3,8 +3,9 @@
 Draft for https://github.com/llvm/llvm-project/issues (component clang-tools-extra).
 Not sent; the owner sends it (D-094, T-070). Checked 2026-10-14 and again 2026-12-08:
 `main`'s `ChangeNamespace.cpp` (identical to 23.1.7's) still clears none of the state
-below. The fixes ship as `packaging/clang-change-namespace/0001-...patch` (D-097) and
-`0002-...patch` (T-273, the second part, found 2026-12-08).
+below. The fixes ship as `packaging/clangd-index-nav/0053-...patch` (D-097) and
+`0054-...patch` (T-273, the second part, found 2026-12-08), built with the patched
+clangd since D-283.
 
 ---
 

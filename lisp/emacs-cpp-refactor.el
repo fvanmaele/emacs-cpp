@@ -10,9 +10,9 @@
 ;; buffers whose files it changed.  The tools come from the platform's directory
 ;; (`emacs-cpp-default-llvm-tools-dir', D-055).
 ;;
-;; Renaming a namespace (D-097) takes clang-change-namespace with a crash fix, built
-;; by packaging/clang-change-namespace/build.sh (LLVM 23's own crashes on two
-;; sources, D-094).  The tool moves the namespace's code and re-qualifies the
+;; Renaming a namespace (D-097) takes clang-change-namespace with two crash fixes,
+;; built in the patched clangd's package and installed beside it (D-283; LLVM 23's own
+;; crashes on two sources, D-094).  The tool moves the namespace's code and re-qualifies the
 ;; references inside it, never the uses outside; those (`old::') are then replaced
 ;; through an editable list of every line, as MANUAL 8's route by hand.
 
@@ -27,23 +27,20 @@
 (require 'emacs-cpp-checks)
 
 (defcustom emacs-cpp-namespace-program
-  (expand-file-name "opt/clang-change-namespace/bin/clang-change-namespace"
-                    (concat "~" (user-login-name)))
-  "Patched clang-change-namespace from packaging/clang-change-namespace (D-097).
+  "/opt/clangd-index-nav/bin/clang-change-namespace"
+  "Patched clang-change-namespace, installed with the patched clangd (D-097, D-283).
 `C-c l N' refuses to run when it is missing; LLVM 23's own crashes on two or
-more sources (D-094).  The default is under the login's home from the user
-database, where build.sh installs it, not under HOME: a walkthrough copy's HOME
-or a test's finds the same build (T-263)."
+more sources (D-094).  packaging/clangd-index-nav builds it from its pin with the
+fixes; pacman installs it on Arch, `make clangd-install' on the Mac.  An absolute
+path, so a walkthrough copy's HOME or a test's finds the same program (T-263)."
   :type 'file
   :group 'tools)
 
-(defcustom emacs-cpp-move-program
-  (expand-file-name "opt/clang-move/bin/clang-move" (concat "~" (user-login-name)))
-  "Patched clang-move from packaging/clang-move (D-274, D-280).
+(defcustom emacs-cpp-move-program "/opt/clangd-index-nav/bin/clang-move"
+  "Patched clang-move, installed with the patched clangd (D-274, D-280, D-283).
 `C-c l M' refuses to run when it is missing; LLVM 23's own empties the old header
 when every declaration in it moves, even with -old_depend_on_new, so the files
-including it stop compiling.  The default is under the login's home, as
-`emacs-cpp-namespace-program''s (T-263)."
+including it stop compiling.  Installed as `emacs-cpp-namespace-program' is."
   :type 'file
   :group 'tools)
 

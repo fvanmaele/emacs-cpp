@@ -11,9 +11,10 @@
 # release sources. Tools: cmake and ninja from MacPorts (D-053), the
 # compiler from the Xcode Command Line Tools.
 #
-# --prefix DIR    install clangd and its builtin headers here (default src/install
-#                 next to this file, for the checks; make clangd-install copies it to
-#                 /opt/clangd-index-nav, D-240)
+# --prefix DIR    install clangd, clangd-indexer, clang-move, clang-change-namespace
+#                 and the builtin headers here (default src/install next to this file,
+#                 for the checks; make clangd-install copies it to
+#                 /opt/clangd-index-nav, D-240, D-283)
 # --tarball FILE  use this llvm-project tarball instead of downloading it
 # --workdir DIR   sources and build tree (default src/ next to this file, git-ignored)
 # --dry-run       list what the build would remove of other LLVM versions, then stop
@@ -44,7 +45,7 @@ while [ $# -gt 0 ]; do
         --tarball) [ $# -ge 2 ] || die "--tarball needs a file"; tarball=$2; shift 2 ;;
         --workdir) [ $# -ge 2 ] || die "--workdir needs a directory"; workdir=$2; shift 2 ;;
         --dry-run) dry_run=1; shift ;;
-        -h|--help) sed -n '2,28p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        -h|--help) sed -n '2,29p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *) die "unknown argument: $1 (see --help)" ;;
     esac
 done
@@ -157,8 +158,9 @@ cmake -S "$tree/llvm" -B "$build" -G Ninja \
     -DCLANGD_ENABLE_REMOTE=OFF \
     -DLLVM_APPEND_VC_REV=OFF  # else the version names the enclosing git repository
 
-step "Build clangd, clangd-indexer (D-133) and the builtin headers"
-cmake --build "$build" --target clangd clangd-indexer clang-resource-headers
+step "Build clangd, clangd-indexer (D-133), the builtin headers, clang-move and clang-change-namespace (D-283)"
+cmake --build "$build" --target clangd clangd-indexer clang-resource-headers \
+    clang-move clang-change-namespace
 
 step "Check the patched flags"
 for flag in --navigation-from-index --header-flags-from-index; do
@@ -167,11 +169,17 @@ for flag in --navigation-from-index --header-flags-from-index; do
 done
 echo "both flags present"
 
+# The PKGBUILD's reproductions of the tools' fixes, as its check() runs them on Arch.
+step "Check the fixes of clang-change-namespace and clang-move"
+_check_tools "$build/bin" || die "the built clang tools fail their check; are the patches applied?"
+
 # clangd finds its builtin headers (stddef.h, ...) in ../lib/clang next to itself.
 step "Install to $prefix"
 mkdir -p "$prefix/bin" "$prefix/lib"
 install -m 755 "$build/bin/clangd" "$prefix/bin/clangd"
 install -m 755 "$build/bin/clangd-indexer" "$prefix/bin/clangd-indexer"
+install -m 755 "$build/bin/clang-move" "$prefix/bin/clang-move"
+install -m 755 "$build/bin/clang-change-namespace" "$prefix/bin/clang-change-namespace"
 rm -rf "$prefix/lib/clang"
 cp -R "$build/lib/clang" "$prefix/lib/clang"
 "$prefix/bin/clangd" --version | head -1
@@ -179,7 +187,7 @@ cp -R "$build/lib/clang" "$prefix/lib/clang"
 cat <<EOF
 
 Done. For daily use: make clangd-install (copies it to /opt/clangd-index-nav through
-sudo; emacs-cpp-clangd-program is then /opt/clangd-index-nav/bin/clangd). The tests use
-this build with
+sudo; emacs-cpp-clangd-program is then /opt/clangd-index-nav/bin/clangd, and C-c l M and
+C-c l N find clang-move and clang-change-namespace there). The tests use this build with
   EMACS_CPP_PATCHED_CLANGD=$prefix/bin/clangd make test
 EOF

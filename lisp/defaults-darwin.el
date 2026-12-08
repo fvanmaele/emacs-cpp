@@ -33,7 +33,7 @@ Newest by N as a number: llvm-9 is older than llvm-21."
 
 (defconst emacs-cpp-default-llvm-tools-dir
   (emacs-cpp-default--newest-llvm-tools-dir "/opt/local/libexec")
-  "Directory of clang's command-line tools (clang-move, run-clang-tidy ...), or
+  "Directory of clang's command-line tools (run-clang-tidy, clang-tidy ...), or
 nil for exec-path (D-094).  MacPorts keeps them out of /opt/local/bin, one
 directory per LLVM port: the newest installed that holds clang-tidy, found at
 startup, so a port upgrade (llvm-23 to llvm-24) needs no edit here (D-206).")

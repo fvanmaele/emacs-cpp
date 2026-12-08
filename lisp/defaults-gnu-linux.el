@@ -16,7 +16,7 @@
 None on Arch: pacman installs into /usr/bin.")
 
 (defconst emacs-cpp-default-llvm-tools-dir nil
-  "Directory of clang's command-line tools (clang-move, run-clang-tidy ...), or
+  "Directory of clang's command-line tools (run-clang-tidy, clang-tidy ...), or
 nil for exec-path (D-094): pacman's `clang' puts them in /usr/bin.")
 
 (defconst emacs-cpp-default-mouse-modifier 'super

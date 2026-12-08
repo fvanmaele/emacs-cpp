@@ -4,8 +4,8 @@ Draft for https://github.com/llvm/llvm-project/issues (component clang-tools-ext
 Not sent; the owner sends it (D-274). Checked 2026-12-08: `main`'s `Move.cpp` has the
 same `moveAll` as 23.1.7, and its only use of `OldDependOnNew` is in
 `removeDeclsInOldFiles`. The fix below ships as
-`packaging/clang-move/0001-clang-move-Keep-the-old-header-when-every-declaration-moves.patch`
-(D-280).
+`packaging/clangd-index-nav/0055-clang-move-Keep-the-old-header-when-every-declaration-.patch`
+(D-280, built with the patched clangd since D-283).
 
 ---
 

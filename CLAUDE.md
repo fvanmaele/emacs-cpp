@@ -204,8 +204,11 @@ a file outside the root's true name to auto-revert (D-268, T-235, 0187); S29's c
 2026-12-08: the standard at 2.24.0.1 (D-281, T-173, T-169, 0196): `docs-check` green,
 settings in `standard.toml`, nothing asked at a plan's end (rule 26). O-142 ruled (a), the
 reverter's question in the minibuffer (D-282, T-274 open); clang-change-namespace patch
-0002 (T-273, 0197; installs in H-59), nested definitions next (T-277); `d` compares with
-the file, not an auto-save (T-275).
+0002 (T-273, 0197), nested definitions next (T-277); `d` compares with
+the file, not an auto-save (T-275). clang-move and clang-change-namespace built in the
+clangd-index-nav package, patches 0053 - 0055, pkgrel 3, installed beside clangd in
+`/opt/clangd-index-nav/bin` (D-283, T-278, 0198): the Mac built, the install H-59, Arch
+H-55.
 
 2026-10-20: review of 5a23316 folded in (0084): MIT license (D-122), the Arch clangd
 followed pacman's LLVM through `make clangd` (D-123, T-111; superseded by D-207), match

@@ -118,11 +118,14 @@
 # 0050: --start-number 50 (T-250).
 # 0051: --start-number 51 (T-245).
 # 0052: --start-number 52 (T-248).
+# 0053, 0054: clang-change-namespace's two crash fixes (D-097, T-273), 0055: clang-move's
+# old header kept (D-280, T-270); packaging/clang-change-namespace and packaging/clang-move
+# until D-283 built both tools here, beside clangd (T-278).
 
 pkgname=clangd-index-nav
 pkgver=23.1.7
-pkgrel=2
-pkgdesc="clangd $pkgver answering navigation from its index before parsing (emacs-cpp patches)"
+pkgrel=3
+pkgdesc="clangd $pkgver answering navigation from its index before parsing, clang-move and clang-change-namespace (emacs-cpp patches)"
 arch=(x86_64)
 url="https://github.com/llvm/llvm-project"
 license=('Apache-2.0 WITH LLVM-exception')
@@ -182,7 +185,10 @@ source=("https://github.com/llvm/llvm-project/releases/download/llvmorg-$pkgver/
         0049-clangd-Navigation-the-last-parse-s-digest-kept-when-.patch
         0050-clangd-Header-flags-a-reopened-header-keeps-its-gues.patch
         0051-clangd-Navigation-from-the-index-declarations-at-the.patch
-        0052-clangd-Navigation-from-the-index-a-name-s-end-counts.patch)
+        0052-clangd-Navigation-from-the-index-a-name-s-end-counts.patch
+        0053-clang-change-namespace-Clear-the-moves-at-the-end-of.patch
+        0054-clang-change-namespace-Clear-the-AST-nodes-kept-per-tr.patch
+        0055-clang-move-Keep-the-old-header-when-every-declaration-.patch)
 sha256sums=('dad1251bcc0b96000c6dc68097b571b7de9794cb77c30c0adbd35d297de6923c'
             'a8c5acda8b7e43611f22297cb9ba6f95e62c464a6ac78f8027c267973d4702bb'
             '3b3cce804554ab484a2f5396f28cb87f66b87ad4ccd4d6e8e65f4bc7e89feab1'
@@ -235,7 +241,113 @@ sha256sums=('dad1251bcc0b96000c6dc68097b571b7de9794cb77c30c0adbd35d297de6923c'
             '6907fab4dfa57a15a5822d65b5e61f07308af8bd3b5860be16b576ca99c0c1be'
             '9896a437286e3c354cbf4d314b3be375706a377e4b5ca899674d557aa67b2e6b'
             '447cb96b57b830fced26d26d83ad98574897f7ed57559e98d1fd1fa26cc25b42'
-            'b067f9035a997e7c5b3d3a1d908089ecf0f1806792287b2a47a400d2c2571061')
+            'b067f9035a997e7c5b3d3a1d908089ecf0f1806792287b2a47a400d2c2571061'
+            'b8036344dfd8d7e048ad150a1542473c665f1837a2bfc93ab0d3f7ce3c38e2b1'
+            '1cb41da44f77926aa00e2ee505ca9427e95d21fcc2acf0f9f3987100fde24cd2'
+            '776d0bbe317754d7130efa1ee0991ee031608de81d67b4775598da97e2b925a9')
+
+# The fixes of 0053 - 0055 checked on the built tools in BINDIR (D-283): check() and
+# build-macos.sh, which sources this file, both run it, so the two machines check the
+# same reproductions. They run in a fresh directory, removed at the end; a failure
+# prints the tool's output and which check failed, and returns 1. The tools find their
+# builtin headers in ../lib/clang beside BINDIR (clang-resource-headers); on macOS the
+# standard library comes from the SDK.
+_check_tools() {
+  local bin=$1 dir sdk rc=0
+  local sysroot=()
+  if [ "$(uname -s)" = Darwin ]; then
+    sdk=$(xcrun --show-sdk-path) || { echo "_check_tools: no macOS SDK" >&2; return 1; }
+    sysroot=(-isysroot "$sdk")
+  fi
+  dir=$(mktemp -d "${TMPDIR:-/tmp}/clang-tools-check.XXXXXX") || return 1
+  # By its physical path: clang-move compares its arguments, made absolute from $PWD,
+  # with the parsed files' resolved directories; under a link (macOS's TMPDIR is in
+  # /var, a link to /private/var) they differ and the tool moves nothing (D-277).
+  dir=$(cd "$dir" && pwd -P)
+  _check_tools_in "$bin" "$dir" "${sysroot[@]}" || rc=1
+  rm -rf "$dir"
+  return "$rc"
+}
+
+_check_tools_failed() {  # what failed, the tool's output
+  cat "$2" >&2
+  printf '_check_tools: %s\n' "$1" >&2
+  return 1
+}
+
+_check_tools_in() {  # BINDIR, an empty directory, the SDK's flags
+  local bin=$1 dir=$2
+  shift 2
+  # 0053: two sources in one run crashed (exit 139) before it.
+  mkdir "$dir/two" || return 1
+  printf 'namespace geom { struct Circle { double r; }; }\n' > "$dir/two/shapes.h"
+  printf '#include "shapes.h"\nnamespace geom { double area(Circle c) { return c.r; } }\n' \
+    > "$dir/two/shapes.cc"
+  printf '#include "shapes.h"\nint main() { geom::Circle c{1.0}; return c.r > 0; }\n' \
+    > "$dir/two/main.cc"
+  "$bin/clang-change-namespace" -old_namespace=geom -new_namespace=shapes \
+    -file_pattern='.*' "$dir/two/shapes.cc" "$dir/two/main.cc" -- -std=c++17 \
+    > "$dir/two/out.txt" 2>&1 \
+    || { _check_tools_failed "clang-change-namespace failed on two sources (0053)" \
+           "$dir/two/out.txt"; return 1; }
+  grep -q 'namespace shapes' "$dir/two/out.txt" \
+    || { _check_tools_failed "clang-change-namespace did not move geom (0053)" \
+           "$dir/two/out.txt"; return 1; }
+  echo "clang-change-namespace, two sources: exit 0, namespace moved"
+
+  # 0054: a source with an anonymous namespace inside the old namespace's parent, then
+  # one whose AST is large (<vector>, <memory>), crashed (exit 138 or 139, 5 of 5 runs
+  # on the Mac) before it: the first one's implicit using-directive was read in the
+  # second.
+  mkdir "$dir/anonymous" || return 1
+  printf '%s\n' '#include <memory>' '#include <vector>' 'namespace geo {' \
+    'struct Shape { virtual ~Shape() = default; virtual double area() const = 0; };' \
+    'struct Circle : Shape { double r; double area() const override; };' '}' \
+    > "$dir/anonymous/shapes.h"
+  printf '%s\n' '#include "shapes.h"' 'namespace geo {' 'namespace {' \
+    'constexpr double pi = 3.14159265358979323846;' '}' \
+    'double Circle::area() const { return pi * r * r; }' '}' > "$dir/anonymous/shapes.cc"
+  printf '%s\n' '#include "shapes.h"' 'namespace geo::util {' \
+    'double total(const std::vector<std::unique_ptr<Shape>> &shapes) {' \
+    '    double sum = 0.0;' '    for (const auto &shape : shapes) sum += shape->area();' \
+    '    return sum;' '}' '}' > "$dir/anonymous/total.cc"
+  "$bin/clang-change-namespace" -old_namespace=geo::util -new_namespace=geo::calc \
+    -file_pattern='.*' "$dir/anonymous/shapes.cc" "$dir/anonymous/total.cc" \
+    -- -std=c++17 "$@" > "$dir/anonymous/out.txt" 2>&1 \
+    || { _check_tools_failed "clang-change-namespace failed on a source with an anonymous namespace, then another (0054)" \
+           "$dir/anonymous/out.txt"; return 1; }
+  grep -q 'namespace calc' "$dir/anonymous/out.txt" \
+    || { _check_tools_failed "clang-change-namespace did not move geo::util (0054)" \
+           "$dir/anonymous/out.txt"; return 1; }
+  echo "clang-change-namespace, anonymous namespace first: exit 0, namespace moved"
+
+  # 0055: every declaration of old.h moves with -old_depend_on_new; old.h then holds
+  # only the include of new.h, and main.cc, which includes old.h, compiles. Before the
+  # fix old.h came out empty and main.cc failed.
+  mkdir "$dir/move" || return 1
+  printf '#pragma once\nnamespace geom {\nstruct Circle {\n  double area() const;\n  double r;\n};\n}\n' \
+    > "$dir/move/old.h"
+  printf '#include "old.h"\nnamespace geom {\ndouble Circle::area() const { return r * r; }\n}\n' \
+    > "$dir/move/old.cc"
+  printf '#include "old.h"\nint main() { geom::Circle c{1.0}; return c.area() > 0; }\n' \
+    > "$dir/move/main.cc"
+  (cd "$dir/move" && "$bin/clang-move" -names=geom::Circle -old_header=old.h \
+     -old_cc=old.cc -new_header=new.h -new_cc=new.cc -old_depend_on_new old.cc \
+     -- -std=c++17) > "$dir/move.txt" 2>&1 \
+    || { _check_tools_failed "clang-move failed on the move (0055)" "$dir/move.txt"
+         return 1; }
+  [ "$(cat "$dir/move/old.h")" = '#include "new.h"' ] \
+    || { _check_tools_failed "clang-move left old.h holding more than the include of new.h (0055)" \
+           "$dir/move/old.h"; return 1; }
+  grep -q 'struct Circle' "$dir/move/new.h" \
+    || { _check_tools_failed "clang-move did not write the struct to new.h (0055)" \
+           "$dir/move.txt"; return 1; }
+  c++ "$@" -std=c++17 -fsyntax-only -I "$dir/move" "$dir/move/main.cc" \
+    > "$dir/compile.txt" 2>&1 \
+    || { _check_tools_failed "main.cc, which includes old.h, does not compile after the move (0055)" \
+           "$dir/compile.txt"; return 1; }
+  echo "clang-move, every declaration moved: old.h includes new.h, its includer compiles"
+}
 
 prepare() {
   cd llvm-project-$pkgver.src
@@ -263,7 +375,8 @@ build() {
     -DCLANGD_ENABLE_REMOTE=OFF \
     -DLLVM_APPEND_VC_REV=OFF \
     -DCMAKE_SKIP_RPATH=ON  # no build-tree path in the binary
-  cmake --build build --target clangd clangd-indexer clang-resource-headers
+  cmake --build build --target clangd clangd-indexer clang-resource-headers \
+    clang-move clang-change-namespace
 }
 
 check() {
@@ -271,13 +384,18 @@ check() {
   build/bin/clangd --help-hidden | grep -q -- '--navigation-from-index'
   build/bin/clangd --help-hidden | grep -q -- '--header-flags-from-index'
   build/bin/clangd-indexer --help > /dev/null
+  _check_tools build/bin
   # Self-contained: no LLVM or clang shared library (D-207).
-  ! ldd build/bin/clangd build/bin/clangd-indexer | grep -E 'libLLVM|libclang'
+  ! ldd build/bin/clangd build/bin/clangd-indexer build/bin/clang-move \
+    build/bin/clang-change-namespace | grep -E 'libLLVM|libclang'
 }
 
 package() {
   install -Dm755 build/bin/clangd "$pkgdir/opt/$pkgname/bin/clangd"
   install -Dm755 build/bin/clangd-indexer "$pkgdir/opt/$pkgname/bin/clangd-indexer"
+  install -Dm755 build/bin/clang-move "$pkgdir/opt/$pkgname/bin/clang-move"
+  install -Dm755 build/bin/clang-change-namespace \
+    "$pkgdir/opt/$pkgname/bin/clang-change-namespace"
   # Builtin headers (stddef.h, ...) are found relative to the binary: the release's own.
   install -d "$pkgdir/opt/$pkgname/lib"
   cp -a build/lib/clang "$pkgdir/opt/$pkgname/lib/clang"

@@ -254,7 +254,7 @@ the old one was, and the old header includes the new one, so code using the clas
 keeps compiling; when every class moves, the old header holds only that include and
 the old source is empty. The new files follow the project's `.clang-format`. Add the
 new source to its target in `CMakeLists.txt`; the closing message names it. The tool
-is a patched clang-move (D-280): build it once with `packaging/clang-move/build.sh`.
+is a patched clang-move, installed with the patched clangd (D-280, D-283).
 
 ### Renaming a namespace
 `C-c l r` renames functions, classes, variables and the like, but not a namespace:
@@ -263,8 +263,8 @@ as it refuses macros and overloaded operators. `M-?` on a namespace does not hel
 either: clangd lists its uses but not the `namespace name { ... }` lines in other
 files.
 
-`C-c l N` does it in two steps (D-097; build the tool once with
-`packaging/clang-change-namespace/build.sh`): clang-change-namespace moves the
+`C-c l N` does it in two steps (D-097; the patched tool is installed with the
+patched clangd, D-283): clang-change-namespace moves the
 namespace's code in every source of the active preset and the headers they
 include; then a list shows each line still using `old::`, with `new::` already put
 in the file's buffer. A namespace opened in one line, `namespace geo::util {`, comes

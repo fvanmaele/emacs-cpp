@@ -10,9 +10,9 @@
 # --dest DIR  where it goes (default /opt/clangd-index-nav, Arch's path; root only)
 #
 # `make clangd-install` runs --check, asks, then the copy through sudo. The build must
-# hold bin/clangd, bin/clangd-indexer and lib/clang/<version>/include, and its clangd
-# must take the patched flags; otherwise the script stops with the reason and changes
-# nothing. The copy is made beside the destination (DEST.new), owned by root:wheel when
+# hold bin/clangd, bin/clangd-indexer, bin/clang-move, bin/clang-change-namespace (D-283)
+# and lib/clang/<version>/include, and its clangd must take the patched flags; otherwise
+# the script stops with the reason and changes nothing. The copy is made beside the destination (DEST.new), owned by root:wheel when
 # run as root; then the old installation becomes DEST.old, DEST.new takes its place and
 # DEST.old is removed.
 set -eu
@@ -45,7 +45,7 @@ dest=${dest%/}
 
 # The build.
 [ -d "$from" ] || die "no build in $from; run make clangd first"
-for file in bin/clangd bin/clangd-indexer; do
+for file in bin/clangd bin/clangd-indexer bin/clang-move bin/clang-change-namespace; do
     [ -x "$from/$file" ] || die "the build in $from lacks $file; run make clangd first"
 done
 set -- "$from"/lib/clang/*/include

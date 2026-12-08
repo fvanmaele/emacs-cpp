@@ -314,16 +314,17 @@ Nil when it is not there or not executable."
   "Whether PROGRAM, the patched clang-change-namespace, is executable (D-097)."
   (let ((file (expand-file-name program)))
     (unless (file-executable-p file)
-      (format-message "%s not found; build it with \
-packaging/clang-change-namespace/build.sh, or set \
-`emacs-cpp-namespace-program' (D-097)" file))))
+      (format-message "%s not found; it comes with the clangd-index-nav package: \
+make clangd, then make clangd-install on the Mac, make clangd MAKEPKG_FLAGS=-si on \
+Arch; or set `emacs-cpp-namespace-program' (D-097, D-283)" file))))
 
 (defun emacs-cpp-check-move (program)
   "Whether PROGRAM, the patched clang-move, is executable (D-280)."
   (let ((file (expand-file-name program)))
     (unless (file-executable-p file)
-      (format-message "%s not found; build it with packaging/clang-move/build.sh, \
-or set `emacs-cpp-move-program' (D-280)" file))))
+      (format-message "%s not found; it comes with the clangd-index-nav package: \
+make clangd, then make clangd-install on the Mac, make clangd MAKEPKG_FLAGS=-si on \
+Arch; or set `emacs-cpp-move-program' (D-280, D-283)" file))))
 
 (defun emacs-cpp-check-claude (program)
   "Whether PROGRAM, the agent `C-c l R' runs, is on PATH (D-224).
