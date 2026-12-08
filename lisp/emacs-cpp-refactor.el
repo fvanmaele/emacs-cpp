@@ -26,10 +26,13 @@
 (require 'emacs-cpp-checks)
 
 (defcustom emacs-cpp-namespace-program
-  "~/opt/clang-change-namespace/bin/clang-change-namespace"
+  (expand-file-name "opt/clang-change-namespace/bin/clang-change-namespace"
+                    (concat "~" (user-login-name)))
   "Patched clang-change-namespace from packaging/clang-change-namespace (D-097).
 `C-c l N' refuses to run when it is missing; LLVM 23's own crashes on two or
-more sources (D-094)."
+more sources (D-094).  The default is under the login's home from the user
+database, where build.sh installs it, not under HOME: a walkthrough copy's HOME
+or a test's finds the same build (T-263)."
   :type 'file
   :group 'tools)
 

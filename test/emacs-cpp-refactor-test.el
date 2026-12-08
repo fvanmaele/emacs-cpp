@@ -229,6 +229,21 @@ name without `::' stay; nothing left, no list."
   (should (eq (keymap-lookup emacs-cpp-code-map "M") #'emacs-cpp-refactor-move))
   (should (eq (keymap-lookup emacs-cpp-code-map "N") #'emacs-cpp-refactor-change-namespace)))
 
+(ert-deftest emacs-cpp-refactor-namespace-program-ignores-home ()
+  "T-263: the default program lies under the login's home, whatever HOME says, so a
+walkthrough copy's HOME and `make doctor' under it find the build in ~/opt."
+  (init-test--load)
+  (let* ((module (expand-file-name "lisp/emacs-cpp-refactor.el" emacs-cpp-root))
+         (expected (expand-file-name
+                    "opt/clang-change-namespace/bin/clang-change-namespace"
+                    (concat "~" (user-login-name))))
+         (value (let ((process-environment (cons "HOME=/nonexistent-home"
+                                                 process-environment)))
+                  (emacs-cpp-checks-defined-value module 'emacs-cpp-namespace-program))))
+    (should (equal value expected))
+    (should-not (string-prefix-p "/nonexistent-home" value))
+    (should (file-name-absolute-p value))))
+
 ;;;; The Mac's tools directory (D-206)
 
 (ert-deftest emacs-cpp-refactor-newest-llvm-tools-dir ()

@@ -3676,9 +3676,9 @@ findings, rows T-259 - T-269.
 | id | status | what it walks | test copies and config |
 |---|---|---|---|
 | W-1 | walking H-56 | finding your way: definitions, references, hierarchies, other file, breadcrumb, treemacs, `M-o`, search, embark, clicks | `scripts/walkthrough-copy.sh W-1` (`~/walk-W-1`, D-273) |
-| W-2 | waits on T-261 - T-266, T-270 | changing code: completion, snippets, rename, code actions, clang-tidy fixes, clang-move, namespaces, formatting, flymake, `C-c l R` | `scripts/walkthrough-copy.sh W-2` (`~/walk-W-2`, D-273) |
+| W-2 | waits on T-261, T-264 - T-266, T-270 | changing code: completion, snippets, rename, code actions, clang-tidy fixes, clang-move, namespaces, formatting, flymake, `C-c l R` | `scripts/walkthrough-copy.sh W-2` (`~/walk-W-2`, D-273) |
 | W-3 | walking H-57 | build, test, debug: presets, configure, build, test, `next-error`, the CTest commands, dape, the tool bar | `scripts/walkthrough-copy.sh W-3` (`~/walk-W-3`, D-273) |
-| W-4 | waits on T-263, T-267 | git and files changed on disk: magit, diff-hl, blame, smerge, the reverter, `make doctor` | `scripts/walkthrough-copy.sh W-4` (`~/walk-W-4`, D-273) |
+| W-4 | waits on T-267 | git and files changed on disk: magit, diff-hl, blame, smerge, the reverter, `make doctor` | `scripts/walkthrough-copy.sh W-4` (`~/walk-W-4`, D-273) |
 | W-5 | walking H-58 | Python and writing: ty, cells, Markdown to PDF, pdf-tools | `scripts/walkthrough-copy.sh W-5` (`~/walk-W-5`, D-273) |
 
 Each group runs on its own copy (T-252): `scripts/walkthrough-copy.sh W-n` writes, in
