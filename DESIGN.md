@@ -3623,15 +3623,159 @@ presets, GoogleTest runner.
 Groups of features the owner walks by hand in about an hour each, on test copies (the
 standard's rule 38, 2.21.0). Status: `waits on T-nnn, ...` / `ready` / `walking H-n` /
 `passed YYYY-MM-DD` / `failed YYYY-MM-DD, waits on T-nnn, ...`. Each group's jobs ("do X -
-you should see Y") and its pass line go below the table. Groups proposed 2026-12-08 (T-252,
-the owner: "1 first"); their jobs follow when T-252 is done.
+you should see Y") and its pass line go below the table. Groups written 2026-12-08 (T-252,
+the owner: "1 first"; journal 0188).
 | id | status | what it walks | test copies and config |
 |---|---|---|---|
-| W-1 | waits on T-252, T-253 | finding your way: definitions, references, hierarchies, other file, breadcrumb, treemacs, `M-o`, search, embark, clicks | `scripts/walkthrough-copy.sh W-1` (T-252) |
-| W-2 | waits on T-252, T-253 | changing code: completion, snippets, rename, code actions, clang-tidy fixes, clang-move, namespaces, formatting, flymake, `C-c l R` | `scripts/walkthrough-copy.sh W-2` (T-252) |
-| W-3 | waits on T-252, T-253 | build, test, debug: presets, configure, build, test, `next-error`, the CTest commands, dape, the tool bar | `scripts/walkthrough-copy.sh W-3` (T-252) |
-| W-4 | waits on T-252, T-253 | git and files changed on disk: magit, diff-hl, blame, smerge, the reverter, `make doctor` | `scripts/walkthrough-copy.sh W-4` (T-252) |
-| W-5 | waits on T-252, T-253 | Python and writing: ty, cells, Markdown to PDF, pdf-tools | `scripts/walkthrough-copy.sh W-5` (T-252) |
+| W-1 | waits on T-253 | finding your way: definitions, references, hierarchies, other file, breadcrumb, treemacs, `M-o`, search, embark, clicks | `scripts/walkthrough-copy.sh W-1 /tmp/walk-W-1` |
+| W-2 | waits on T-253 | changing code: completion, snippets, rename, code actions, clang-tidy fixes, clang-move, namespaces, formatting, flymake, `C-c l R` | `scripts/walkthrough-copy.sh W-2 /tmp/walk-W-2` |
+| W-3 | waits on T-253 | build, test, debug: presets, configure, build, test, `next-error`, the CTest commands, dape, the tool bar | `scripts/walkthrough-copy.sh W-3 /tmp/walk-W-3` |
+| W-4 | waits on T-253 | git and files changed on disk: magit, diff-hl, blame, smerge, the reverter, `make doctor` | `scripts/walkthrough-copy.sh W-4 /tmp/walk-W-4` |
+| W-5 | waits on T-253 | Python and writing: ty, cells, Markdown to PDF, pdf-tools | `scripts/walkthrough-copy.sh W-5 /tmp/walk-W-5` |
+
+Each group runs on its own copy (T-252): `scripts/walkthrough-copy.sh W-n DIR` writes a
+HOME whose `.emacs.d` links this repository's `init.el` and `early-init.el` (README step
+3), so history, caches and `custom.el` stay in the copy, and a small CMake project,
+"shapes" (`include/shapes/` and `src/`, `Rectangle` implemented in `src/rect_impl.cc`;
+tests `area` and `perimeter`, the second failing; git branches `main`, `feature`,
+`clash`). Every group but W-3 gets the `debug` preset configured. `start.sh` in the copy
+starts Emacs there with its own server name. The copy is never the owner's project; it
+lies outside the repository and the owner removes it after the walk (D-271).
+Features left out: everyday Emacs keys (MANUAL 3 - 5, Emacs's own); `C-c l R` (a paid
+model call, and the copy's HOME has no Claude login); installing (README).
+
+Pass line, every group: the owner does every job without the session's help; every write
+reads back right (a rename, a commit, a saved file, checked in the file or with `git`);
+the owner is not annoyed. A job that fails or annoys is a finding: the group waits on its
+row and is walked again whole.
+
+Each group starts with two steps, `W-n` and `n` being the group's:
+1. In a terminal: `cd ~/source/repos/emacs-cpp && sh scripts/walkthrough-copy.sh W-n
+   /tmp/walk-W-n` - you should see `walkthrough-copy: W-n in /tmp/walk-W-n (... KB)`.
+2. `sh /tmp/walk-W-n/start.sh` - Emacs opens `src/main.cc`; within seconds the mode line
+   shows eglot; no `*Warnings*` window (W-3: see its job 1).
+
+### W-1 Finding your way
+1. Point on `Circle` in `std::make_unique<geo::Circle>(1.0)`, `M-.` - you should see
+   `include/shapes/circle.h` at `class Circle`.
+2. `M-,` - back in `src/main.cc` where you were; `C-M-,` - forward to `circle.h` again.
+3. In `circle.h`, point on `area` in `double area() const override;`, `M-?` - a list
+   with `src/circle.cc` and `tests/test_area.cc`; arrows preview, `RET` jumps.
+4. In `include/shapes/shape.h`, point on `area` in `virtual double area() const = 0;`,
+   `C-c l i` - `Circle::area` and `Rectangle::area`.
+5. In `circle.h` on `Circle`, `C-c l t` - the type hierarchy with `Shape` above `Circle`.
+6. In `src/main.cc` on `total_area`, `C-c l h` - the call hierarchy names `main`.
+7. In `include/shapes/circle.h`, `C-c l o` - `src/circle.cc`. In
+   `include/shapes/rectangle.h`, `C-c l o` - no other file: the switch goes by name
+   (D-004), and `rect_impl.cc` is not `rectangle.cc`.
+8. `C-c l s` then `total` - `geo::util::total_area` with a preview; `RET` jumps.
+9. `M-o` then `rect` - `rectangle.h` and `rect_impl.cc`; `M-o` then `Rectangle` - the
+   class among the symbols, from the third letter; `RET` jumps.
+10. `M-s r` then `perimeter` - live hits in the headers, sources and tests; `C-.` then
+    `E` - the hits in a buffer of their own.
+11. In `src/circle.cc`, `M-g i` - the member functions of `Circle`.
+12. Cmd+click on `total_area` in `src/main.cc` (Arch: Super+click) - its definition;
+    the mouse's back button (or `M-,`) returns.
+13. Right click on `scale` in `src/main.cc` - a menu with definition, references,
+    rename.
+14. The header line of `src/main.cc` shows `src/main.cc` and the function at point
+    (`main`).
+15. `C-c t` - the tree shows `project` only; `TAB` on `include` expands it; `q` closes.
+16. `C-c p f` then `test_` - `tests/test_area.cc` and `tests/test_perimeter.cc`; `C-x b`
+    lists the buffers and recent files.
+17. `C-c l` and wait 3 seconds - a popup lists the keys after `C-c l`.
+
+### W-2 Changing code
+1. In `src/total.cc` on `scaled` (its definition), `C-c l r` then `scale_by` `RET`, then
+   `C-x s !` - in a terminal `git -C /tmp/walk-W-2/project diff --stat` names
+   `include/shapes/total.h` and `src/total.cc`.
+2. In `src/main.cc`, on a new line in `main` after the vector, type `shapes.push` and
+   `TAB` - a popup with `push_back`; `RET` inserts it.
+3. `C-/` until the line is gone. On an empty line in `main` type `for` and `C-c y` - a
+   `for` loop with fields; `TAB` moves between them; `C-/` until it is gone.
+4. On `NULL` in `argv[0] == NULL`, `C-c l a` - clang-tidy's "use nullptr" fix; applied,
+   the line reads `nullptr`.
+5. `M-g f` - this file's diagnostics; `C-c l e` - the project's, among them the missing
+   braces in `src/total.cc`.
+6. `C-c l T`, the checks as offered - `src/total.cc`'s `if` gets braces; `C-x s !`
+   saves.
+7. In `src/main.cc` type `int    x=1 ;` on a line in `main`, select it, `C-c l f` - it
+   reads `int x = 1;`, indented 4 spaces; `C-/` takes it back.
+8. A line of `main` moved to column 0 by hand, then `TAB` - indented 4 spaces again
+   (`.dir-locals.el`).
+9. `C-c l I` - parameter names (`radius:`) appear in `geo::Circle>(1.0)`; again hides
+   them.
+10. `M-;` on a line - commented; again - uncommented.
+11. In `src/total.cc`, `C-c l N`, old `geo::util`, new `geo::calc` - the sources and
+    `total.h` change; a list shows the `util::` uses left; `C-x s !` saves; `C-c p c c`
+    builds without errors.
+12. In `include/shapes/rectangle.h`, `C-c l M`, class `geo::Rectangle`, new files
+    `include/shapes/rect.h` and `src/rect.cc` - both written; the old files no longer
+    hold `Rectangle`.
+
+### W-3 Build, test, debug
+The copy is not configured: the walk does it.
+1. `src/main.cc` is open - the echo area names `C-c p c o` (no compile database yet),
+   and eglot does not start.
+2. `C-c l P` - `debug` and `release` offered; pick `debug`.
+3. `C-c p c o`, `RET` at `cmake --preset debug` - the compilation buffer ends
+   `finished`; `M-x eglot` (or reopening the file) starts clangd.
+4. `C-c p c c`, `RET` - the build ends `finished`.
+5. In `src/circle.cc` change `radius_ * radius_` to `radius_ * radius`, `C-x C-s`,
+   `C-c p c c` `RET` - an error; `M-g n` jumps to that line. Change it back, save.
+6. `C-c p c t`, `RET` - `perimeter` fails, `area` passes.
+7. `C-c p c n` then `perimeter` - only that test runs; it fails.
+8. In `tests/test_area.cc`, `C-c p c f` - only `area` runs; it passes.
+9. In `tests/test_perimeter.cc` change `12.0` to `10.0`, `C-x C-s`, `C-c p c c` `RET`,
+   then `C-c p c F` - `perimeter` runs again and passes.
+10. In `src/main.cc` on the line `const double total = ...`, `C-x C-a b` - a red mark.
+11. `C-x C-a d`, then `lldb-preset :args ["--scale" "2"]` (Arch: `gdb-preset ...`),
+    `RET`, pick `shapes-demo` - it builds and stops at the mark; the locals show
+    `scale` 2.
+12. `C-x C-a s` - into `geo::util::total_area`; `o` - out again; `C-x C-a w` `scale`
+    `RET` - the watch shows 2; `C-x C-a i` - stack, locals, breakpoints.
+13. `C-x C-a c` - the program ends; its output's last line is `total area: 18.2832`.
+14. In `src/total.cc` on `sum += ...`, `M-x dape-breakpoint-expression` `sum > 1` `RET`,
+    then the tool bar's Debug button - it stops in the loop's second pass only.
+15. While stopped: the tool bar's step over, then stop - the program ends, dape's
+    buffers stay; `C-x C-a q` closes them.
+16. `C-x C-a C-t` then `area` - the prompt holds `test_area`'s program; `RET` runs it.
+17. The tool bar's Build button - the build runs as `C-c p c c`.
+
+### W-4 Git and files changed on disk
+1. `C-x g` - status: branch `main`, nothing to commit.
+2. In `src/circle.cc` change `"circle"` to `"round"`, `C-x C-s` - a mark in the right
+   fringe; in the status buffer `g`, then `s` on the file, `c c`, message `walk: rename
+   circle`, `C-c C-c`; `l l` - the commit on top.
+3. `C-c M-g` then blame - each line names its commit.
+4. Show `src/circle.cc` and `include/shapes/circle.h` side by side; in a terminal
+   `git -C /tmp/walk-W-4/project checkout feature` - within about a second both
+   buffers show the branch's text (`diameter`), and the mode line says `feature`.
+5. In `src/rect_impl.cc` type a letter, do not save; in the terminal
+   `git -C /tmp/walk-W-4/project checkout main` - when you look at the buffer Emacs asks:
+   `l` load, `k` keep, `d` compare; `d` opens ediff; `q` there, then `C-/`.
+6. `C-x g`, `m m` then `clash` - a conflict in `src/main.cc`; there `C-c ^ u` keeps
+   main's line; `C-x C-s`; in the status buffer `s`, `c c`, `C-c C-c` - the merge
+   committed.
+7. The tool bar's git button - the status buffer.
+8. `M-x customize-themes`, pick another theme, "Save Theme Settings"; quit Emacs,
+   `sh /tmp/walk-W-4/start.sh` - the new theme.
+9. In a terminal: `cd ~/source/repos/emacs-cpp && HOME=/tmp/walk-W-4/home make doctor`
+   - every line passes, exit 0.
+
+### W-5 Python and writing
+1. `C-x C-f /tmp/walk-W-5/project/python/analysis.py` - Python, and within seconds
+   eglot with ty in the mode line.
+2. On `largest(areas)`, `M-.` - the `def largest`; `C-c l r` `biggest` `RET`, `C-x s !`
+   - both places renamed.
+3. In the first cell, `C-c C-c` - a Python shell starts; `C-c % s` - the cell runs,
+   point moves to the next; `C-c C-c` - the shell prints `mean area: ...`.
+4. `M-p` / `M-n` - previous / next cell; `C-c % b` - the whole file runs.
+5. `C-x C-a d`, `debugpy` `RET` - the program runs under the debugger to its end.
+6. `C-x C-f /tmp/walk-W-5/project/notes.md`, `C-c C-c x` - `notes.pdf` beside it,
+   shown in another window with the formulas set.
+7. `C-c C-c o` - the PDF opens outside Emacs; `C-c C-c p` - the HTML in the browser.
+8. `M-o` then `notes` - `notes.pdf` among the candidates, previewed on the right.
 
 ## Risk register -> spike targets
 | Risk | Spike | Who runs | Blocks |
@@ -6982,6 +7126,7 @@ existing `~/.emacs` shadows `~/.emacs.d/init.el`); `custom-file` lives outside t
 | D-268 | 2026-12-07 | O-135 (a): the reverter matches by one normalized key per buffer; buffers outside the true root go to auto-revert | 12 | O-135, owner, S29, T-235 |
 | D-269 | 2026-12-07 | O-136 (b): a header above a changed file answers navigation from the parse until its shard is rewritten | 7 | O-136, owner, T-247 |
 | D-270 | 2026-12-08 | the standard's 2.24.0 held at 2.21.0 as 2.23.0 was (D-226): its checker still does not compile under macOS awk; the handoff rewritten | Conventions | owner, T-173, T-169, D-226 |
+| D-271 | 2026-12-08 | walkthrough copies written outside the repository, in a directory the owner names (else a new one under TMPDIR), never deleted by the script | Walkthroughs | owner (plan 8), T-252, D-266 |
 
 ## Parity verdicts (from RESEARCH_*.md)
 Per row in section 1 (D-126). From research: refactorings, `RESEARCH_refactoring.md`
@@ -7041,3 +7186,12 @@ cite D-nnn; Makefile/justfile default target = help.
   to the first release that carries its items 3 - 5. Case against: this repository stays
   at 2.21.0 (2.22.0 - 2.24.0's rule changes, rule 33's among them, not adopted here) until
   a session in the standard applies the handoff.
+- DECIDED D-271 (owner 2026-12-08, plan 8 approved: "1 first"; T-252): a walkthrough's
+  copy (`scripts/walkthrough-copy.sh W-n DIR`) is written outside the repository, in DIR
+  (refused when it holds files or lies inside the repository, before anything is
+  created) or in a new `mktemp -d` under TMPDIR, and the script deletes nothing: the
+  owner removes a copy after its walk. On macOS the copy is named as CMake writes it
+  (`/tmp`, `/var`, not `/private/...`), so its build, clangd and Emacs spell it one way
+  (D-266). Its HOME holds only the configuration's two links and a `custom.el` with the
+  patched clangd when installed; nothing of the owner's is copied. Case against: copies
+  pile up under `/tmp` until removed or rebooted away (0.5 MB each, 1.8 MB once built).

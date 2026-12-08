@@ -366,6 +366,7 @@ history and caches.
 | `scripts/doctor.el` | `make doctor`: every check of `lisp/emacs-cpp-checks.el` at once (D-260) |
 | `scripts/check-standard.sh` | docs consistency (`make docs-check`) |
 | `scripts/measure-startup.sh` | startup time measurement (DESIGN 11) |
+| `scripts/walkthrough-copy.sh` | a walkthrough's copy: own HOME, a small CMake project (DESIGN Walkthroughs, D-271) |
 | `test/*-test.el` | ERT tests, one file per module |
 | `packaging/clangd-index-nav/` | patched clangd: patches, PKGBUILD, `build-macos.sh` |
 | `packaging/fswatch-no-loss/` | patched fswatch (D-109): PKGBUILD, `build-macos.sh` |

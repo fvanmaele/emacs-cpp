@@ -42,6 +42,7 @@ A teaching + decision log that runs alongside `git log`. Two jobs:
 | 0185 | 2026-12-07 | Multi-agent review and refutation of be8b8d4..9c1e784 folded in (24 confirmed; docs corrected, 14 rows) | T-237 - T-250 | O-136 |
 | 0186 | 2026-12-07 | clangd-index-nav 23.1.7-2: the remaining clangd fixes | T-233, T-234, T-155, T-245 - T-250, T-236 | D-267, D-269 |
 | 0187 | 2026-12-08 | T-235, T-251: the reverter finds a buffer by one normalized key, with a folder pre-filter | T-235, T-251, S29, S20 | D-268 |
+| 0188 | 2026-12-08 | T-252: walkthrough groups W-1 - W-5 and their copy maker | T-252 | D-271 |
 | 0184 | 2026-12-07 | S29: PASS, the reverter and the names it never matches (8 of 11 forms missed today) | T-195, S29 | O-135 |
 | 0183 | 2026-12-07 | T-230: breakpoints through a link, measured on the Mac | T-230 | O-134 |
 | 0182 | 2026-12-07 | CTest's tests one at a time: by name, the file's, the failed, debug one | T-168, T-230 | D-261 |
