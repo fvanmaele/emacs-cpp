@@ -524,6 +524,22 @@ its program, arguments and working directory as ctest runs it; `RET` starts it. 
 that sets environment variables (CMake's `ENVIRONMENT`) is refused: the debugger would
 not pass them on.
 
+Memory and machine code, while the program is stopped (dape's own views; T-271):
+- `C-x C-a m` asks for an address (a number at point is the default) and shows the
+  memory from there as a hex dump, `*dape-memory*`. Its address column shows only the
+  address's low 32 bits. `C-x C-s` there writes the changed bytes into the program.
+- In the info buffers (`C-x C-a i`): `m` on a variable in the Scope or Watch buffer
+  shows the memory it lives in; `m` / `M` on a frame in the Stack buffer show that
+  frame's memory / its machine code.
+- `C-x C-a M` disassembles around an address, by default the current instruction:
+  `*dape-disassemble*`, an arrow at the next instruction, source lines and symbols
+  between the instructions. There `C-x C-a n` steps one instruction.
+
+Tried with lldb on the Mac (2026-12-08, `RESEARCH_cpp_checks.md` 1): `C-x C-a M`, the
+instruction step, `m` in the Scope buffer. Read from dape's code, not tried: writing
+with `C-x C-s`, the Stack buffer's keys. With gdb on Arch all of it is UNVERIFIED: gdb's
+adapter answers disassembly; reading memory is not confirmed.
+
 Python files work the same way with ty on both machines (navigation, rename, `C-c l`
 keys); `C-x C-a d debugpy RET` debugs the current file.
 

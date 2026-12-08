@@ -187,6 +187,8 @@ for the project; `M-x projectile-discard-command-cache` returns to the preset's.
 | `C-x C-a p`                    | pause the running program                                    |
 | `C-x C-a w`                    | watch an expression                                          |
 | `C-x C-a i`                    | info buffers: stack, locals, breakpoints, threads            |
+| `C-x C-a m`                    | memory at an address, as a hex dump; `m` on a variable too   |
+| `C-x C-a M`                    | machine code at the next instruction; `C-x C-a n` steps one  |
 | `C-x C-a K`                    | stop the program, keep dape's buffers (the tool bar's stop)  |
 | `C-x C-a q`                    | end the session and close dape's buffers                     |
 

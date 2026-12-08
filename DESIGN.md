@@ -68,7 +68,7 @@ gaps named; "PROPOSED" had stood unchanged since 2026-10-07.
 - Debugger, breakpoints -> dape over DAP: `gdb -i dap` (gdb 17) or `lldb-dap`. Gap: no
   memory view parity (R) SUPERSEDED 2026-12-08: dape's memory and disassembly views work
   under lldb-dap on `C-x C-a m` / `C-x C-a M` (RESEARCH_cpp_checks 1; gdb UNVERIFIED);
-  no doc names them. DECIDED D-002.
+  MANUAL 10 and the CHEATSHEET name them (T-271). DECIDED D-002.
 - Git -> magit (installed), diff-hl gutter, magit-blame, smerge for conflicts. Gap: none
   of note. DECIDED D-042 (diff-hl), magit as installed (D-006); shipped in v0.4.
 
